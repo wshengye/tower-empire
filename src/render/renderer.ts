@@ -32,6 +32,9 @@ export class Renderer {
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   private canvas: HTMLCanvasElement;
+  /** Canvas size (CSS px) the drawing buffer and camera were last set up for. */
+  private sizeW = 0;
+  private sizeH = 0;
 
   constructor(canvas: HTMLCanvasElement, quality: Quality) {
     this.canvas = canvas;
@@ -72,8 +75,9 @@ export class Renderer {
   }
 
   resize() {
-    const w = this.canvas.clientWidth || window.innerWidth;
-    const h = this.canvas.clientHeight || window.innerHeight;
+    const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
+    const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
+    this.sizeW = w; this.sizeH = h;
     this.renderer.setSize(w, h, false);
     this.composer.setSize(w, h);
     this.composer.setPixelRatio(this.renderer.getPixelRatio());
@@ -129,6 +133,10 @@ export class Renderer {
   }
 
   render(w: World) {
+    // Keep the picture the same shape as the canvas on screen. Phones and tablets (iOS especially)
+    // can report the old size when rotated, which would leave the view stretched.
+    const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
+    if (cw && ch && (cw !== this.sizeW || ch !== this.sizeH)) this.resize();
     this.placeCamera();
     const { night } = this.env.update(hourOf(w.t), this.camera, this.target);
     this.env.updateSoil(w);

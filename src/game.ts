@@ -82,6 +82,7 @@ export class Game {
     if (!loaded) this.useWorld(World.create('My Tower'));
     this.bindInput();
     window.addEventListener('resize', () => this.renderer.resize());
+    window.visualViewport?.addEventListener('resize', () => this.renderer.resize());
     document.addEventListener('visibilitychange', () => { if (document.hidden) void this.saveNow(true); });
     window.addEventListener('pagehide', () => { void this.saveNow(false); });
     void cloud.init().then(() => this.cloudReady());
