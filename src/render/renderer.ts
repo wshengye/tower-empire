@@ -32,6 +32,10 @@ export class Renderer {
   private ray = new THREE.Raycaster();
   private plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   private canvas: HTMLCanvasElement;
+  /** 0 = day … 1 = night, from the last frame (used by the sound). */
+  night = 0;
+  /** Canvas size in CSS pixels. */
+  get viewSize() { return { w: this.canvas.clientWidth, h: this.canvas.clientHeight }; }
   /** Canvas size (CSS px) the drawing buffer and camera were last set up for. */
   private sizeW = 0;
   private sizeH = 0;
@@ -113,6 +117,15 @@ export class Renderer {
     return this.ray.ray.intersectPlane(this.plane, out);
   }
 
+  /** World point → screen pixel (client coordinates). */
+  worldToScreen(v: THREE.Vector3): { x: number; y: number } {
+    const r = this.canvas.getBoundingClientRect();
+    this.placeCamera();
+    this.camera.updateMatrixWorld();
+    const p = v.clone().project(this.camera);
+    return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
+  }
+
   /** Zoom keeping the world point under the cursor fixed. */
   zoomAt(px: number, py: number, factor: number, w: World) {
     const before = this.screenToWorld(px, py);
@@ -139,6 +152,7 @@ export class Renderer {
     if (cw && ch && (cw !== this.sizeW || ch !== this.sizeH)) this.resize();
     this.placeCamera();
     const { night } = this.env.update(hourOf(w.t), this.camera, this.target);
+    this.night = night;
     this.env.updateSoil(w);
     void this.env.refreshLotProps(w);
     if (this.env.sun.castShadow) {

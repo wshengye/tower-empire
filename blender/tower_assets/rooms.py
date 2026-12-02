@@ -11,7 +11,14 @@ from . import props
 from .props import (bar_stool, cabinet, ceiling_panel, coffee_table, desk, dining_table,
                     downlight, keyboard, low_stool, monitor, office_chair, pendant, plant,
                     planter_box, round_table, side_chair, sofa, armchair, table_lamp,
-                    floor_lamp, tv, wall_art, bottle, bench_seat)
+                    floor_lamp, tv, wall_art, bottle, bench_seat,
+                    HIP_ARMCHAIR, HIP_OFFICE_CHAIR, HIP_SIDE_CHAIR, hip_stool, sofa_hips)
+
+# People anchors (b.anchor) are written to manifest.json for the game:
+#   seat   hips on the seat surface      stand  free standing spot
+#   browse facing a shelf or display     staff  working spot (faces customers)
+# The tag is a hint only ("desk", "queue", ...). Queue spots are listed front
+# of the queue first.
 
 D = 8.0
 H = 3.7
@@ -100,10 +107,13 @@ def office(b):
             keyboard(b)
         with b.at(cx, 4.15, 0.74, rz=180):
             keyboard(b)
-        with b.at(cx + 0.05 * (i - 1), 2.42, 0, rz=180 + 8 * (i - 1)):
-            office_chair(b, fabric="fabric_charcoal")
+        # back row faces the camera; the front row has to face the back wall
         with b.at(cx - 0.05 * (i - 1), 4.8, 0, rz=-6 * (i - 1)):
             office_chair(b, fabric="fabric_charcoal")
+            b.anchor("seat", *HIP_OFFICE_CHAIR, tag="desk")
+        with b.at(cx + 0.05 * (i - 1), 2.42, 0, rz=180 + 8 * (i - 1)):
+            office_chair(b, fabric="fabric_charcoal")
+            b.anchor("seat", *HIP_OFFICE_CHAIR, tag="desk")
     b.box("fabric_green", 1.02, 3.585, 0.74, 5.48, 3.615, 1.14, bevel=0.012)
 
     # --- storage along the back wall ----------------------------------------
@@ -124,10 +134,30 @@ def office(b):
     for (x, rz) in ((6.3, 15), (7.45, -15)):
         with b.at(x, 2.0, 0, rz=rz):
             armchair(b, fabric="fabric_mustard")
+            b.anchor("seat", *HIP_ARMCHAIR, tag="lounge")
     with b.at(6.88, 1.25, 0):
         round_table(b, r=0.3, h=0.45, top="oak")
     with b.at(0.55, 0.9, 0):
         plant(b, h=1.1, pot_r=0.18, pot="pot_white", style="bush")
+
+    # whiteboard on the left wall and a water cooler by the glass partition
+    b.box("metal_brushed", WALL, 5.05, 0.95, WALL + 0.03, 6.75, 2.05, bevel=0.006)
+    b.box("plastic_white", WALL + 0.03, 5.09, 0.99, WALL + 0.036, 6.71, 2.01, bevel=0)
+    for (y0, y1, z, mat) in ((5.3, 6.15, 1.8, "fabric_blue"), (5.3, 5.85, 1.7, "fabric_blue"),
+                             (5.3, 6.4, 1.56, "paint_teal"), (5.3, 6.0, 1.46, "paint_teal"),
+                             (5.7, 6.5, 1.2, "fabric_green")):
+        b.box(mat, WALL + 0.036, y0, z, WALL + 0.039, y1, z + 0.025, bevel=0)
+    b.box("metal_brushed", WALL + 0.03, 5.5, 0.93, WALL + 0.085, 6.3, 0.95, bevel=0.004)
+    with b.at(7.92, 5.4, 0, rz=-90):   # front faces -X
+        b.box("plastic_white", -0.16, -0.16, 0.0, 0.16, 0.16, 0.98, bevel=0.02, seg=2)
+        b.box("screen_bezel", -0.11, -0.165, 0.66, 0.11, -0.12, 0.8, bevel=0.008)
+        b.box("metal_brushed", -0.07, -0.19, 0.76, 0.07, -0.15, 0.785, bevel=0.005)
+        b.cyl("GLASS_partition", 0, 0, 0.98, 0.135, 0.38, n=12, bevel=0.03, seg=1)
+
+    # people: the whiteboard, the water cooler and the front window
+    b.anchor("stand", 0.6, 5.9, 0, facing=-90, tag="whiteboard")
+    b.anchor("stand", 7.4, 5.4, 0, facing=90, tag="water_cooler")
+    b.anchor("stand", 3.3, 0.9, 0, facing=0, tag="window")
 
     # --- glass partition to the meeting room --------------------------------
     gx = 8.2
@@ -154,8 +184,10 @@ def office(b):
         y = my - 0.85 + k * 0.85
         with b.at(mx - 0.82, y, 0, rz=90):
             side_chair(b, seat="fabric_blue")
+            b.anchor("seat", *HIP_SIDE_CHAIR, tag="meeting")
         with b.at(mx + 0.82, y, 0, rz=-90):
             side_chair(b, seat="fabric_blue")
+            b.anchor("seat", *HIP_SIDE_CHAIR, tag="meeting")
     with b.at(mx, BACK, 0):
         tv(b, 1.7, 0.96, z=1.15)
     hung_linear(b, mx, my, 2.2, 1.0, along="y", mat="EMIT_ceiling")
@@ -187,8 +219,10 @@ def apartment(b):
         tv(b, 1.75, 0.98, z=1.15)
     with b.at(3.2, BACK - 0.27, 0):
         cabinet(b, 2.8, 0.42, 0.46, body="walnut", doors=4, handle="metal_black")
-    with b.at(3.2, 3.85, 0, rz=180):
+    with b.at(3.2, 3.85, 0, rz=180):    # faces the TV, so sitters face the back wall
         sofa(b, 2.5, 0.95, fabric="fabric_grey", legs="walnut")
+        for hip in sofa_hips(2.5, 0.95, 3):
+            b.anchor("seat", *hip, tag="sofa")
     b.box("fabric_mustard", 2.0, 3.45, 0.56, 2.42, 3.6, 0.92, bevel=0.05, seg=2)
     b.box("fabric_terracotta", 3.98, 3.45, 0.56, 4.4, 3.6, 0.92, bevel=0.05, seg=2)
     with b.at(3.2, 5.45, 0):
@@ -241,11 +275,16 @@ def apartment(b):
             side_chair(b, seat="fabric_cream", wood="walnut")
         with b.at(dx + sx, dy + 0.65, 0):
             side_chair(b, seat="fabric_cream", wood="walnut")
+            b.anchor("seat", *HIP_SIDE_CHAIR, tag="dining")
     b.cyl("ceramic", dx, dy, 0.75, 0.12, 0.02, n=12)
     with b.at(dx, dy, 0.77):
         plant(b, h=0.3, pot_r=0.06, style="bush", pot="ceramic")
     with b.at(dx, dy, 0):
         pendant(b, drop=1.3, ceiling=CEIL, shade="metal_black", style="cone", r=0.22)
+    # kitchen: prepping at the island (faces the camera) and cooking at the hob
+    b.anchor("stand", 8.4, 5.8, 0, facing=0, tag="kitchen")
+    b.anchor("stand", 7.15, 7.0, 0, facing=180, tag="kitchen")
+    b.anchor("stand", 4.4, 1.0, 0, facing=0, tag="window")
 
     # --- partition -----------------------------------------------------------
     b.box("paint_warm", 10.8, 2.1, 0.0, 10.92, BACK, H - 0.0, bevel=0.012, axes="z")
@@ -281,6 +320,14 @@ def apartment(b):
         bench_seat(b, w=1.5, d=0.4, top="fabric_blue", frame="walnut", h=0.46)
     with b.at(11.6, 2.4, 0, rz=-35):
         armchair(b, fabric="fabric_terracotta")
+    # extra spots: lounge chairs, the bench at the foot of the bed, bedroom window
+    with b.at(5.55, 5.3, 0, rz=-90):
+        b.anchor("seat", *HIP_ARMCHAIR, tag="lounge")
+    with b.at(11.6, 2.4, 0, rz=-35):
+        b.anchor("seat", *HIP_ARMCHAIR, tag="lounge")
+    with b.at(bx, 5.15, 0):
+        b.anchor("seat", *hip_stool(0.46), tag="bench")
+    b.anchor("stand", 14.0, 1.1, 0, facing=0, tag="window")
     with b.at(12.3, 1.85, 0):
         round_table(b, r=0.22, h=0.5, top="walnut")
     with b.at(0.6, 1.3, 0):
@@ -387,13 +434,24 @@ def cafe(b):
     b.box("fabric_green", 5.95, BACK - 0.48, 0.45, 7.75, BACK - 0.08, 0.53, bevel=0.03, seg=2)
     b.box("fabric_green", 5.95, BACK - 0.16, 0.53, 7.75, BACK - 0.05, 1.0, bevel=0.03, seg=2)
 
-    # tables and stools
+    # tables and stools (stools 0.65 m out so a sitter's feet clear the pedestal)
     for (tx, ty) in ((1.55, 2.3), (4.0, 2.95), (6.45, 2.3)):
         with b.at(tx, ty, 0):
             round_table(b, r=0.36, top="marble")
         for sx in (-1, 1):
-            with b.at(tx + sx * 0.58, ty + 0.05 * sx, 0):
+            with b.at(tx + sx * 0.65, ty + 0.05 * sx, 0):
                 low_stool(b, seat="oak", h=0.46)
+                b.anchor("seat", *hip_stool(0.46), facing=-90 * sx, tag="table")
+    # two small tables in front of the banquette; sitters face the camera
+    for x in (6.4, 7.3):
+        with b.at(x, 6.8, 0):
+            round_table(b, r=0.3, top="marble")
+        b.anchor("seat", x, BACK - 0.31, 0.53, facing=0, tag="table")
+    # barista next to the till (offset so the customer doesn't hide them from
+    # the front camera), and a queue: at the till, then along the pastry case
+    b.anchor("staff", 2.2, 6.62, 0, facing=0, tag="counter")
+    b.anchor("stand", 2.85, 5.1, 0, facing=180, tag="queue")
+    b.anchor("stand", 3.65, 5.05, 0, facing=-90, tag="queue")
     with b.at(0.5, 1.0, 0):
         plant(b, h=1.3, pot_r=0.2, style="ficus", pot="pot_dark")
 
@@ -483,8 +541,11 @@ def restaurant(b):
         with b.at(x, y, 0):
             dining_table(b, 1.3, 0.8, top="walnut", frame="brass")
         for sx in (-1, 1):
+            # banquette side faces the camera; the chair side has to face the wall
+            b.anchor("seat", x + sx * 0.33, BACK - 0.36, 0.53, facing=0, tag="table")
             with b.at(x + sx * 0.33, 5.86, 0, rz=180):
                 side_chair(b, seat="leather_tan", frame="metal_black", wood="wood_dark")
+                b.anchor("seat", *HIP_SIDE_CHAIR, tag="table")
     for x in (8.3, 13.1):
         y = 3.3
         tables.append((x, y))
@@ -493,8 +554,10 @@ def restaurant(b):
         for sy in (-1, 1):
             with b.at(x - 0.62, y + sy * 0.33, 0, rz=90):
                 side_chair(b, seat="leather_tan", wood="wood_dark")
+                b.anchor("seat", *HIP_SIDE_CHAIR, tag="table")
             with b.at(x + 0.62, y + sy * 0.33, 0, rz=-90):
                 side_chair(b, seat="leather_tan", wood="wood_dark")
+                b.anchor("seat", *HIP_SIDE_CHAIR, tag="table")
     for (x, y) in tables:
         b.cyl("bottle_clear", x + 0.12, y, 0.75, 0.035, 0.1, n=8)
         b.cyl("EMIT_warm", x - 0.1, y, 0.75, 0.03, 0.05, n=8)
@@ -513,6 +576,10 @@ def restaurant(b):
     b.cyl("EMIT_warm", 1.25, 1.22, 1.08, 0.05, 0.12, n=10, r2=0.04)
     with b.at(0.5, 2.3, 0):
         plant(b, h=1.4, pot_r=0.22, style="ficus", pot="pot_dark")
+    # staff: bartender behind the bar, a waiter on the floor, the host (extra)
+    b.anchor("staff", 2.7, 6.65, 0, facing=0, tag="bar")
+    b.anchor("staff", 8.3, 4.55, 0, facing=0, tag="floor")
+    b.anchor("staff", 1.05, 1.78, 0, facing=0, tag="host")
     for x in (2.0, 6.0, 10.7, 14.5):
         downlight(b, x, 1.4, z=CEIL, r=0.06, trim="brass")
         downlight(b, x, 3.9, z=CEIL, r=0.06, trim="brass")
@@ -604,6 +671,19 @@ def shop(b):
     with b.at(0.6, 0.9, 0):
         plant(b, h=1.3, pot_r=0.2, style="blades", pot="pot_white")
 
+    # people: browsing the display table (sides and back, faces visible), the
+    # left wall and the back wall; the cashier; two customers queueing
+    b.anchor("browse", 2.3, 3.85, 0, facing=90, tag="display")
+    b.anchor("browse", 5.7, 3.85, 0, facing=-90, tag="display")
+    b.anchor("browse", 4.0, 4.9, 0, facing=0, tag="display")
+    for y in (2.27, 5.73):
+        b.anchor("browse", 0.75, y, 0, facing=-90, tag="shelf")
+    for i in (1, 3, 5):
+        b.anchor("browse", sx0 + (i + 0.5) * bw, BACK - 0.7, 0, facing=180, tag="shelf")
+    b.anchor("staff", 6.2, 2.5, 0, facing=0, tag="till")
+    b.anchor("stand", 7.0, 1.0, 0, facing=180, tag="queue")      # paying at the card reader
+    b.anchor("stand", 5.2, 1.6, 0, facing=90, tag="queue")       # next, at the counter's end
+
     # bright track lights
     for ty in (2.6, 5.5):
         b.box("metal_black", 0.6, ty - 0.02, CEIL - 0.035, W - 0.6, ty + 0.02, CEIL, bevel=0.005, axes="x")
@@ -659,6 +739,7 @@ def food_court(b):
             b.box("screen_bezel", -0.15, -0.02, 0.1, 0.15, 0.02, 0.3, bevel=0.005)
             b.box("EMIT_screen", -0.135, -0.024, 0.115, 0.135, -0.019, 0.285, bevel=0)
             b.box("screen_bezel", -0.03, 0.0, 0.0, 0.03, 0.04, 0.12, bevel=0.004)
+        b.anchor("staff", cx + 1.0, 6.6, 0, facing=0, tag="counter")  # 1 m beside the till customer
     # pilasters between stalls
     for x in (8.0, 16.0):
         b.box("stone_dark", x - 0.6, BACK - 0.3, 0.0, x + 0.6, BACK, CEIL, bevel=0.012)
@@ -678,12 +759,22 @@ def food_court(b):
             with b.at(cx, y, 0):
                 bench_seat(b, w=L - 0.2, d=0.36, top="oak", h=0.45)
         hung_linear(b, cx, 2.8, 4.2, 1.15, along="x", mat="EMIT_warm", housing="metal_black")
+        # 7 on the back bench (facing the camera) + 2 on the front bench
+        for k in range(-3, 4):
+            b.anchor("seat", cx + 0.6 * k, 3.75, 0.45, facing=0, tag="table")
+        for k in (-1, 1):
+            b.anchor("seat", cx + 0.9 * k, 1.85, 0.45, facing=180, tag="table")
         for i in range(4):
             x = cx - 1.8 + i * 1.2
             b.cyl("ceramic", x, 2.65 + 0.3 * (i % 2), 0.75, 0.12, 0.012, n=10)
     for x in (8.0, 16.0):
         with b.at(x, 2.8, 0):
             planter_box(b, 1.3, 0.55, h=0.55, box="concrete_dark", leaf="plant", n=2)
+    # queues: one customer at each till, a second one waiting at the grill
+    # (queueing along the counter, so nobody hides the staff or each other)
+    for cx in (4.0, 12.0, 20.0):
+        b.anchor("stand", cx + 2.0, 5.0, 0, facing=180, tag="queue")
+    b.anchor("stand", 14.75, 4.95, 0, facing=-90, tag="queue")
     # lights
     for y in (1.0, 4.4):
         for i in range(4):

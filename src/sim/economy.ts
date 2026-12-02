@@ -117,7 +117,7 @@ export function hourly(w: World) {
   let movedIn = 0;
   const repF = 0.5 + w.reputation / 100;
   for (const r of w.rooms.values()) {
-    if (r.status !== 'vacant' || operated(r.kind) || r.noAccess) continue;
+    if (r.status !== 'vacant' || operated(r.kind) || r.noAccess || r.closed) continue;
     const tier = RENT_TIERS[r.tier];
     let p: number;
     if (isVenue(r.kind)) {

@@ -2,9 +2,11 @@ import { BALANCE, RENT_TIERS } from '../data/balance';
 import { ROOMS, isHall, isVenue } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
-import { durationText, MIN } from '../sim/time';
+import { durationText, hourOf, MIN } from '../sim/time';
+import { isAsleepHour } from '../render/roomfx';
 import type { Person, RentTier, Room, Transport } from '../sim/types';
 import { levelName, type World } from '../sim/world';
+import { audio } from '../audio';
 import { game } from '../game';
 import { Icon } from './Icons';
 import { money, useGame } from './hooks';
@@ -25,8 +27,19 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const sat = computeSat(w, r);
   const venue = isVenue(r.kind);
   const tenant = r.kind === 'office' || r.kind === 'apartment';
-  const status = r.noAccess && !isHall(r.kind) ? { t: 'No access', c: 'bad' } : r.status === 'vacant' ? { t: venue ? 'Closed · looking for a tenant' : 'Vacant', c: 'mid' } : { t: venue ? 'Open' : r.kind === 'carPark' || r.kind === 'metro' || isHall(r.kind) ? 'Operating' : 'Occupied', c: 'good' };
+  const h = hourOf(w.t);
+  const trading = venue && !!def.hours && h >= def.hours[0] && h < def.hours[1];
+  const status = r.noAccess && !isHall(r.kind) ? { t: 'No access', c: 'bad' }
+    : r.status === 'vacant' ? (r.closed ? { t: 'Not leasing', c: 'mid' } : { t: 'For lease', c: 'mid' })
+    : venue ? (trading ? { t: 'Open', c: 'good' } : { t: 'Closed for the night', c: 'mid' })
+    : { t: r.kind === 'carPark' || r.kind === 'metro' || isHall(r.kind) ? 'Operating' : 'Occupied', c: 'good' };
   const train = r.kind === 'metro' ? w.trains.get(r.id) : undefined;
+  const inside = r.inside ?? 0;
+  const now = r.status === 'vacant' ? null
+    : r.kind === 'apartment' ? (inside === 0 ? 'Everyone is out' : isAsleepHour(h) ? 'Asleep' : 'At home')
+    : r.kind === 'office' ? (inside === 0 ? 'Nobody in' : `${inside} at work`)
+    : null;
+  const moveBlock = w.moveBlocker(r);
   return (
     <>
       <div class="insp-head">
@@ -48,6 +61,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         </section>
       )}
       <section class="facts">
+        {now && <div><span>Right now</span><b>{now}</b></div>}
         {r.kind === 'office' && <div><span>Workers</span><b>{r.occupants.length} · {r.inside ?? 0} in now</b></div>}
         {r.kind === 'apartment' && <div><span>Residents</span><b>{r.occupants.length} · {r.inside ?? 0} home</b></div>}
         {venue && <div><span>Customers</span><b>{r.customersToday} today · {r.customersYesterday} yesterday</b></div>}
@@ -58,6 +72,16 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         {def.rent > 0 && <div><span>Income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}
         <div><span>Upkeep</span><b>{money(def.upkeep)}/day</b></div>
       </section>
+      {w.canToggleOpen(r) && r.status === 'vacant' && (
+        <section>
+          <h4>Market</h4>
+          <div class="seg">
+            <button class={!r.closed ? 'on' : ''} onClick={() => game.setRoomOpen(r.id, true)}>Open for rent</button>
+            <button class={r.closed ? 'on' : ''} onClick={() => game.setRoomOpen(r.id, false)}>Not leasing</button>
+          </div>
+          <p class="small muted">{r.closed ? 'No tenant will move in until you open it.' : 'Tenants can move in whenever they like the place.'}</p>
+        </section>
+      )}
       {def.rent > 0 && (
         <section>
           <h4>Rent</h4>
@@ -69,10 +93,60 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         </section>
       )}
       <div class="insp-actions">
-        <button class="danger" onClick={() => { w.demolishRoom(r.id); game.select(null); game.showToast(`Demolished — refunded ${money(def.cost * BALANCE.DEMOLISH_REFUND)}`); }}>
+        {!isHall(r.kind) && (
+          <button onClick={() => game.startMove(r.id)} disabled={!!moveBlock} title={moveBlock ?? `Move for ${money(w.moveCost(r))} plus any new floor`}>
+            <Icon.move /> Move ({money(w.moveCost(r))})
+          </button>
+        )}
+        <button class="danger" onClick={() => { w.demolishRoom(r.id); audio.play('demolish'); game.select(null); game.showToast(`Demolished — refunded ${money(def.cost * BALANCE.DEMOLISH_REFUND)}`); }}>
           <Icon.demolish /> Demolish (+{money(def.cost * BALANCE.DEMOLISH_REFUND)})
         </button>
       </div>
+    </>
+  );
+}
+
+/** A floor or the lobby: resized by dragging its end handles (or the step buttons here). */
+function StripView({ w, level }: { w: World; level: number }) {
+  const s = w.strips.get(level);
+  if (!s) return null;
+  const tiles = s.x1 - s.x0;
+  let empty = 0, halls = 0;
+  for (let x = s.x0; x < s.x1; x++) {
+    const r = w.roomAt(level, x);
+    if (r && isHall(r.kind)) halls++;
+    else if (!r && !w.transportAt(level, x)) empty++;
+  }
+  const title = level === 0 ? 'Lobby' : halls && halls === tiles ? 'Sky Lobby' : level < 0 ? 'Basement floor' : 'Floor';
+  const step = (side: 'left' | 'right', d: number) => {
+    const edge = side === 'left' ? s.x0 - d : s.x1 + d;
+    const res = w.resizeStrip(level, side, edge);
+    if (!res.ok) game.showToast(res.reason ?? 'Cannot resize');
+  };
+  const tileCost = level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
+  return (
+    <>
+      <div class="insp-head">
+        <div>
+          <div class="insp-title">{title}</div>
+          <div class="insp-sub">{levelName(level)} · {tiles * BALANCE.TILE_M} m wide ({tiles} tiles)</div>
+        </div>
+      </div>
+      <p class="small muted">Drag the ◀ ▶ handles at either end to stretch it. Pull them in to trim empty tiles for a {Math.round(BALANCE.DEMOLISH_REFUND * 100)}% refund.</p>
+      <section class="facts">
+        <div><span>Empty tiles</span><b>{empty}</b></div>
+        {halls > 0 && <div><span>Lobby tiles</span><b>{halls}</b></div>}
+        <div><span>New floor</span><b>{money(tileCost)}/tile{level === 0 ? ` + ${money(ROOMS.lobby.cost)} lobby` : ''}</b></div>
+      </section>
+      <section>
+        <h4>Resize one tile at a time</h4>
+        <div class="row">
+          <button onClick={() => step('left', 1)} aria-label="Extend left by one tile">◀ +1</button>
+          <button onClick={() => step('left', -1)} aria-label="Trim one tile from the left">−1 ▶</button>
+          <button onClick={() => step('right', -1)} aria-label="Trim one tile from the right">◀ −1</button>
+          <button onClick={() => step('right', 1)} aria-label="Extend right by one tile">+1 ▶</button>
+        </div>
+      </section>
     </>
   );
 }
@@ -140,7 +214,7 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
       )}
       {!def.isLift && <section class="facts"><div><span>Time per floor</span><b>{tr.kind === 'escalator' ? `${durationText(BALANCE.ESCALATOR_S)}` : `${durationText(BALANCE.STAIRS_UP_S)} up`}</b></div><div><span>Upkeep</span><b>{money(def.upkeep)}/day</b></div></section>}
       <div class="insp-actions">
-        <button class="danger" onClick={() => { w.demolishTransport(tr.id); game.select(null); }}>
+        <button class="danger" onClick={() => { w.demolishTransport(tr.id); audio.play('demolish'); game.select(null); }}>
           <Icon.demolish /> Demolish (+{money(tr.builtCost * BALANCE.DEMOLISH_REFUND)})
         </button>
       </div>
@@ -205,14 +279,17 @@ function PersonView({ w, p }: { w: World; p: Person }) {
 }
 
 export function Inspector() {
-  const g = useGame(['tick', 'select', 'world']);
+  const g = useGame(['tick', 'select', 'world', 'placement']);
   const sel = g.selection;
   const w = g.world;
   if (!sel) return null;
+  // on phones the sheet would cover the floor and its ✓ bar while a resize waits for confirmation
+  if (g.pendingConfirm && g.placement?.resize) return null;
   let body: preact.JSX.Element | null = null;
   if (sel.kind === 'room') { const r = w.rooms.get(sel.id); if (r) body = <RoomView w={w} r={r} />; }
   if (sel.kind === 'transport') { const t = w.transports.get(sel.id); if (t) body = <TransportView w={w} tr={t} />; }
   if (sel.kind === 'person') { const p = w.persons.get(sel.id); if (p) body = <PersonView w={w} p={p} />; }
+  if (sel.kind === 'strip') body = <StripView w={w} level={sel.level} />;
   if (!body) return null;
   void MIN;
   return (

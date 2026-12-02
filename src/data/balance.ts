@@ -35,6 +35,8 @@ export const BALANCE = {
   DIG_COST: 4_000,
   /** Share of the build cost refunded when you demolish something. */
   DEMOLISH_REFUND: 0.5,
+  /** Moving an empty room costs this share of its build price (plus any new floor tiles it needs). */
+  MOVE_COST_SHARE: 0.1,
   /** If funds stay below this for BANKRUPT_DAYS in a row, it is game over. */
   BANKRUPT_LIMIT: -500_000,
   BANKRUPT_DAYS: 7,

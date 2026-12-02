@@ -22,9 +22,22 @@ const TITLES: Record<Exclude<PanelId, null>, string> = {
 function ToolLabel() {
   const g = useGame(['tool', 'placement']);
   const t = g.tool;
-  if (t.kind === 'inspect') return null;
-  const name = t.kind === 'room' ? ROOMS[t.room].name : t.kind === 'transport' ? TRANSPORT[t.transport].name : t.kind === 'floor' ? 'Empty Floor' : 'Demolish';
   const p = g.placement;
+  // touch: confirm a floor resize (drag of an end handle) even though no build tool is active
+  if (t.kind === 'inspect') {
+    if (!p?.resize || !g.pendingConfirm) return null;
+    return (
+      <div class="toolbanner">
+        <span><b>Resize floor</b> <span class={p.check.ok ? '' : 'neg'}>· {g.describePlacement()}</span></span>
+        <span class="confirm">
+          <button class="primary" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>
+          <button onClick={() => g.cancelPlacement()} aria-label="Cancel"><Icon.close /></button>
+        </span>
+      </div>
+    );
+  }
+  const moving = t.kind === 'move' ? g.world.rooms.get(t.roomId) : undefined;
+  const name = t.kind === 'room' ? ROOMS[t.room].name : t.kind === 'transport' ? TRANSPORT[t.transport].name : t.kind === 'floor' ? 'Empty Floor' : t.kind === 'move' ? `Move ${moving ? ROOMS[moving.kind].name : 'room'}` : 'Demolish';
   return (
     <div class={`toolbanner ${t.kind === 'demolish' ? 'danger' : ''}`}>
       <span><b>{name}</b> {p ? <span class={p.check.ok ? '' : 'neg'}>· {g.describePlacement()}</span> : <span class="muted">· {t.kind === 'transport' && TRANSPORT[t.transport].isLift ? 'drag up/down' : 'tap the tower'}</span>}</span>
@@ -34,7 +47,7 @@ function ToolLabel() {
           <button onClick={() => g.cancelPlacement()} aria-label="Cancel placement"><Icon.close /></button>
         </span>
       )}
-      <button class="ghost" onClick={() => g.setTool({ kind: 'inspect' })} aria-label="Stop building">Done</button>
+      <button class="ghost" onClick={() => { const id = t.kind === 'move' ? t.roomId : null; g.setTool({ kind: 'inspect' }); if (id !== null) g.select({ kind: 'room', id }); }} aria-label={t.kind === 'move' ? 'Cancel move' : 'Stop building'}>{t.kind === 'move' ? 'Cancel' : 'Done'}</button>
     </div>
   );
 }
@@ -58,13 +71,19 @@ function Toasts() {
     for (const n of recent) if (!s[n.id]) { s[n.id] = Date.now(); changed = true; }
     if (changed) setSeen(s);
   });
-  const visible = recent.filter((n) => now - (seen[n.id] ?? now) < 6000);
+  // identical messages (e.g. after skipping ahead several days) show once, with a count
+  const visible: { n: (typeof recent)[number]; count: number }[] = [];
+  for (const n of recent) {
+    if (now - (seen[n.id] ?? now) >= 6000) continue;
+    const same = visible.find((v) => v.n.text === n.text);
+    if (same) same.count++; else visible.push({ n, count: 1 });
+  }
   const toast = g.toast && performance.now() - g.toast.t < 2600 ? g.toast : null;
   return (
     <div class="toasts" aria-live="polite">
       {toast && <div class="toast plain">{toast.text}</div>}
-      {visible.map((n) => (
-        <button class={`toast ${n.level}`} onClick={() => n.focus && g.focusOn(n.focus.level, n.focus.x, n.roomId)}>{n.text}</button>
+      {visible.map(({ n, count }) => (
+        <button class={`toast ${n.level}`} onClick={() => n.focus && g.focusOn(n.focus.level, n.focus.x, n.roomId)}>{n.text}{count > 1 && <span class="toast-count"> ×{count}</span>}</button>
       ))}
     </div>
   );

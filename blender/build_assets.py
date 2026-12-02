@@ -18,6 +18,12 @@ Other options:
 
 Then check the results without Blender:  python3 blender/verify_assets.py
 
+Rooms also get "anchors" in the manifest (spots where people sit, stand,
+browse or work; placed with b.anchor() in tower_assets/rooms.py and snapped to
+the surface underneath here). Debug renders of them:
+    "/Applications/Blender.app/Contents/MacOS/Blender" -b --factory-startup \
+        -P blender/debug_anchors.py -- [rooms...] --out=DIR
+
 Where to tweak things:
     tower_assets/materials.py   colour palette and EMIT_/GLASS_/TINT_ values
     tower_assets/rooms.py       room layouts and lobby segments
@@ -169,6 +175,58 @@ def check(name, entry, st):
     return probs, size_game
 
 
+def place_anchors(b, objs):
+    """Snap the Builder's people anchors to the surface really under them and
+    convert them to game axes (x, y up, z = -Blender y). Returns (anchors, problems)."""
+    from mathutils import Vector
+    from mathutils.bvhtree import BVHTree
+    if not b.anchors:
+        return None, []
+    verts, polys = [], []
+    for ob in objs:                      # realized objects have identity transforms
+        off = len(verts)
+        verts.extend(v.co.copy() for v in ob.data.vertices)
+        polys.extend(tuple(off + i for i in p.vertices) for p in ob.data.polygons)
+    bvh = BVHTree.FromPolygons(verts, polys)
+    down = Vector((0, 0, -1))
+    out, probs = [], []
+    for i, a in enumerate(b.anchors):
+        x, y, z = a["pos"]
+        lift = 0.08 if a["type"] == "seat" else 0.5
+        hit = bvh.ray_cast(Vector((x, y, z + lift)), down, lift + 0.1)[0]
+        what = f"anchor {i} ({a['type']} {a['tag']} at {x:.2f}, {y:.2f})"
+        if hit is None:
+            probs.append(f"{what}: nothing underneath")
+        elif abs(hit.z - z) > 0.03:
+            probs.append(f"{what}: surface at {hit.z:.3f}, expected {z:.3f}")
+        else:
+            z = hit.z
+        yaw = round(a["yaw"], 1)
+        yaw = 180.0 if yaw <= -179.95 else (0.0 if abs(yaw) < 0.05 else yaw)
+        item = {"type": a["type"], "x": round(x, 3), "y": round(z, 3), "z": round(-y, 3) + 0.0,
+                "yaw": yaw}
+        if a["tag"]:
+            item["tag"] = a["tag"]
+        out.append(item)
+    return out, probs
+
+
+def dump_manifest(manifest):
+    """json with one anchor per line (otherwise each anchor takes 8 lines)."""
+    rows = {}
+    m = json.loads(json.dumps(manifest))
+    for name, entry in m["assets"].items():
+        if "anchors" in entry:
+            key = f"@@anchors:{name}@@"
+            rows[key] = entry["anchors"]
+            entry["anchors"] = key
+    text = json.dumps(m, indent=2)
+    for key, anchors in rows.items():
+        body = ",\n".join("        " + json.dumps(a, separators=(", ", ": ")) for a in anchors)
+        text = text.replace(f'"{key}"', "[\n" + body + "\n      ]")
+    return text + "\n"
+
+
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     opts = {a for a in argv if a.startswith("--")}
@@ -226,6 +284,8 @@ def main():
                                 extras=extras, **cam)
             t_thumb = time.time() - t1
         probs, size_game = check(name, entry, st)
+        anchors, aprobs = place_anchors(b, objs)
+        probs += aprobs
         failures += bool(probs)
         manifest["assets"][name] = {
             "file": f"models/{name}.glb",
@@ -233,10 +293,13 @@ def main():
             "size": [round(v, 3) for v in size_game],
             "materials": st["materials"],
         }
+        if anchors:
+            manifest["assets"][name]["anchors"] = anchors
         dt = time.time() - t0
         line = (f"{name:24s} tris {st['tris']:6d}/{entry['budget']:<6d} size "
                 f"{size_game[0]:7.2f} x {size_game[1]:6.2f} x {size_game[2]:6.2f}  "
                 f"mats {len(st['materials']):2d}  {dt:5.1f}s (thumb {t_thumb:4.1f}s)"
+                + (f"  anchors {len(anchors)}" if anchors else "")
                 + ("  !! " + "; ".join(probs) if probs else ""))
         print(line, flush=True)
         report.append(line)
@@ -245,8 +308,7 @@ def main():
     manifest["assets"] = {k: manifest["assets"][k] for k in ASSETS if k in manifest["assets"]}
     os.makedirs(OUT, exist_ok=True)
     with open(MANIFEST, "w") as f:
-        json.dump(manifest, f, indent=2)
-        f.write("\n")
+        f.write(dump_manifest(manifest))
     print(f"\nBuilt {len(names)} asset(s) in {time.time() - t_all:.1f}s; "
           f"{failures} with problems. Manifest: {MANIFEST}")
     if failures:

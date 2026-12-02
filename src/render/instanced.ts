@@ -58,6 +58,9 @@ export class InstancedModel {
 
   begin() { this.count = 0; }
 
+  /** How many copies were added since begin(). */
+  get size() { return this.count; }
+
   add(matrix: THREE.Matrix4, color: ColorFn = WHITE, extra?: number[]) {
     if (this.count >= this.capacity) {
       // grow: copy existing data into bigger buffers

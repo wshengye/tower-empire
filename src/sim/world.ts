@@ -92,7 +92,9 @@ export class World {
   trains = new Map<number, { phase: 'none' | 'in' | 'dwell' | 'out'; t: number; queue: number[] }>();
   /** Food/shop reachability cache per level (sim seconds to nearest). */
   amenity = new Map<number, { food: number; shop: number }>();
-  lastUndo: { kind: 'room' | 'rooms' | 'transport'; ids: number[]; cost: number; t: number } | null = null;
+  lastUndo: { kind: 'room' | 'rooms' | 'transport' | 'move'; ids: number[]; cost: number; t: number; from?: { level: number; x: number } } | null = null;
+  /** Build-menu switch: do newly built rooms go on the market straight away? (Set by the game from player prefs.) */
+  openOnBuild = true;
   private listeners: Listener[] = [];
   private noticeId = 1;
   private lastHour = -1;
@@ -177,7 +179,8 @@ export class World {
     return { ok: true, cost, newTiles };
   }
 
-  checkRoom(kind: RoomKind, level: number, x: number): Check {
+  /** `ignoreId` lets a room being moved overlap its own old spot; `baseCost` replaces the build price (moving). */
+  checkRoom(kind: RoomKind, level: number, x: number, opt: { ignoreId?: number; baseCost?: number } = {}): Check {
     const def = ROOMS[kind];
     if (def.unlockStar > this.stars) return { ok: false, reason: `Unlocks at ★${def.unlockStar}`, cost: 0 };
     const la = this.levelAllowed(level);
@@ -194,14 +197,83 @@ export class World {
     if (x < 0 || x + w > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
     const g = this.grid.get(level), tg = this.tgrid.get(level);
     for (let i = x; i < x + w; i++) {
-      if (g && g[i]) return { ok: false, reason: 'Space is taken', cost: 0 };
+      if (g && g[i] && g[i] !== opt.ignoreId) return { ok: false, reason: 'Space is taken', cost: 0 };
       if (tg && tg[i] && !isHall(kind)) return { ok: false, reason: 'Blocked by stairs or a lift', cost: 0 };
     }
     const sc = this.slabCheck(level, x, x + w);
     if (!sc.ok) return { ok: false, reason: sc.reason, cost: 0 };
-    const cost = def.cost + sc.cost;
+    const cost = (opt.baseCost ?? def.cost) + sc.cost;
     if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost };
     return { ok: true, cost };
+  }
+
+  /** Why this room can't be moved right now, or null if it can. */
+  moveBlocker(r: Room): string | null {
+    if (isHall(r.kind)) return 'Lobbies change size from their ends instead';
+    const operated = r.kind === 'carPark' || r.kind === 'metro';
+    if (r.occupants.length || (!operated && r.status !== 'vacant')) return 'Only empty rooms can be moved';
+    if ((r.inside ?? 0) > 0 || (r.parked ?? 0) > 0) return 'Wait until everyone has left';
+    if (r.kind === 'metro' && (this.trains.get(r.id)?.queue.length ?? 0) > 0) return 'Wait until the platform is empty';
+    return null;
+  }
+  moveCost(r: Room): number { return Math.round(ROOMS[r.kind].cost * BALANCE.MOVE_COST_SHARE); }
+  checkMove(id: number, level: number, x: number): Check {
+    const r = this.rooms.get(id);
+    if (!r) return { ok: false, reason: 'That room is gone', cost: 0 };
+    const b = this.moveBlocker(r);
+    if (b) return { ok: false, reason: b, cost: 0 };
+    if (level === r.level && x === r.x) return { ok: false, reason: 'Already here', cost: 0 };
+    return this.checkRoom(r.kind, level, x, { ignoreId: id, baseCost: this.moveCost(r) });
+  }
+
+  /** Can this room be opened or closed for rent? Only rooms that take tenants. */
+  canToggleOpen(r: Room): boolean { return !isHall(r.kind) && r.kind !== 'carPark' && r.kind !== 'metro'; }
+
+  /**
+   * Resize a floor by dragging one end to tile `edge` (left: new x0, right: new x1).
+   * Growing adds floor (or more lobby, if that end is lobby); shrinking trims empty end tiles for a refund.
+   */
+  checkResize(level: number, side: 'left' | 'right', edge: number): Check & { x0: number; x1: number; added: number; removed: number; hall?: RoomKind } {
+    const s = this.strips.get(level);
+    const none = { x0: 0, x1: 0, added: 0, removed: 0 };
+    if (!s) return { ok: false, reason: 'No floor here', cost: 0, ...none };
+    edge = Math.max(0, Math.min(BALANCE.LOT_TILES, Math.round(edge)));
+    const x0 = side === 'left' ? edge : s.x0, x1 = side === 'right' ? edge : s.x1;
+    const res = { x0, x1, added: 0, removed: 0 };
+    if (x1 - x0 < 1) return { ok: false, reason: 'A floor needs at least one tile', cost: 0, ...res };
+    if (x0 === s.x0 && x1 === s.x1) return { ok: false, reason: 'Drag the handle to resize', cost: 0, ...res };
+    const tileCost = level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
+    // which hall (lobby) kind continues from the end being dragged, if any
+    const endRoom = this.roomAt(level, side === 'left' ? s.x0 : s.x1 - 1);
+    const hall = endRoom && isHall(endRoom.kind) ? endRoom.kind : undefined;
+    let cost = 0;
+    // growing
+    const addFrom = side === 'left' ? x0 : s.x1, addTo = side === 'left' ? s.x0 : x1;
+    if (addTo > addFrom) {
+      const la = this.levelAllowed(level);
+      if (la) return { ok: false, reason: la, cost: 0, ...res };
+      const sc = this.slabCheck(level, addFrom, addTo);
+      if (!sc.ok) return { ok: false, reason: sc.reason, cost: 0, ...res };
+      res.added = addTo - addFrom;
+      cost += sc.cost + (hall ? ROOMS[hall].cost * res.added : 0);
+      if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost, ...res, hall };
+    }
+    // shrinking
+    const remFrom = side === 'left' ? s.x0 : x1, remTo = side === 'left' ? x0 : s.x1;
+    if (remTo > remFrom) {
+      const tg = this.tgrid.get(level);
+      for (let x = remFrom; x < remTo; x++) {
+        const r = this.roomAt(level, x);
+        if (r && !isHall(r.kind)) return { ok: false, reason: `${ROOMS[r.kind].name} is in the way`, cost: 0, ...res };
+        if (tg && tg[x]) return { ok: false, reason: 'Stairs or a lift stand there', cost: 0, ...res };
+        if (level >= 0 && this.hasSlab(level + 1, x)) return { ok: false, reason: 'The floor above rests on it', cost: 0, ...res };
+        if (level < 0 && this.hasSlab(level - 1, x)) return { ok: false, reason: 'The basement below needs it', cost: 0, ...res };
+        cost -= tileCost * BALANCE.DEMOLISH_REFUND;
+        if (r) cost -= ROOMS[r.kind].cost * BALANCE.DEMOLISH_REFUND;
+      }
+      res.removed = remTo - remFrom;
+    }
+    return { ok: true, cost: Math.round(cost), ...res, hall };
   }
 
   /** For paint tools: which tiles in [x0,x1] would be painted, and the cost. */
@@ -304,6 +376,7 @@ export class World {
       customersToday: 0, salesToday: 0, customersYesterday: 0, salesYesterday: 0, builtDay: dayOf(this.t),
       inside: 0, parked: 0,
     };
+    if (!operated && !this.openOnBuild) room.closed = true;
     this.rooms.set(room.id, room);
     const g = this.gridFor(level, this.grid);
     for (let i = x; i < x + def.tiles; i++) g[i] = room.id;
@@ -434,6 +507,65 @@ export class World {
     if (r) { r.tier = tier; this.stateVersion++; this.emit('changed'); }
   }
 
+  /** Put a room on the market or take it off. A leased room can't be closed. */
+  setRoomOpen(id: number, open: boolean): boolean {
+    const r = this.rooms.get(id);
+    if (!r || !this.canToggleOpen(r)) return false;
+    if (!open && r.status !== 'vacant') return false;
+    if (open) delete r.closed; else r.closed = true;
+    this.stateVersion++;
+    this.emit('changed');
+    return true;
+  }
+
+  /** Move an empty room somewhere else. */
+  moveRoom(id: number, level: number, x: number): Check {
+    const c = this.checkMove(id, level, x);
+    if (!c.ok) return c;
+    const r = this.rooms.get(id)!;
+    const from = { level: r.level, x: r.x };
+    this.relocate(r, level, x);
+    this.spend(c.cost, 'Construction');
+    this.lastUndo = { kind: 'move', ids: [id], cost: c.cost, t: Date.now(), from };
+    this.afterConstruction();
+    return c;
+  }
+
+  private relocate(r: Room, level: number, x: number) {
+    const old = this.grid.get(r.level);
+    if (old) for (let i = r.x; i < r.x + r.w; i++) if (old[i] === r.id) old[i] = 0;
+    this.addSlab(level, x, x + r.w);
+    const g = this.gridFor(level, this.grid);
+    for (let i = x; i < x + r.w; i++) g[i] = r.id;
+    r.level = level; r.x = x;
+  }
+
+  /** Apply a floor resize (see checkResize). */
+  resizeStrip(level: number, side: 'left' | 'right', edge: number): Check {
+    const c = this.checkResize(level, side, edge);
+    if (!c.ok) return c;
+    const s = this.strips.get(level)!;
+    const g = this.grid.get(level)!;
+    // trim: remove lobby tiles on the trimmed part, then the floor itself
+    const remFrom = side === 'left' ? s.x0 : c.x1, remTo = side === 'left' ? c.x0 : s.x1;
+    for (let x = remFrom; x < remTo; x++) {
+      const id = g[x];
+      if (id) { this.rooms.delete(id); g[x] = 0; }
+    }
+    const addFrom = side === 'left' ? c.x0 : s.x1, addTo = side === 'left' ? s.x0 : c.x1;
+    let slabCost = 0;
+    if (addTo > addFrom) slabCost = this.slabCheck(level, addFrom, addTo).cost;
+    s.x0 = c.x0; s.x1 = c.x1;
+    if (addTo > addFrom) {
+      this.spend(slabCost, 'Construction');
+      if (c.hall) for (let x = addFrom; x < addTo; x++) this.createRoom(c.hall, level, x);
+    }
+    if (c.cost < 0) this.funds -= c.cost; // refund for trimmed tiles
+    this.lastUndo = null;
+    this.afterConstruction();
+    return c;
+  }
+
   demolishRoom(id: number, refund: number = BALANCE.DEMOLISH_REFUND): boolean {
     const r = this.rooms.get(id);
     if (!r) return false;
@@ -477,6 +609,16 @@ export class World {
     const u = this.lastUndo;
     if (!u) return false;
     this.lastUndo = null;
+    if (u.kind === 'move') {
+      const r = this.rooms.get(u.ids[0]);
+      if (!r || !u.from) return false;
+      const g = this.grid.get(u.from.level);
+      for (let i = u.from.x; i < u.from.x + r.w; i++) if (g && g[i] && g[i] !== r.id) return false;
+      this.relocate(r, u.from.level, u.from.x);
+      this.funds += u.cost;
+      this.afterConstruction();
+      return true;
+    }
     if (u.kind === 'transport') this.demolishTransport(u.ids[0], 1);
     else for (const id of u.ids) this.demolishRoom(id, 1);
     return true;

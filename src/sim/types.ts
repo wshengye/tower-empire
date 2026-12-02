@@ -29,6 +29,8 @@ export interface Room {
   customersYesterday: number;
   salesYesterday: number;
   builtDay: number;
+  /** Player has taken this room off the market: it won't lease until reopened. */
+  closed?: boolean;
   // runtime (not saved)
   inside?: number;
   noAccess?: boolean;

@@ -3,13 +3,15 @@
  * The UI reads from the single `game` instance and listens for changes.
  */
 import { BALANCE } from './data/balance';
-import { ROOMS, type RoomKind } from './data/rooms';
+import { ROOMS, isHall, type RoomKind } from './data/rooms';
 import { TRANSPORT, type TransportKind } from './data/transport';
 import { World, levelName, type Check, type SaveData } from './sim/world';
 import { catchUp, type AwayReport } from './sim/offline';
 import { Renderer, type Quality } from './render/renderer';
 import type { Overlay } from './render/tower';
 import { cloud } from './save/cloud';
+import { audio } from './audio';
+import { AudioBridge } from './audioBridge';
 import { lastSlot, loadLocal, saveLocal, syncSlot, type SyncResult } from './save/saves';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, ROOM_H = F - BALANCE.SLAB_M;
@@ -19,15 +21,24 @@ export type Tool =
   | { kind: 'room'; room: RoomKind }
   | { kind: 'transport'; transport: TransportKind }
   | { kind: 'floor' }
+  | { kind: 'move'; roomId: number }
   | { kind: 'demolish' };
 
-export type Selection = { kind: 'room'; id: number } | { kind: 'transport'; id: number } | { kind: 'person'; id: number } | null;
+export type Selection =
+  | { kind: 'room'; id: number }
+  | { kind: 'transport'; id: number }
+  | { kind: 'person'; id: number }
+  /** A floor (or the lobby) — dragged by its end handles to resize. */
+  | { kind: 'strip'; level: number }
+  | null;
 
 export interface Placement {
   level: number; x: number; level2: number; x2: number;
   check: Check;
   /** Pixel position for the tooltip. */
   px: number; py: number;
+  /** Set while dragging a floor's end handle. */
+  resize?: { side: 'left' | 'right'; edge: number; added: number; removed: number };
 }
 
 type Listener = (what: string) => void;
@@ -55,6 +66,8 @@ export class Game {
   toast: { text: string; t: number } | null = null;
   conflict: Extract<SyncResult, { kind: 'conflict' }> | null = null;
   following: number | null = null;
+  /** Build-menu switch: new rooms go on the market straight away (saved as a player preference). */
+  openOnBuild = localStorage.getItem('tower-empire:open-on-build') !== '0';
   private listeners: Listener[] = [];
   private canvas!: HTMLCanvasElement;
   private lastFrame = 0;
@@ -62,6 +75,7 @@ export class Game {
   private saveTimer = 0;
   private cloudTimer = 0;
   private unsubWorld: (() => void) | null = null;
+  private sound!: AudioBridge;
 
   // ───────────────────────── events ─────────────────────────
   on(fn: Listener) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((f) => f !== fn); }; }
@@ -73,6 +87,7 @@ export class Game {
     this.canvas = canvas;
     const q = (localStorage.getItem('tower-empire:quality') as Quality | null) ?? (isTouchDevice() ? 'low' : 'high');
     this.renderer = new Renderer(canvas, q);
+    this.sound = new AudioBridge(this.renderer);
     const slot = lastSlot();
     let loaded = false;
     if (slot) {
@@ -81,6 +96,15 @@ export class Game {
     }
     if (!loaded) this.useWorld(World.create('My Tower'));
     this.bindInput();
+    // browsers only allow sound after the player touches the page: start it on the first tap, click or key
+    const unlock = () => audio.unlock();
+    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
+    // a soft click for buttons in the HUD (the ✓ that builds something makes its own sound)
+    document.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement | null)?.closest?.('button, [role="switch"], .card');
+      if (b && !b.closest('.confirm')) audio.play('click', { volume: 0.6 });
+    }, { capture: true });
     window.addEventListener('resize', () => this.renderer.resize());
     window.visualViewport?.addEventListener('resize', () => this.renderer.resize());
     document.addEventListener('visibilitychange', () => { if (document.hidden) void this.saveNow(true); });
@@ -119,6 +143,7 @@ export class Game {
   useWorld(w: World, fromSave?: SaveData) {
     this.unsubWorld?.();
     this.world = w;
+    w.openOnBuild = this.openOnBuild;
     this.selection = null;
     this.following = null;
     this.placement = null;
@@ -134,6 +159,7 @@ export class Game {
       if (type === 'gameOver') { this.gameOver = payload as string; this.speed = 0; this.emit(); }
       if (type === 'construct') { this.saveState = 'dirty'; }
       if (type === 'notice') this.emit('notice');
+      this.sound.onWorldEvent(type, payload);
     });
     // frame the tower
     const s0 = w.strips.get(0);
@@ -192,8 +218,30 @@ export class Game {
     this.placement = null;
     this.pendingConfirm = false;
     this.renderer.tower.hideGhost();
+    this.renderer.tower.buildMode = t.kind === 'room' || t.kind === 'floor' || t.kind === 'transport' || t.kind === 'move';
     if (t.kind !== 'inspect') this.select(null);
     this.emit('tool');
+  }
+
+  setOpenOnBuild(on: boolean) {
+    this.openOnBuild = on;
+    this.world.openOnBuild = on;
+    localStorage.setItem('tower-empire:open-on-build', on ? '1' : '0');
+    this.emit();
+  }
+
+  /** Open or close an empty room for rent. */
+  setRoomOpen(id: number, open: boolean) {
+    if (this.world.setRoomOpen(id, open)) { audio.play(open ? 'open' : 'close'); this.showToast(open ? 'Open for rent — tenants can move in.' : 'Taken off the market.'); }
+  }
+
+  /** Pick up an empty room to move it. */
+  startMove(roomId: number) {
+    const r = this.world.rooms.get(roomId);
+    if (!r) return;
+    const why = this.world.moveBlocker(r);
+    if (why) { this.showToast(why); return; }
+    this.setTool({ kind: 'move', roomId });
   }
 
   select(sel: Selection) {
@@ -201,6 +249,8 @@ export class Game {
     const tv = this.renderer.tower;
     tv.selectedRoom = sel?.kind === 'room' ? sel.id : null;
     tv.selectedTransport = sel?.kind === 'transport' ? sel.id : null;
+    tv.selectedStrip = sel?.kind === 'strip' ? sel.level : null;
+    tv.stripPreview = null;
     if (sel?.kind !== 'person') this.following = null;
     this.emit('select');
   }
@@ -242,6 +292,12 @@ export class Game {
       const x = Math.round(cur.x - def.tiles / 2);
       return { level: cur.level, x, level2: cur.level, x2: x + def.tiles - 1, check: w.checkRoom(t.room, cur.level, x), px, py };
     }
+    if (t.kind === 'move') {
+      const r = w.rooms.get(t.roomId);
+      if (!r) return null;
+      const x = Math.round(cur.x - r.w / 2);
+      return { level: cur.level, x, level2: cur.level, x2: x + r.w - 1, check: w.checkMove(t.roomId, cur.level, x), px, py };
+    }
     if (t.kind === 'floor') {
       const xa = Math.floor(start.x), xb = Math.floor(cur.x);
       return { level: start.level, x: Math.min(xa, xb), level2: start.level, x2: Math.max(xa, xb), check: w.checkFloor(start.level, xa, xb), px, py };
@@ -271,7 +327,16 @@ export class Game {
   private showPlacement(p: Placement | null) {
     this.placement = p;
     const tv = this.renderer.tower;
-    if (!p) { tv.hideGhost(); this.emit('placement'); return; }
+    if (!p) { tv.hideGhost(); tv.stripPreview = null; this.emit('placement'); return; }
+    if (p.resize) {
+      // green = new floor, amber = tiles trimmed off, red = not allowed
+      const c = p.check as Check & { x0?: number; x1?: number };
+      tv.stripPreview = p.check.ok && c.x0 !== undefined && c.x1 !== undefined ? { x0: c.x0, x1: c.x1 } : null;
+      const colour = !p.check.ok ? '#f87171' : p.resize.removed ? '#fbbf24' : '#4ade80';
+      tv.showGhost(p.x * T, p.level * F, (p.x2 - p.x + 1) * T, ROOM_H, colour);
+      this.emit('placement');
+      return;
+    }
     const t = this.tool;
     const isTransport = t.kind === 'transport';
     const h = isTransport ? (p.level2 - p.level) * F + ROOM_H : ROOM_H;
@@ -285,13 +350,34 @@ export class Game {
     this.pendingConfirm = false;
     if (!p) return;
     let res: Check | null = null;
+    if (p.resize) {
+      const r = w.resizeStrip(p.level, p.resize.side, p.resize.edge);
+      audio.play(!r.ok ? 'buildFail' : p.resize.removed ? 'demolish' : 'build');
+      if (!r.ok) this.showToast(r.reason ?? 'Cannot resize here');
+      else if (p.resize.removed) this.showToast(`Trimmed ${p.resize.removed} tile${p.resize.removed > 1 ? 's' : ''} — refunded $${Math.round(-r.cost).toLocaleString()}`);
+      else this.showToast(`Extended by ${p.resize.added} tile${p.resize.added > 1 ? 's' : ''} for $${Math.round(r.cost).toLocaleString()}`);
+      this.showPlacement(null);
+      return;
+    }
+    if (t.kind === 'move') {
+      const r = w.moveRoom(t.roomId, p.level, p.x);
+      if (!r.ok) { audio.play('buildFail'); this.showToast(r.reason ?? 'Cannot move here'); this.showPlacement(null); return; }
+      audio.play('move');
+      this.showToast(`Moved for $${Math.round(r.cost).toLocaleString()}`);
+      const id = t.roomId;
+      this.setTool({ kind: 'inspect' });
+      this.select({ kind: 'room', id });
+      return;
+    }
     if (t.kind === 'room') res = ROOMS[t.room].paint ? w.paintRooms(t.room, p.level, p.x, p.x2) : w.placeRoom(t.room, p.level, p.x);
     else if (t.kind === 'floor') res = w.buildFloor(p.level, p.x, p.x2);
     else if (t.kind === 'transport') res = w.placeTransport(t.transport, p.x, p.level, p.level2);
     else if (t.kind === 'demolish') {
-      if (w.demolishAt(p.level, p.x)) this.showToast('Demolished — 50% refunded.');
+      if (w.demolishAt(p.level, p.x)) { audio.play('demolish'); this.showToast('Demolished — 50% refunded.'); }
+      else audio.play('buildFail');
       res = null;
     }
+    if (res) audio.play(res.ok ? 'build' : 'buildFail');
     if (res && !res.ok) this.showToast(res.reason ?? 'Cannot build here');
     else if (res) this.showToast(`Built for $${Math.round(res.cost).toLocaleString()}`);
     this.showPlacement(null);
@@ -302,11 +388,40 @@ export class Game {
     this.showPlacement(null);
   }
 
+  /** Which floor-resize handle (if any) is under this screen point. */
+  private handleHit(px: number, py: number): 'left' | 'right' | null {
+    if (this.selection?.kind !== 'strip') return null;
+    let best: 'left' | 'right' | null = null, bd = 34;
+    for (const side of ['left', 'right'] as const) {
+      const p = this.renderer.tower.handleWorld(side);
+      if (!p) continue;
+      const s = this.renderer.worldToScreen(p);
+      const d = Math.hypot(s.x - px, s.y - py);
+      if (d < bd) { bd = d; best = side; }
+    }
+    return best;
+  }
+
+  /** Preview resizing the selected floor by dragging one end to the screen point. */
+  private resizePlacement(side: 'left' | 'right', px: number, py: number): Placement | null {
+    if (this.selection?.kind !== 'strip') return null;
+    const level = this.selection.level;
+    const s = this.world.strips.get(level);
+    const tile = this.tileAt(px, py);
+    if (!s || !tile) return null;
+    const edge = Math.max(0, Math.min(BALANCE.LOT_TILES, Math.round(tile.x)));
+    const c = this.world.checkResize(level, side, edge);
+    const old = side === 'left' ? s.x0 : s.x1;
+    const a = Math.min(old, edge), b = Math.max(old, edge);
+    return { level, x: a, level2: level, x2: Math.max(a, b - 1), check: c, px, py, resize: { side, edge, added: c.added, removed: c.removed } };
+  }
+
   // ───────────────────────── input ─────────────────────────
   private bindInput() {
     const c = this.canvas;
     const pointers = new Map<number, { x: number; y: number; sx: number; sy: number; button: number; type: string }>();
-    let mode: 'none' | 'pan' | 'build' | 'pinch' | 'tap' = 'none';
+    let mode: 'none' | 'pan' | 'build' | 'pinch' | 'tap' | 'resize' = 'none';
+    let resizeSide: 'left' | 'right' = 'right';
     let buildStart: { level: number; x: number } | null = null;
     let pinch = { d: 0, mx: 0, my: 0 };
     let moved = false;
@@ -327,6 +442,14 @@ export class Game {
         return;
       }
       if (e.button === 1 || e.button === 2) { mode = 'pan'; return; }
+      const hit = !building() ? this.handleHit(e.clientX, e.clientY) : null;
+      if (hit) {
+        mode = 'resize';
+        resizeSide = hit;
+        this.pendingConfirm = false;
+        this.showPlacement(this.resizePlacement(hit, e.clientX, e.clientY));
+        return;
+      }
       if (building()) {
         const tile = this.tileAt(e.clientX, e.clientY);
         if (!tile) return;
@@ -347,6 +470,7 @@ export class Game {
           const tile = this.tileAt(e.clientX, e.clientY);
           if (tile) this.showPlacement(this.computePlacement(tile, tile, e.clientX, e.clientY));
         }
+        if (e.pointerType === 'mouse') c.style.cursor = !building() && this.handleHit(e.clientX, e.clientY) ? 'ew-resize' : '';
         return;
       }
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -367,6 +491,9 @@ export class Game {
       } else if (mode === 'build' && buildStart) {
         const tile = this.tileAt(e.clientX, e.clientY);
         if (tile) this.showPlacement(this.computePlacement(buildStart, tile, e.clientX, e.clientY));
+      } else if (mode === 'resize') {
+        const pl = this.resizePlacement(resizeSide, e.clientX, e.clientY);
+        if (pl) this.showPlacement(pl);
       }
     });
 
@@ -375,8 +502,9 @@ export class Game {
       pointers.delete(e.pointerId);
       if (!p) return;
       if (mode === 'pinch') { if (pointers.size === 0) mode = 'none'; return; }
-      if (mode === 'build' && this.placement) {
-        if (p.type === 'mouse') this.commitPlacement();
+      if ((mode === 'build' || mode === 'resize') && this.placement) {
+        if (mode === 'resize' && !this.placement.resize?.added && !this.placement.resize?.removed) this.cancelPlacement();
+        else if (p.type === 'mouse') this.commitPlacement();
         else this.pendingConfirm = true, this.emit('placement');
       } else if (mode === 'tap' && !moved) {
         this.pick(e.clientX, e.clientY);
@@ -424,7 +552,8 @@ export class Game {
     const tr = w.transportAt(tile.level, tx);
     if (tr) { this.select({ kind: 'transport', id: tr.id }); return; }
     const r = w.roomAt(tile.level, tx);
-    if (r) { this.select({ kind: 'room', id: r.id }); return; }
+    if (r && !isHall(r.kind)) { this.select({ kind: 'room', id: r.id }); return; }
+    if (r || w.hasSlab(tile.level, tx)) { this.select({ kind: 'strip', level: tile.level }); return; }
     this.select(null);
   }
 
@@ -448,6 +577,7 @@ export class Game {
     }
     r.clampCamera(w);
     r.render(w);
+    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.gameOver, this.speed);
     // UI refresh ~6 Hz
     this.uiTimer += dt;
     if (this.uiTimer > 0.16) { this.uiTimer = 0; this.emit('tick'); }
@@ -463,6 +593,11 @@ export class Game {
     const p = this.placement;
     if (!p) return '';
     if (!p.check.ok) return p.check.reason ?? 'Cannot build here';
+    if (p.resize) {
+      if (p.resize.removed) return `Trim ${p.resize.removed} tile${p.resize.removed > 1 ? 's' : ''} · refund $${Math.round(-p.check.cost).toLocaleString()}`;
+      return `Extend ${p.resize.added} tile${p.resize.added > 1 ? 's' : ''} · $${Math.round(p.check.cost).toLocaleString()}`;
+    }
+    if (this.tool.kind === 'move') return `Move here · $${Math.round(p.check.cost).toLocaleString()}`;
     const where = p.level === p.level2 ? levelName(p.level) : `${levelName(p.level)}–${levelName(p.level2)}`;
     if (this.tool.kind === 'demolish') return `Demolish · refund $${Math.round(-p.check.cost).toLocaleString()}`;
     return `${where} · $${Math.round(p.check.cost).toLocaleString()}`;

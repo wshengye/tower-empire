@@ -16,5 +16,6 @@ export const Icon = {
   check: () => <svg viewBox="0 0 24 24" {...P}><path d="M5 12l5 5 9-10" /></svg>,
   undo: () => <svg viewBox="0 0 24 24" {...P}><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" /></svg>,
   cloud: () => <svg viewBox="0 0 24 24" {...P}><path d="M7 18h10a4 4 0 00.5-8A6 6 0 006 9.5 4.3 4.3 0 007 18z" /></svg>,
+  move: () => <svg viewBox="0 0 24 24" {...P}><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" /></svg>,
   follow: () => <svg viewBox="0 0 24 24" {...P}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>,
 };

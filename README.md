@@ -19,9 +19,16 @@ npm run build      # production build in dist/
 | Zoom | Mouse wheel, or + − | Pinch |
 | Build | Pick an item in Build, then click (lobbies, floors and lifts are drags) | Pick, place, then tap ✓ |
 | Inspect | Click a room, lift or person | Tap |
+| Move an empty room | Inspect it, then Move | Same |
+| Open or close a room for rent | Inspect it, then Open for rent / Not leasing | Same |
+| Stretch or trim a floor or lobby | Click it, then drag the ◀ ▶ handles at its ends | Tap it, drag a handle, then tap ✓ |
 | Pause, 1×, 2×, 4× | Space, 1, 2, 3 | Top bar |
 | Undo | Ctrl+Z | Undo button |
 | Stop building | Esc | Done on the tool banner |
+
+## Sound
+
+Music, ambience and sound effects are all generated in the browser, with no sound files. The music follows the time of day and grows richer as the tower fills up. The ambience changes as you zoom in on a busy lobby or out to the skyline. Lifts ding, shutters roll and trains pull in when they're on screen. Sound starts on your first tap or click (browsers require that). Volumes and mute are under Menu → Sound.
 
 ## Saving
 
@@ -61,6 +68,9 @@ All the numbers live in commented data files. Change one, save, and the dev serv
 | [src/data/rooms.ts](src/data/rooms.ts) | Every room: cost, rent, size, opening hours, noise, the star rank that unlocks it, where it can go |
 | [src/data/transport.ts](src/data/transport.ts) | Stairs, escalators and lifts: speed, capacity, span, cost |
 | [src/data/stars.ts](src/data/stars.ts) | What each star rank needs |
+| [src/audio/moods.ts](src/audio/moods.ts) | Music and ambience: chords, tempo, instruments and loudness for each time of day, and default volumes |
+| [src/render/roomlife.ts](src/render/roomlife.ts) | How people move inside rooms (`LIFE`), and when residents sleep (`SLEEP`) |
+| [src/audioBridge.ts](src/audioBridge.ts) | Which tower events make a sound, how far away you can hear them, and how many play per second (`HEAR`) |
 
 ## Art (Blender)
 
@@ -73,6 +83,8 @@ npm run assets:verify                # check every model against the spec (no Bl
 BLENDER=/path/to/blender npm run assets
 ```
 
+Room models also list **anchors**: the seats, standing spots, shop racks and staff spots where people are drawn inside the room. They're written to `public/assets/manifest.json` when the models are built, and `assets:verify` checks that nobody floats, sinks or sits inside the furniture. To see them, run `blender/debug_anchors.py` (instructions are at the top of that file).
+
 The rules the models must follow are in [docs/ASSET_SPEC.md](docs/ASSET_SPEC.md). These include size, origin, and the material prefixes `EMIT_` (glows), `GLASS_` (see-through) and `TINT_` (recoloured per instance). You can also edit a model by hand in Blender and export it over the old file. If a model is missing, the game shows a grey box of the right size instead.
 
 ## Code map
@@ -80,6 +92,7 @@ The rules the models must follow are in [docs/ASSET_SPEC.md](docs/ASSET_SPEC.md)
 ```
 src/sim/      simulation (no rendering): world, routing, lifts, people, economy, offline catch-up
 src/render/   Three.js: environment and sky, tower view, instancing, model loading
+src/audio/    music, ambience and sound effects, all generated live with Web Audio (no sound files)
 src/save/     local slots, compression, Supabase sync
 src/ui/       Preact HUD: top bar, build menu, inspector, finances, menus
 src/game.ts   ties it together: input, tools, game loop, autosave

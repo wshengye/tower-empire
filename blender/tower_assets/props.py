@@ -11,6 +11,28 @@ from mathutils import Vector
 
 
 # ----------------------------------------------------------------- seating
+# Where a seated person's hips go on each seat, in the seat's local frame
+# (sitter faces -Y): (x, y, seat-surface z). The game poses a sitter with an
+# upright torso (back of the body ~0.14 m behind the hips), thighs 0.43 m
+# forward and shins hanging straight down from the knee, so the hips sit just
+# in front of the backrest AND far enough forward that the shins clear the
+# seat front. On deep lounge seats that second rule wins (people perch).
+HIP_OFFICE_CHAIR = (0.0, 0.035, 0.525)   # back post starts at y 0.18
+HIP_SIDE_CHAIR = (0.0, 0.04, 0.49)
+HIP_ARMCHAIR = (0.0, -0.045, 0.52)
+
+
+def hip_stool(h=0.46):
+    return (0.0, 0.0, h)
+
+
+def sofa_hips(w=2.3, d=0.92, seats=3):
+    """Hip points on each sofa seat cushion (see sofa())."""
+    cw = (w - 0.36) / seats
+    y = -d / 2 + 0.355          # shins clear the sofa front (-d/2)
+    return [(-w / 2 + 0.18 + (i + 0.5) * cw, y, 0.55) for i in range(seats)]
+
+
 def office_chair(b, fabric="fabric_charcoal", frame="metal_black"):
     for i in range(5):
         with b.at(rz=90 + 72 * i):

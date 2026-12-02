@@ -67,6 +67,7 @@ class Builder:
         self.clamp_floor = True   # flatten anything that pokes below z = 0
         self.alias = {}           # material substitutions (keeps material counts down)
         self.rng = random.Random(zlib.crc32(name.encode()))
+        self.anchors = []         # spots where people sit/stand (see anchor())
 
     # ------------------------------------------------------------------ core
     @property
@@ -100,6 +101,23 @@ class Builder:
             yield
         finally:
             self.part = old
+
+    def anchor(self, kind, x=0.0, y=0.0, z=0.0, facing=0.0, tag=""):
+        """Record a spot where a person sits, stands, browses or works.
+
+        kind: "seat" | "stand" | "browse" | "staff".
+        (x, y, z) is in the current local frame (so it follows `with b.at(...)`
+        like geometry does): for a seat the hip point on the seat surface, for
+        the others the floor under the feet. build_assets snaps z to the
+        surface actually under the point and writes it to the manifest.
+        facing: degrees in the local frame, 0 = local -Y (the way props face),
+        90 = local +X. tag: optional hint for the game ("desk", "queue", ...).
+        """
+        p = self.M @ Vector((x, y, z))
+        a = math.radians(facing)
+        d = self.M.to_3x3() @ Vector((math.sin(a), -math.cos(a), 0.0))
+        yaw = math.degrees(math.atan2(d.x, -d.y))   # game yaw: 0 = toward camera, 90 = +X
+        self.anchors.append(dict(type=kind, pos=(p.x, p.y, p.z), yaw=yaw, tag=tag))
 
     def _commit(self, mat, tmp, flat=False, local=None):
         """Transform tmp by the stack (and `local`) and append it to mat."""

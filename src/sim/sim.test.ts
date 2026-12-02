@@ -4,6 +4,8 @@ import { DAY, at } from './time';
 import { RouteGraph } from './routing';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
+/** advance() moves at most 2 s per call, so loop it. */
+function run(w: World, seconds: number) { for (let t = 0; t < seconds; t += 2) w.advance(2); }
 
 /** Build a small, sensible starter tower used by several tests. */
 function starterTower(): World {
@@ -109,5 +111,65 @@ describe('saving', () => {
     const end2 = w2.t + DAY / 2;
     while (w2.t < end2) w2.advance(0.1);
     expect(w2.t).toBeGreaterThan(at(1, 0));
+  });
+});
+
+describe('moving and opening rooms', () => {
+  it('moves only empty rooms, charges a fee, and can be undone', () => {
+    const w = World.create('T');
+    ok(w.paintRooms('lobby', 0, 0, 40));
+    ok(w.placeRoom('office', 1, 0));
+    const r = [...w.rooms.values()].find((x) => x.kind === 'office')!;
+    const funds = w.funds;
+    expect(w.checkMove(r.id, 1, 20).ok).toBe(false); // floors must stay continuous
+    ok(w.moveRoom(r.id, 1, 6));
+    expect(r.x).toBe(6);
+    expect(w.roomAt(1, 0)).toBeUndefined(); // old spot is now bare floor
+    expect(w.hasSlab(1, 0)).toBe(true);
+    expect(w.roomAt(1, 8)?.id).toBe(r.id);
+    expect(funds - w.funds).toBe(w.moveCost(r) + 6 * 1000); // fee + 6 new floor tiles
+    ok(w.checkMove(r.id, 1, 3)); // may overlap its own old spot
+    expect(w.undo()).toBe(true);
+    expect(r.x).toBe(0);
+    r.status = 'occupied';
+    expect(w.checkMove(r.id, 1, 20).ok).toBe(false);
+  });
+
+  it('closed rooms never lease until reopened', () => {
+    const w = World.create('T');
+    w.rng.state = 7;
+    w.openOnBuild = false;
+    ok(w.paintRooms('lobby', 0, 0, 40));
+    ok(w.placeRoom('office', 1, 0));
+    ok(w.buildFloor(1, 6, 9));
+    ok(w.placeTransport('stairs', 8, 0, 1));
+    const r = [...w.rooms.values()].find((x) => x.kind === 'office')!;
+    expect(r.closed).toBe(true);
+    run(w, DAY * 2);
+    expect(r.status).toBe('vacant');
+    ok({ ok: w.setRoomOpen(r.id, true) });
+    run(w, DAY * 2);
+    expect(r.status).toBe('occupied');
+    expect(w.setRoomOpen(r.id, false)).toBe(false); // can't close a leased room
+  });
+});
+
+describe('resizing floors', () => {
+  it('extends lobbies and floors from their ends and trims empty tiles', () => {
+    const w = World.create('T');
+    ok(w.paintRooms('lobby', 0, 10, 19));
+    ok(w.resizeStrip(0, 'right', 25)); // lobby grows by 5 lobby tiles
+    expect(w.strips.get(0)).toEqual({ x0: 10, x1: 25 });
+    expect(w.roomAt(0, 24)?.kind).toBe('lobby');
+    ok(w.placeRoom('office', 1, 10));
+    ok(w.resizeStrip(1, 'right', 20)); // bare floor beside the office
+    expect(w.roomAt(1, 18)).toBeUndefined();
+    expect(w.checkResize(1, 'left', 12).ok).toBe(false); // office in the way
+    expect(w.checkResize(0, 'right', 15).ok).toBe(false); // floor above rests on it
+    const before = w.funds;
+    ok(w.resizeStrip(1, 'right', 17)); // trim 3 empty tiles for a refund
+    expect(w.funds).toBeGreaterThan(before);
+    expect(w.strips.get(1)).toEqual({ x0: 10, x1: 17 });
+    expect(w.checkResize(1, 'right', 30).ok).toBe(false); // nothing underneath past x=25
   });
 });

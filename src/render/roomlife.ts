@@ -1,0 +1,196 @@
+/**
+ * Life inside rooms: drawing only. The simulation knows who is in which room;
+ * this file decides where each of them is drawn and what they are doing.
+ *
+ * Each room model lists "anchors" in public/assets/manifest.json: seats, standing spots,
+ * shop browsing spots and staff spots (made by the Blender scripts). People inside a room
+ * take an anchor, and now and then wander to another one and back, so offices, homes,
+ * cafés and shops look lived-in. Staff appear behind the counter while a venue is open.
+ *
+ * Tweakables are in LIFE below.
+ */
+import { BALANCE } from '../data/balance';
+import { ROOMS, isVenue, type RoomKind } from '../data/rooms';
+import { hash } from '../sim/rng';
+import { hourOf } from '../sim/time';
+import type { Room } from '../sim/types';
+
+/** A spot in a room model. `tag` says what it is for (desk, meeting, sofa, kitchen, queue …), set by the Blender scripts. */
+export interface Anchor { type: 'seat' | 'stand' | 'browse' | 'staff'; x: number; y: number; z: number; yaw: number; tag?: string }
+
+/** Where and how to draw one person (world metres; yaw in radians, 0 = facing the camera). */
+export interface Pose { x: number; y: number; z: number; yaw: number; sit: boolean; moving: boolean; /** arm motion while seated (typing, eating) */ busy: number }
+
+const LIFE = {
+  /** Walking speed inside rooms, metres per sim second. */
+  walk: 1.3,
+  /** Office workers: how often (sim seconds) each one gets up, and the share of that time spent away from the desk. */
+  officeCycle: 70, officeAway: 0.16,
+  /** Residents: how often they move around the flat, and the share of time spent at the other spot. */
+  homeCycle: 55, homeAway: 0.3,
+  /** Shoppers hop to a new rack this often (sim seconds). */
+  shopHop: 16,
+  /** Arm motion: typing at a desk, eating at a table. */
+  typing: 0.22, eating: 0.12,
+};
+
+/** Residents are asleep (in bed, not drawn, lights dimmed) between these hours. */
+export const SLEEP = { from: 23.5, to: 6.25 };
+
+const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M;
+const DEG = Math.PI / 180;
+
+interface Lists { all: Anchor[]; seat: Anchor[]; stand: Anchor[]; browse: Anchor[]; staff: Anchor[] }
+const byAsset = new Map<string, Lists>();
+
+function split(all: Anchor[]): Lists {
+  return { all, seat: all.filter((a) => a.type === 'seat'), stand: all.filter((a) => a.type === 'stand'), browse: all.filter((a) => a.type === 'browse'), staff: all.filter((a) => a.type === 'staff') };
+}
+
+/** Load anchors from the asset manifest (called once at startup). Missing ones use a simple fallback layout. */
+export function setAnchors(asset: string, list: Anchor[]) { if (list.length) byAsset.set(asset, split(list)); }
+
+/** A plain layout used until/unless the model provides anchors. */
+function fallback(kind: RoomKind): Lists {
+  const W = ROOMS[kind].tiles * T;
+  const out: Anchor[] = [];
+  const row = (type: Anchor['type'], n: number, z: number, y: number, yaw: number) => {
+    for (let i = 0; i < n; i++) out.push({ type, x: (W * (i + 0.5)) / n, y, z, yaw });
+  };
+  switch (kind) {
+    case 'office': row('seat', 6, -4.2, 0.46, 0); row('stand', 3, -6.6, 0, 180); break;
+    case 'apartment': row('seat', 5, -4.5, 0.45, 0); row('stand', 3, -6.4, 0, 180); break;
+    case 'cafe': case 'restaurant': case 'foodCourt': row('seat', Math.max(4, ROOMS[kind].capacity), -3.6, 0.46, 0); row('staff', Math.max(1, Math.round(W / 8)), -6.8, 0, 0); row('stand', 2, -5.2, 0, 180); break;
+    case 'shop': row('browse', 6, -6.2, 0, 180); row('staff', 1, -2.2, 0, 0); row('stand', 3, -4, 0, 0); break;
+    default: break;
+  }
+  return split(out);
+}
+
+/** Anchors with one of these tags, or the whole list if none have them (e.g. the fallback layout). */
+function tagged(list: Anchor[], ...tags: string[]): Anchor[] {
+  const f = list.filter((a) => a.tag !== undefined && tags.includes(a.tag));
+  return f.length ? f : list;
+}
+const without = (list: Anchor[], ...tags: string[]) => list.filter((a) => !a.tag || !tags.includes(a.tag));
+
+function lists(kind: RoomKind): Lists | null {
+  const asset = ROOMS[kind].asset;
+  let l = byAsset.get(asset);
+  if (!l) {
+    if (kind === 'lobby' || kind === 'skyLobby' || kind === 'carPark' || kind === 'metro') return null;
+    l = fallback(kind);
+    byAsset.set(asset, l);
+  }
+  return l;
+}
+
+/** Rooms where people are drawn inside. */
+export function hasLife(kind: RoomKind): boolean { return lists(kind) !== null; }
+
+/**
+ * The spots people in this room are "based" at right now (desk, sofa, table, rack).
+ * The tower view hands them out one per person, keeping each person on the same spot.
+ */
+export function homePool(r: Room, t: number): Anchor[] {
+  const l = lists(r.kind);
+  if (!l) return [];
+  switch (r.kind) {
+    case 'office': return l.seat.length ? tagged(l.seat, 'desk') : l.stand;
+    case 'apartment': {
+      const h = hourOf(t);
+      const morning = h >= SLEEP.to && h < 9;
+      // breakfast at the kitchen counter; the rest of the day on the sofa, armchairs and dining chairs
+      return morning ? (l.stand.length ? tagged(l.stand, 'kitchen') : l.seat) : (l.seat.length ? l.seat : l.stand);
+    }
+    case 'shop': return l.browse.length ? l.browse : l.stand;
+    default: return l.seat.length ? l.seat : l.stand;
+  }
+}
+
+/** Overflow spots when everyone's home spot is taken: meeting chairs in offices, the queue in cafés and shops. */
+export function spillPool(r: Room): Anchor[] {
+  const l = lists(r.kind);
+  if (!l) return [];
+  if (r.kind === 'office') { const extra = without(l.seat, 'desk'); if (extra.length && extra.length < l.seat.length) return [...extra, ...l.stand]; }
+  if (r.kind === 'apartment') return l.stand.length ? l.stand : l.all;
+  return l.stand.length ? tagged(l.stand, 'queue') : l.all;
+}
+
+function still(r: Room, a: Anchor, busy = 0): Pose {
+  return { x: r.x * T + a.x, y: r.level * F + a.y, z: a.z, yaw: a.yaw * DEG, sit: a.type === 'seat', moving: false, busy: a.type === 'seat' ? busy : 0 };
+}
+
+function walking(r: Room, a: Anchor, b: Anchor, f: number): Pose {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  return { x: r.x * T + a.x + dx * f, y: r.level * F, z: a.z + dz * f, yaw: Math.atan2(dx, dz), sit: false, moving: true, busy: 0 };
+}
+
+/** Sit or stand at `home`; once per cycle walk to a spot in `away`, stay a while, and come back. */
+function visit(r: Room, pid: number, t: number, home: Anchor, away: Anchor[], cycle: number, share: number, busy: number): Pose {
+  if (!away.length) return still(r, home, busy);
+  const P = cycle * (0.7 + hash(pid * 13) * 0.6);
+  const s = t + hash(pid) * P;
+  const k = Math.floor(s / P), ph = s - k * P;
+  const dst = away[Math.floor(hash(pid * 31 + k) * away.length)];
+  if (dst === home) return still(r, home, busy);
+  const wt = Math.hypot(dst.x - home.x, dst.z - home.z) / LIFE.walk;
+  const a0 = P * (1 - share - 0.03), a1 = P * 0.97;
+  if (ph < a0 || a1 - a0 < 2 * wt + 1) return still(r, home, busy);
+  if (ph < a0 + wt) return walking(r, home, dst, (ph - a0) / wt);
+  if (ph < a1 - wt) return still(r, dst, busy);
+  if (ph < a1) return walking(r, dst, home, (ph - (a1 - wt)) / wt);
+  return still(r, home, busy);
+}
+
+/** Shoppers: stay at a rack, then stroll to another one. */
+function hop(r: Room, pid: number, t: number, home: Anchor, pool: Anchor[]): Pose {
+  if (pool.length < 2) return still(r, home);
+  const P = LIFE.shopHop * (0.7 + hash(pid * 7) * 0.6);
+  const s = t + hash(pid * 3) * P;
+  const k = Math.floor(s / P), ph = s - k * P;
+  const pick = (n: number) => (n <= 0 ? home : pool[Math.floor(hash(pid * 17 + n) * pool.length)]);
+  const from = pick(k - 1), to = pick(k);
+  const wt = Math.hypot(to.x - from.x, to.z - from.z) / LIFE.walk;
+  if (ph < wt) return walking(r, from, to, ph / wt);
+  return still(r, to);
+}
+
+/**
+ * Pose for a person inside room `r`, given the home spot the tower view assigned them.
+ * Returns null when they shouldn't be drawn (asleep).
+ */
+export function personPose(r: Room, pid: number, home: Anchor, t: number): Pose | null {
+  const l = lists(r.kind);
+  if (!l) return null;
+  switch (r.kind) {
+    // workers leave their desk now and then for the whiteboard, the water cooler or a meeting chair
+    case 'office': return visit(r, pid, t, home, [...l.stand, ...tagged(without(l.seat, 'desk'), 'meeting', 'lounge')].filter((a) => a !== home), LIFE.officeCycle, LIFE.officeAway, LIFE.typing);
+    case 'apartment': {
+      const h = hourOf(t);
+      if (h >= SLEEP.from || h < SLEEP.to) return null;
+      const morning = h < 9;
+      return visit(r, pid, t, home, morning ? tagged(l.seat, 'dining') : l.stand, LIFE.homeCycle, LIFE.homeAway, 0);
+    }
+    case 'shop': return hop(r, pid, t, home, l.browse.length ? l.browse : l.stand);
+    default: return still(r, home, LIFE.eating);
+  }
+}
+
+/** Shop and restaurant staff, drawn while a leased venue is open. */
+export function staffPoses(r: Room, t: number): { pose: Pose; seed: number }[] {
+  if (!isVenue(r.kind) || r.status === 'vacant') return [];
+  const def = ROOMS[r.kind];
+  const h = hourOf(t);
+  if (!def.hours || h < def.hours[0] || h >= def.hours[1]) return [];
+  const l = lists(r.kind);
+  if (!l) return [];
+  return l.staff.map((a, k) => {
+    // staff behind a counter shuffle along it; a waiter between tables only shifts their weight
+    const seed = r.id * 31 + k;
+    const reach = !a.tag || a.tag === 'counter' || a.tag === 'bar' || a.tag === 'till' ? 0.5 : 0.12;
+    const sway = Math.sin(t * 0.35 + hash(seed) * 6.28) * reach;
+    const b: Anchor = { ...a, x: a.x + sway };
+    return { pose: still(r, b), seed };
+  });
+}

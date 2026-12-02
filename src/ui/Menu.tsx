@@ -1,10 +1,42 @@
 import { useEffect, useState } from 'preact/hooks';
 import { BALANCE } from '../data/balance';
+import { audio, type AudioSettings } from '../audio';
 import { cloud } from '../save/cloud';
 import { deleteLocal, exportFile, importFile, listLocal, type SlotMeta } from '../save/saves';
 import type { Quality } from '../render/renderer';
 import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
+
+/** Volume sliders and mute. Settings are saved in the browser by the audio module. */
+function SoundSettings() {
+  const [s, setS] = useState(audio.settings);
+  useEffect(() => audio.onChange(() => setS(audio.settings)), []);
+  const row = (key: Exclude<keyof AudioSettings, 'muted'>, label: string) => (
+    <label class="vol-row">
+      <span>{label}</span>
+      <input type="range" min={0} max={100} step={1} value={Math.round(s[key] * 100)} disabled={s.muted}
+        aria-label={`${label} volume`}
+        onInput={(e) => audio.setSettings({ [key]: Number((e.currentTarget as HTMLInputElement).value) / 100 })} />
+      <b>{Math.round(s[key] * 100)}</b>
+    </label>
+  );
+  return (
+    <>
+      <h4>Sound</h4>
+      <label class="switch-row">
+        <input type="checkbox" role="switch" checked={!s.muted} onChange={(e) => { audio.unlock(); audio.setSettings({ muted: !(e.currentTarget as HTMLInputElement).checked }); }} />
+        <span class="switch" aria-hidden="true" />
+        <span>Sound on</span>
+      </label>
+      <div class="vol-grid">
+        {row('master', 'Master')}
+        {row('music', 'Music')}
+        {row('sfx', 'Effects')}
+        {row('ambience', 'Ambience')}
+      </div>
+    </>
+  );
+}
 
 export function MenuPanel() {
   const g = useGame(['ui', 'world']);
@@ -101,6 +133,8 @@ export function MenuPanel() {
           {msg && <p class="callout small">{msg}</p>}
         </>
       )}
+
+      <SoundSettings />
 
       <h4>Graphics</h4>
       <div class="seg">

@@ -14,6 +14,10 @@ import type { World } from '../sim/world';
 import { glow, loadModel, patchEmissive, type Model, type Part } from './assets';
 import { cityGlow } from './environment';
 import { InstancedModel } from './instanced';
+import { HOUR, hourOf } from '../sim/time';
+import { homePool, personPose, setAnchors, spillPool, staffPoses, hasLife, type Anchor, type Pose } from './roomlife';
+import { RoomFx, roomMood, type RoomMood } from './roomfx';
+import { BuildFx } from './buildfx';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -63,12 +67,26 @@ export class TowerView {
   private ghostEdges: THREE.LineSegments;
   private selBox: THREE.LineSegments;
   private version = -1;
-  private stateVersion = -1;
   private personAnim = new THREE.Timer();
   overlay: Overlay = 'none';
   selectedRoom: number | null = null;
   selectedTransport: number | null = null;
+  /** Selected floor (level) and, while dragging a handle, the previewed extent. */
+  selectedStrip: number | null = null;
+  stripPreview: { x0: number; x1: number } | null = null;
+  /** A build tool is active: show the basement dig guide. */
+  buildMode = false;
   followPerson: number | null = null;
+  private fx: RoomFx;
+  private build: BuildFx;
+  /** Where people inside rooms were drawn this frame (for picking and follow-cam). */
+  private roomPos = new Map<number, THREE.Vector3>();
+  private roomSeen = new Set<number>();
+  private staffCache = new Map<number, Person>();
+  private lightKey = '';
+  private night = 0;
+  /** People drawn last frame (the sound uses it for crowd noise). */
+  visiblePeople = 0;
   ready: Promise<void>;
   private slabMat = new THREE.MeshStandardMaterial({ color: '#3d434b', roughness: 0.45, metalness: 0.25 });
   private wallMat = new THREE.MeshStandardMaterial({ color: '#b9b6b0', roughness: 0.9, metalness: 0 });
@@ -78,6 +96,8 @@ export class TowerView {
   constructor(parent: THREE.Object3D) {
     parent.add(this.group);
     this.group.add(this.structure);
+    this.fx = new RoomFx(this.group);
+    this.build = new BuildFx(this.group);
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#0d1b24', emissive: '#7fd4ff', emissiveIntensity: 1.4, roughness: 0.3 });
     patchEmissive(this.trimMat);
 
@@ -100,13 +120,16 @@ export class TowerView {
 
     const gg = new THREE.BoxGeometry(1, 1, 1);
     gg.translate(0.5, 0.5, -0.5);
-    this.ghost = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: '#4ade80', transparent: true, opacity: 0.25, depthWrite: false }));
-    this.ghostEdges = new THREE.LineSegments(new THREE.EdgesGeometry(gg), new THREE.LineBasicMaterial({ color: '#4ade80' }));
+    // drawn on top of everything so it stays visible through the soil when building underground
+    this.ghost = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: '#4ade80', transparent: true, opacity: 0.25, depthWrite: false, depthTest: false }));
+    this.ghostEdges = new THREE.LineSegments(new THREE.EdgesGeometry(gg), new THREE.LineBasicMaterial({ color: '#4ade80', depthTest: false }));
+    this.ghostEdges.renderOrder = 6;
     this.ghost.add(this.ghostEdges);
     this.ghost.visible = false;
     this.ghost.renderOrder = 6;
     this.group.add(this.ghost);
-    this.selBox = new THREE.LineSegments(new THREE.EdgesGeometry(gg), new THREE.LineBasicMaterial({ color: '#7fe3ff' }));
+    this.selBox = new THREE.LineSegments(new THREE.EdgesGeometry(gg), new THREE.LineBasicMaterial({ color: '#7fe3ff', depthTest: false }));
+    this.selBox.renderOrder = 6;
     this.selBox.visible = false;
     this.group.add(this.selBox);
 
@@ -142,6 +165,12 @@ export class TowerView {
   }
 
   private async loadAll() {
+    // seats / standing spots inside rooms (written by the Blender scripts)
+    try {
+      const res = await fetch(`${import.meta.env.BASE_URL}assets/manifest.json`);
+      const man = (await res.json()) as { assets: Record<string, { anchors?: Anchor[] }> };
+      for (const [name, a] of Object.entries(man.assets)) if (a.anchors) setAnchors(name, a.anchors);
+    } catch { /* no manifest: simple fallback layouts are used */ }
     const want: [string, [number, number, number], string][] = [];
     for (const def of Object.values(ROOMS)) want.push([def.asset, [def.tiles * T, ROOM_H, D], def.color]);
     want.push(['lobby_entrance', [T, ROOM_H, D], '#c9b79c']);
@@ -174,25 +203,40 @@ export class TowerView {
     this.cabinX = new InstancedModel(cabinX, this.group, 8);
     this.stairs = new InstancedModel(stairs, this.group, 16);
     this.escalator = new InstancedModel(esc, this.group, 8);
-    this.person = new InstancedModel(person, this.group, 256, { extraAttr: { name: 'aAnim', size: 2 }, castShadow: true });
+    this.person = new InstancedModel(person, this.group, 256, { extraAttr: { name: 'aAnim', size: 3 }, castShadow: true });
     for (const mesh of this.person.meshes) this.patchWalk(mesh.material as THREE.MeshStandardMaterial);
     this.car = new InstancedModel(car, this.group, 32);
     this.train = new InstancedModel(train, this.group, 2);
     this.version = -1;
   }
 
-  /** Legs and arms swing in the vertex shader, driven by the per-instance aAnim (phase, amount). */
+  /**
+   * Legs and arms swing in the vertex shader, driven by the per-instance aAnim (phase, amount, pose).
+   * pose 1 = seated: thighs fold forward at the hip (y 0.9), shins hang from the knee (y 0.47),
+   * forearms rest forward, and the body drops so the hips sit at y = 0 (the instance is placed at seat height).
+   */
   private patchWalk(m: THREE.MeshStandardMaterial) {
     const prev = m.onBeforeCompile;
     m.onBeforeCompile = (shader, r) => {
       prev?.call(m, shader, r);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nattribute vec2 aAnim;')
+        .replace('#include <common>', '#include <common>\nattribute vec3 aAnim;')
         .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
   float sw = sin(aAnim.x) * aAnim.y;
   float side = transformed.x >= 0.0 ? 1.0 : -1.0;
-  if (transformed.y < 0.9) {
+  if (aAnim.z > 0.5) {
+    if (transformed.y < 0.9) {
+      if (transformed.y >= 0.47) { float ny = 0.9 + transformed.z; transformed.z = 0.9 - transformed.y; transformed.y = ny; }
+      else { transformed.z += 0.43; transformed.y += 0.43; }
+    } else if (abs(transformed.x) > 0.2 && transformed.y < 1.52) {
+      float a = -0.55 - abs(sw) * 0.35;
+      float dy = transformed.y - 1.42; float dz = transformed.z;
+      transformed.y = 1.42 + dy * cos(a) - dz * sin(a);
+      transformed.z = dy * sin(a) + dz * cos(a);
+    }
+    transformed.y -= 0.9;
+  } else if (transformed.y < 0.9) {
     float a = sw * 0.55 * side;
     float dy = transformed.y - 0.9; float dz = transformed.z;
     transformed.y = 0.9 + dy * cos(a) - dz * sin(a);
@@ -203,10 +247,10 @@ export class TowerView {
     transformed.y = 1.42 + dy * cos(a) - dz * sin(a);
     transformed.z = dy * sin(a) + dz * cos(a);
   }
-  transformed.y += abs(sw) * 0.035;
+  if (aAnim.z < 0.5) transformed.y += abs(sw) * 0.035;
 }`);
     };
-    m.customProgramCacheKey = () => `walk-${m.name}-${m.type}`;
+    m.customProgramCacheKey = () => `walk2-${m.name}-${m.type}`;
     m.needsUpdate = true;
   }
 
@@ -283,14 +327,21 @@ export class TowerView {
     geos.forEach((g) => g.dispose());
   }
 
-  private roomColor(r: Room): (p: Part, out: THREE.Color) => void {
+  private roomColor(r: Room, mood: RoomMood): (p: Part, out: THREE.Color) => void {
     const vacant = r.status === 'vacant';
     const blocked = !!r.noAccess && !isHall(r.kind);
+    const dim = 1 - (1 - mood.light) * this.night * 0.82; // rooms with the lights off look darker inside at night
     return (p, out) => {
-      if (p.role === 'emit') { if (vacant || blocked) out.setRGB(0.04, 0.04, 0.05); else out.setRGB(1, 1, 1); return; }
+      if (p.role === 'emit') {
+        if (blocked) out.setRGB(0.04, 0.04, 0.05);
+        else if (mood.sleeping) out.setRGB(0.06, 0.09, 0.26); // blue night-light
+        else out.setRGB(mood.light, mood.light, mood.light);
+        return;
+      }
       if (blocked) out.setRGB(0.6, 0.42, 0.42);
-      else if (vacant) out.setRGB(0.5, 0.52, 0.58);
-      else out.setRGB(1, 1, 1);
+      else if (vacant) out.setRGB(0.5 * dim, 0.52 * dim, 0.58 * dim);
+      else if (mood.sleeping) out.setRGB(dim * 0.62, dim * 0.7, dim * 1.15);
+      else out.setRGB(dim, dim, dim);
     };
   }
 
@@ -298,8 +349,12 @@ export class TowerView {
     for (const im of this.rooms.values()) im.begin();
     this.crown?.begin(); this.shaft?.begin(); this.stairs?.begin(); this.escalator?.begin();
     const s0 = w.strips.get(0);
+    const h = hourOf(w.t);
+    const moods: { r: Room; mood: RoomMood }[] = [];
     for (const r of w.rooms.values()) {
       const def = ROOMS[r.kind];
+      const mood = roomMood(r, h);
+      if (!isHall(r.kind)) moods.push({ r, mood });
       let asset = def.asset;
       if (isHall(r.kind)) {
         // lifts and stairs stand on lobby tiles — their models replace the lobby there
@@ -314,7 +369,7 @@ export class TowerView {
         // mirror the right-hand entrance
         tmpM.makeScale(-1, 1, 1).premultiply(new THREE.Matrix4().makeTranslation((r.x + 1) * T, r.level * F, 0));
       }
-      im.add(tmpM, this.roomColor(r));
+      im.add(tmpM, this.roomColor(r, mood));
     }
     // roof parapets on exposed roof tiles
     if (this.crown) {
@@ -342,19 +397,25 @@ export class TowerView {
       }
     }
     for (const im of this.rooms.values()) im.end();
+    this.fx.rebuild(moods);
     this.crown?.end(); this.shaft?.end(); this.stairs?.end(); this.escalator?.end();
   }
 
   // ───────────────────────── per frame ─────────────────────────
   update(w: World, view: View, night: number) {
     if (!this.person) return; // still loading
+    this.personAnim.update();
+    const dt = Math.min(0.1, this.personAnim.getDelta());
     if (w.version !== this.version) {
       this.version = w.version;
-      this.stateVersion = -1;
+      this.lightKey = '';
       this.rebuildStructure(w);
     }
-    if (w.stateVersion !== this.stateVersion) {
-      this.stateVersion = w.stateVersion;
+    // rooms are redrawn when something changes, and every quarter hour so lights follow who's inside
+    const lightKey = `${w.stateVersion}|${Math.floor(w.t / (HOUR / 4))}|${Math.round(night * 8)}`;
+    if (lightKey !== this.lightKey) {
+      this.lightKey = lightKey;
+      this.night = night;
       this.rebuildRooms(w);
     }
     glow.value = 1 + night * 0.4;
@@ -365,6 +426,16 @@ export class TowerView {
     this.updateVehicles(w);
     this.updateOverlay(w);
     this.updateSelection(w);
+    this.fx.update(dt, this.personAnim.getElapsed(), view.dist < 200);
+    this.build.updateGuide(w, this.buildMode);
+    const ss = this.selectedStrip !== null ? (this.stripPreview ?? w.strips.get(this.selectedStrip)) : undefined;
+    this.build.setHandles(ss ? this.selectedStrip : null, ss?.x0, ss?.x1);
+  }
+
+  /** World position of a floor-resize handle, if shown. */
+  handleWorld(side: 'left' | 'right'): THREE.Vector3 | null {
+    const h = side === 'left' ? this.build.handleL : this.build.handleR;
+    return h.visible ? h.position : null;
   }
 
   private updateFacade(view: View, night: number) {
@@ -403,6 +474,16 @@ export class TowerView {
     this.cabin.end(); this.cabinX.end(); this.doors.end();
   }
 
+  /** Shop and restaurant staff aren't simulated; they get a stable made-up look. */
+  private staffPerson(seed: number): Person {
+    let p = this.staffCache.get(seed);
+    if (!p) {
+      p = { id: -1 - seed, kind: 'worker', name: 'Staff', mode: 'walk', look: Math.floor(hash(seed * 5 + 1) * 0xffffff), stress: 0, commuter: false, where: 'room' } as Person;
+      this.staffCache.set(seed, p);
+    }
+    return p;
+  }
+
   private personColor(p: Person) {
     const stressMode = this.overlay === 'stress';
     const h = p.look;
@@ -422,8 +503,7 @@ export class TowerView {
     im.begin();
     const show = view.dist < 340;
     im.visible = show;
-    if (!show) { im.end(); return; }
-    this.personAnim.update();
+    if (!show) { im.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
     const t = this.personAnim.getElapsed();
     const x0 = view.cx - view.halfW - 4, x1 = view.cx + view.halfW + 4;
     const y0 = view.cy - view.halfH - 6, y1 = view.cy + view.halfH + 6;
@@ -434,7 +514,7 @@ export class TowerView {
       tmpQ.setFromAxisAngle(UP, yaw);
       tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.set(1, 1, 1));
       const phase = t * 9 + hash(p.id) * 6.28;
-      im.add(tmpM, this.personColor(p), [phase, moving ? 1 : 0]);
+      im.add(tmpM, this.personColor(p), [phase, moving ? 1 : 0, 0]);
     };
     // people waiting at lifts and riding in cars, placed by queue order
     const placed = new Set<number>();
@@ -476,17 +556,55 @@ export class TowerView {
         if (st) place(p, roomPoint(st, p.id), st.level * F + 1, -1.2 - hash(p.id * 3) * 2, 0, false);
       }
     }
-    // people inside rooms (only when zoomed in)
-    if (view.dist < 150 && view.quality !== 'low') {
+    // people inside rooms: at desks and tables, browsing racks, moving about (see roomlife.ts)
+    const seen = this.roomSeen;
+    seen.clear();
+    if (view.dist < 260) {
+      const byRoom = new Map<number, number[]>();
       for (const p of w.persons.values()) {
         if (p.where !== 'room' || p.roomId === undefined) continue;
-        const r = w.rooms.get(p.roomId);
-        if (!r || r.kind === 'carPark' || r.kind === 'metro') continue;
-        const x = roomPoint(r, p.id), y = r.level * F;
-        if (!visible(x, y)) continue;
-        place(p, x, y, -2.6 - hash(p.id * 5) * 3.2, 0, false);
+        let a = byRoom.get(p.roomId);
+        if (!a) { a = []; byRoom.set(p.roomId, a); }
+        a.push(p.id);
+      }
+      const putPose = (p: Person, pose: Pose) => {
+        tmpQ.setFromAxisAngle(UP, pose.yaw);
+        tmpM.compose(tmpV.set(pose.x, pose.y, pose.z), tmpQ, tmpS.set(1, 1, 1));
+        const ph = hash(p.id) * 6.28;
+        im.add(tmpM, this.personColor(p), pose.moving ? [t * 9 + ph, 1, 0] : [t * (pose.sit ? 12 : 2) + ph, pose.busy, pose.sit ? 1 : 0]);
+      };
+      for (const r of w.rooms.values()) {
+        if (!hasLife(r.kind)) continue;
+        if ((r.x + r.w) * T < x0 || r.x * T > x1 || (r.level + 1) * F < y0 || r.level * F > y1) continue;
+        const pids = byRoom.get(r.id);
+        if (pids) {
+          pids.sort((a, b) => a - b);
+          const pool = homePool(r, w.t), spill = spillPool(r);
+          const taken = new Uint8Array(pool.length);
+          pids.forEach((pid, i) => {
+            const p = w.persons.get(pid)!;
+            // each person keeps the same spot while they stay (preferred spot from their id)
+            let home: Anchor | undefined;
+            if (pool.length) {
+              const k = Math.floor(hash(pid * 7 + 3) * pool.length);
+              for (let j = 0; j < pool.length; j++) { const s = (k + j) % pool.length; if (!taken[s]) { taken[s] = 1; home = pool[s]; break; } }
+            }
+            if (!home && spill.length) home = spill[i % spill.length];
+            if (!home) return;
+            const pose = personPose(r, pid, home, w.t);
+            if (!pose) return;
+            putPose(p, pose);
+            let v = this.roomPos.get(pid);
+            if (!v) { v = new THREE.Vector3(); this.roomPos.set(pid, v); }
+            v.set(pose.x, pose.y + (pose.sit ? 0.25 : 1), pose.z);
+            seen.add(pid);
+          });
+        }
+        for (const s of staffPoses(r, w.t)) putPose(this.staffPerson(s.seed), s.pose);
       }
     }
+    for (const pid of this.roomPos.keys()) if (!seen.has(pid)) this.roomPos.delete(pid);
+    this.visiblePeople = im.size;
     im.end();
   }
 
@@ -571,6 +689,15 @@ export class TowerView {
         return;
       }
     }
+    if (this.selectedStrip !== null) {
+      const s = this.stripPreview ?? w.strips.get(this.selectedStrip);
+      if (s) {
+        sel.visible = true;
+        sel.position.set(s.x0 * T, this.selectedStrip * F, WK);
+        sel.scale.set((s.x1 - s.x0) * T, ROOM_H, D + WK);
+        return;
+      }
+    }
     if (this.selectedTransport !== null) {
       const tr = w.transports.get(this.selectedTransport);
       if (tr) {
@@ -584,11 +711,11 @@ export class TowerView {
   }
 
   /** Show the build preview box (metres). */
-  showGhost(x: number, y: number, w: number, h: number, ok: boolean) {
+  showGhost(x: number, y: number, w: number, h: number, ok: boolean | string) {
     this.ghost.visible = true;
     this.ghost.position.set(x, y, WK);
     this.ghost.scale.set(w, h, D + WK);
-    const c = ok ? '#4ade80' : '#f87171';
+    const c = typeof ok === 'string' ? ok : ok ? '#4ade80' : '#f87171';
     (this.ghost.material as THREE.MeshBasicMaterial).color.set(c);
     (this.ghostEdges.material as THREE.LineBasicMaterial).color.set(c);
   }
@@ -612,6 +739,8 @@ export class TowerView {
       return new THREE.Vector3(a.x, a.level * F + 1, 0);
     }
     if (p.where === 'room' && p.roomId !== undefined) {
+      const v = this.roomPos.get(pid);
+      if (v) return v.clone();
       const r = w.rooms.get(p.roomId);
       if (r) return new THREE.Vector3(roomPoint(r, p.id), r.level * F + 1, 0);
     }
@@ -629,6 +758,7 @@ export class TowerView {
       if (d < bd) { bd = d; best = pid; }
     };
     for (const pid of w.active) test(pid);
+    for (const pid of this.roomPos.keys()) test(pid);
     return best;
   }
 
