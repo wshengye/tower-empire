@@ -10,8 +10,16 @@
 export type RoomKind =
   | 'lobby'
   | 'skyLobby'
+  | 'officeSmall'
   | 'office'
+  | 'officeExec'
+  | 'coworking'
+  | 'officeHq'
+  | 'aptStudio'
+  | 'apt1Bed'
   | 'apartment'
+  | 'apt3Bed'
+  | 'penthouse'
   | 'cafe'
   | 'restaurant'
   | 'shop'
@@ -53,7 +61,7 @@ export interface RoomDef {
    */
   rent: number;
   rentPerCustomer?: number;
-  /** Workers (office), max residents (apartment), seats/customers (venues), bays (car park). */
+  /** Workers (office), max residents (homes), seats/customers (venues), bays (car park), cleaners (janitor's room). */
   capacity: number;
   /** Car park and metro: what you earn per car or passenger. */
   spend?: number;
@@ -83,15 +91,55 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'core', asset: 'sky_lobby_segment', tiles: 1, paint: true, unlockStar: 3, floorRule: 'skyLobby',
     cost: 250, upkeep: 2, rent: 0, capacity: 0, noise: 0, noiseSensitivity: 0, draw: 0, color: '#9fd3e6',
   },
+  officeSmall: {
+    kind: 'officeSmall', name: 'Small Office', blurb: 'Four desks for a startup or a small agency. Cheap to fill, quick to lease.',
+    category: 'work', asset: 'office_small', tiles: 4, unlockStar: 1, floorRule: 'upper',
+    cost: 1_800, upkeep: 3, rent: 80, capacity: 4, noise: 1, noiseSensitivity: 0.5, draw: 0, color: '#7aa2f0',
+  },
   office: {
-    kind: 'office', name: 'Office Suite', blurb: '6 workers commute in on weekdays, about 08:30–17:30. They want food nearby at lunch.',
+    kind: 'office', name: 'Office Suite', blurb: 'Six desks and a meeting table. Agencies and tech firms; their workers commute in on weekdays and want food nearby at lunch.',
     category: 'work', asset: 'office', tiles: 6, unlockStar: 1, floorRule: 'upper',
     cost: 2_600, upkeep: 4, rent: 125, capacity: 6, noise: 2, noiseSensitivity: 0.5, draw: 0, color: '#5b8def',
   },
+  officeExec: {
+    kind: 'officeExec', name: 'Executive Suite', blurb: 'Private glass offices and a reception desk. Law firms and consultancies pay well for a prestige address.',
+    category: 'work', asset: 'office_exec', tiles: 8, unlockStar: 2, floorRule: 'upper',
+    cost: 4_200, upkeep: 6, rent: 200, capacity: 7, noise: 1, noiseSensitivity: 0.8, draw: 0, color: '#4a74c9',
+  },
+  coworking: {
+    kind: 'coworking', name: 'Coworking Space', blurb: 'Hot desks for 12, phone booths and a coffee bar. Startups love it; it gets busy and a bit loud.',
+    category: 'work', asset: 'coworking', tiles: 10, unlockStar: 2, floorRule: 'upper',
+    cost: 4_800, upkeep: 7, rent: 240, capacity: 12, noise: 4, noiseSensitivity: 0.3, draw: 0, color: '#6d8ff5',
+  },
+  officeHq: {
+    kind: 'officeHq', name: 'Company HQ', blurb: 'A whole company of 20: boardroom, reception and open-plan desks. Wants restaurants, a gym and a classy tower.',
+    category: 'work', asset: 'office_hq', tiles: 16, unlockStar: 3, floorRule: 'upper',
+    cost: 9_500, upkeep: 12, rent: 560, capacity: 20, noise: 3, noiseSensitivity: 0.6, draw: 0, color: '#3a5fb0',
+  },
+  aptStudio: {
+    kind: 'aptStudio', name: 'Studio', blurb: 'One room with a kitchenette. Students and young professionals; 1–2 residents.',
+    category: 'living', asset: 'apt_studio', tiles: 4, unlockStar: 1, floorRule: 'upper',
+    cost: 1_400, upkeep: 2, rent: 65, capacity: 2, noise: 1, noiseSensitivity: 0.8, draw: 0, color: '#f0b865',
+  },
+  apt1Bed: {
+    kind: 'apt1Bed', name: '1-Bed Apartment', blurb: 'A bedroom and a living room. Singles and couples; 1–2 residents.',
+    category: 'living', asset: 'apt_1bed', tiles: 6, unlockStar: 1, floorRule: 'upper',
+    cost: 1_800, upkeep: 3, rent: 85, capacity: 2, noise: 1, noiseSensitivity: 1, draw: 0, color: '#eba955',
+  },
   apartment: {
-    kind: 'apartment', name: 'Apartment', blurb: 'Home to 1–4 residents. Hates noisy neighbours, loves height and nearby shops.',
+    kind: 'apartment', name: '2-Bed Apartment', blurb: 'Home to 1–4 residents: couples and small families. Hates noisy neighbours, loves height and nearby shops.',
     category: 'living', asset: 'apartment', tiles: 8, unlockStar: 1, floorRule: 'upper',
     cost: 2_200, upkeep: 4, rent: 100, capacity: 4, noise: 1, noiseSensitivity: 1, draw: 0, color: '#e8a54b',
+  },
+  apt3Bed: {
+    kind: 'apt3Bed', name: '3-Bed Family Home', blurb: 'Room for a family of 3–5, with a kids\' room. Families want groceries, a clinic and childcare nearby.',
+    category: 'living', asset: 'apt_3bed', tiles: 10, unlockStar: 2, floorRule: 'upper',
+    cost: 3_000, upkeep: 5, rent: 150, capacity: 5, noise: 2, noiseSensitivity: 1.2, draw: 0, color: '#d9953f',
+  },
+  penthouse: {
+    kind: 'penthouse', name: 'Penthouse', blurb: 'A grand home with a piano and a view. Wealthy residents pay a fortune, and expect fine dining, a spa and quiet.',
+    category: 'living', asset: 'penthouse', tiles: 16, unlockStar: 3, floorRule: 'upper',
+    cost: 9_000, upkeep: 12, rent: 420, capacity: 4, noise: 1, noiseSensitivity: 1.5, draw: 0, color: '#c98a3a',
   },
   cafe: {
     kind: 'cafe', name: 'Café', blurb: 'Coffee and light lunches. Busy at breakfast and lunch.',
@@ -135,10 +183,15 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
 };
 
 export const ROOM_ORDER: RoomKind[] = [
-  'lobby', 'office', 'apartment', 'cafe', 'restaurant', 'shop', 'foodCourt', 'skyLobby', 'carPark', 'metro', 'janitor',
+  'lobby', 'officeSmall', 'office', 'officeExec', 'coworking', 'officeHq', 'aptStudio', 'apt1Bed', 'apartment', 'apt3Bed', 'penthouse',
+  'cafe', 'restaurant', 'shop', 'foodCourt', 'skyLobby', 'carPark', 'metro', 'janitor',
 ];
 
 export const isVenue = (k: RoomKind) => k === 'cafe' || k === 'restaurant' || k === 'shop' || k === 'foodCourt';
+/** Homes (residents live there) and offices (workers commute in). */
+export const isHome = (k: RoomKind) => ROOMS[k].category === 'living';
+export const isOffice = (k: RoomKind) => ROOMS[k].category === 'work';
+export const isTenantRoom = (k: RoomKind) => isHome(k) || isOffice(k);
 export const isHall = (k: RoomKind) => k === 'lobby' || k === 'skyLobby';
 /** Rooms the tower runs itself (no tenants, never for lease). */
 export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor';

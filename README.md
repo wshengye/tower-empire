@@ -23,6 +23,7 @@ npm run build      # production build in dist/
 | Open or close a room for rent | Inspect it, then Open for rent / Not leasing | Same |
 | Set a unit's rent | Inspect it, then pick Low / Standard / High / Premium under Rent (each shows the dollars) | Same |
 | Run a shop, café or restaurant yourself | Inspect it, then Business → Run it yourself. Hire on the Staff tab, set prices on the Menu tab | Same |
+| Renovate a unit | Inspect it, then Upgrades → Show. Quick jobs install any time; big jobs need the unit empty (or your business closed) | Same |
 | Keep the tower clean | Build a Janitor's Room (Build → Services) and hire cleaners there, or book contract cleaners in the Cleaning panel. Views → Cleanliness shows dirty spots | Cleaning is under More |
 | Stretch or trim a floor or lobby | Click it, then drag the ◀ ▶ handles at its ends | Tap it, drag a handle, then tap ✓ |
 | Pause, 1×, 2×, 4× | Space, 1, 2, 3 | Top bar |
@@ -67,8 +68,10 @@ All the numbers live in commented data files. Change one, save, and the dev serv
 
 | File | What's in it |
 |---|---|
-| [src/data/balance.ts](src/data/balance.ts) | Money, time, walking speed, patience, satisfaction, leasing odds, visitor counts, autosave timing, rent levels, what moves a home's or office's rent (height, food nearby, noise, stars) |
+| [src/data/balance.ts](src/data/balance.ts) | Money, time, walking speed, patience, satisfaction, leasing odds, visitor counts, autosave timing, rent levels, what moves a home's or office's rent (height, amenities nearby, noise, stars) |
 | [src/data/rooms.ts](src/data/rooms.ts) | Every room: build cost, fair rent (and rent per customer for leased shops), size, opening hours, noise, the star rank that unlocks it, where it can go |
+| [src/data/tenants.ts](src/data/tenants.ts) | Who rents homes and offices (students, families, startups, law firms…): which units they take, how many people, office hours, which amenities they want, how much noise and high rent bother them; which businesses count as which amenity, and how near is "nearby" |
+| [src/data/upgrades.ts](src/data/upgrades.ts) | Renovation add-ons: cost, upkeep, quick or big job, and what each does to rent, happiness, noise, serving speed, prices or footfall |
 | [src/data/cleaning.ts](src/data/cleaning.ts) | How fast offices, shops and lobbies get dirty, how fast cleaners clean, what dirt costs in satisfaction and customers, cleaner wages, contract rates and shifts |
 | [src/data/business.ts](src/data/business.ts) | Businesses you run yourself: each menu (cost, fair price, popularity), staff roles (wage, customers served per hour, how many you need), utilities; staff skill, training fees, quitting; how prices change demand |
 | [src/data/transport.ts](src/data/transport.ts) | Stairs, escalators and lifts: speed, capacity, span, cost |

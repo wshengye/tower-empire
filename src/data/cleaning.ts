@@ -5,7 +5,7 @@
  * offices, shops, cafés, restaurants, lobbies, car parks and the metro collect dirt.
  * Dirty places put people off: see NOTICE_FROM and the *_PENALTY values.
  */
-import type { RoomKind } from './rooms';
+import { isOffice, type RoomKind } from './rooms';
 
 export interface Shift { id: 'night' | 'early' | 'late'; name: string; from: number; to: number }
 
@@ -49,7 +49,7 @@ export const CLEANING = {
 
 /** Does this room collect dirt? */
 export function getsDirty(k: RoomKind): boolean {
-  return k === 'office' || k === 'lobby' || k in CLEANING.PER_CUSTOMER || k in CLEANING.PER_DAY;
+  return isOffice(k) || k === 'lobby' || k in CLEANING.PER_CUSTOMER || k in CLEANING.PER_DAY;
 }
 
 export function shiftDef(id: Shift['id']): Shift {

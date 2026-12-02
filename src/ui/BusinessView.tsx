@@ -18,6 +18,8 @@ import { computeSat } from '../sim/economy';
 
 /** Dollars and cents, for prices and wages. */
 export const cents = (n: number) => `${n < 0 ? '−' : ''}$${Math.abs(n).toFixed(2)}`;
+/** Whole dollars when it's a round amount, otherwise with cents. */
+export const dollars = (n: number) => (Number.isInteger(Math.round(n * 100) / 100) ? money(n) : cents(n));
 const signed = (n: number) => `${n >= 0 ? '+' : '−'}${money(Math.abs(n))}`;
 
 function Stars({ n }: { n: number }) {

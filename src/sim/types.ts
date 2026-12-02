@@ -87,6 +87,11 @@ export interface Room {
   closed?: boolean;
   /** Business units: leased (default) or run by the player. */
   mode?: BizMode;
+  /** Homes and offices: who rents it (a tenant type id from data/tenants.ts). */
+  tenant?: string;
+  /** Add-on upgrades installed (ids from data/upgrades.ts), and what they cost in total. */
+  upgrades?: string[];
+  upgradeCost?: number;
   /** Businesses you run: your price for each menu item (missing = the fair price). */
   prices?: Record<string, number>;
   biz?: BizDay;

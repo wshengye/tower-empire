@@ -10,7 +10,7 @@
  * Tweakables are in LIFE below.
  */
 import { BALANCE } from '../data/balance';
-import { ROOMS, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isHome, isOffice, isVenue, type RoomKind } from '../data/rooms';
 import { hash } from '../sim/rng';
 import { hourOf } from '../sim/time';
 import type { Room } from '../sim/types';
@@ -57,9 +57,9 @@ function fallback(kind: RoomKind): Lists {
   const row = (type: Anchor['type'], n: number, z: number, y: number, yaw: number) => {
     for (let i = 0; i < n; i++) out.push({ type, x: (W * (i + 0.5)) / n, y, z, yaw });
   };
+  if (isOffice(kind)) { row('seat', ROOMS[kind].capacity, -4.2, 0.46, 0); row('stand', 3, -6.6, 0, 180); return split(out); }
+  if (isHome(kind)) { row('seat', ROOMS[kind].capacity + 1, -4.5, 0.45, 0); row('stand', 3, -6.4, 0, 180); return split(out); }
   switch (kind) {
-    case 'office': row('seat', 6, -4.2, 0.46, 0); row('stand', 3, -6.6, 0, 180); break;
-    case 'apartment': row('seat', 5, -4.5, 0.45, 0); row('stand', 3, -6.4, 0, 180); break;
     case 'cafe': case 'restaurant': case 'foodCourt': row('seat', Math.max(4, ROOMS[kind].capacity), -3.6, 0.46, 0); row('staff', Math.max(1, Math.round(W / 8)), -6.8, 0, 0); row('stand', 2, -5.2, 0, 180); break;
     case 'shop': row('browse', 6, -6.2, 0, 180); row('staff', 1, -2.2, 0, 0); row('stand', 3, -4, 0, 0); break;
     default: break;
@@ -85,6 +85,11 @@ function lists(kind: RoomKind): Lists | null {
   return l;
 }
 
+/** Room "group" for life rules: offices and homes of every size behave alike. */
+const group = (kind: RoomKind): RoomKind => (isOffice(kind) ? 'office' : isHome(kind) ? 'apartment' : kind);
+/** Kids' furniture is for children; adults don't sit there. */
+const adult = (list: Anchor[]) => without(list, 'KID');
+
 /** Rooms where people are drawn inside. */
 export function hasLife(kind: RoomKind): boolean { return lists(kind) !== null; }
 
@@ -95,13 +100,13 @@ export function hasLife(kind: RoomKind): boolean { return lists(kind) !== null; 
 export function homePool(r: Room, t: number): Anchor[] {
   const l = lists(r.kind);
   if (!l) return [];
-  switch (r.kind) {
+  switch (group(r.kind)) {
     case 'office': return l.seat.length ? tagged(l.seat, 'desk') : l.stand;
     case 'apartment': {
       const h = hourOf(t);
       const morning = h >= SLEEP.to && h < 9;
       // breakfast at the kitchen counter; the rest of the day on the sofa, armchairs and dining chairs
-      return morning ? (l.stand.length ? tagged(l.stand, 'kitchen') : l.seat) : (l.seat.length ? l.seat : l.stand);
+      return morning ? (l.stand.length ? tagged(l.stand, 'kitchen') : adult(l.seat)) : (l.seat.length ? adult(l.seat) : l.stand);
     }
     case 'shop': return l.browse.length ? l.browse : l.stand;
     default: return l.seat.length ? l.seat : l.stand;
@@ -112,8 +117,8 @@ export function homePool(r: Room, t: number): Anchor[] {
 export function spillPool(r: Room): Anchor[] {
   const l = lists(r.kind);
   if (!l) return [];
-  if (r.kind === 'office') { const extra = without(l.seat, 'desk'); if (extra.length && extra.length < l.seat.length) return [...extra, ...l.stand]; }
-  if (r.kind === 'apartment') return l.stand.length ? l.stand : l.all;
+  if (isOffice(r.kind)) { const extra = without(l.seat, 'desk'); if (extra.length && extra.length < l.seat.length) return [...extra, ...l.stand]; }
+  if (isHome(r.kind)) return l.stand.length ? l.stand : adult(l.all);
   return l.stand.length ? tagged(l.stand, 'queue') : l.all;
 }
 
@@ -163,14 +168,14 @@ function hop(r: Room, pid: number, t: number, home: Anchor, pool: Anchor[]): Pos
 export function personPose(r: Room, pid: number, home: Anchor, t: number): Pose | null {
   const l = lists(r.kind);
   if (!l) return null;
-  switch (r.kind) {
+  switch (group(r.kind)) {
     // workers leave their desk now and then for the whiteboard, the water cooler or a meeting chair
     case 'office': return visit(r, pid, t, home, [...l.stand, ...tagged(without(l.seat, 'desk'), 'meeting', 'lounge')].filter((a) => a !== home), LIFE.officeCycle, LIFE.officeAway, LIFE.typing);
     case 'apartment': {
       const h = hourOf(t);
       if (h >= SLEEP.from || h < SLEEP.to) return null;
       const morning = h < 9;
-      return visit(r, pid, t, home, morning ? tagged(l.seat, 'dining') : l.stand, LIFE.homeCycle, LIFE.homeAway, 0);
+      return visit(r, pid, t, home, morning ? tagged(adult(l.seat), 'dining') : adult(l.stand), LIFE.homeCycle, LIFE.homeAway, 0);
     }
     case 'shop': return hop(r, pid, t, home, l.browse.length ? l.browse : l.stand);
     default: return still(r, home, LIFE.eating);

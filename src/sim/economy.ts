@@ -2,7 +2,8 @@
  * Money, satisfaction, leasing, reputation, star ranks and the advisor.
  */
 import { BALANCE, RENT_LOCATION, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall, isOperated, isVenue, type RoomKind } from '../data/rooms';
+import { AMENITY } from '../data/tenants';
+import { ROOMS, isHall, isHome, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
 import { durationText } from './time';
@@ -11,13 +12,13 @@ import { emptyLedger, levelName, type World } from './world';
 import * as people from './people';
 import * as business from './business';
 import * as cleaning from './cleaning';
+import * as units from './units';
 
 const T = BALANCE.TILE_M;
 
 export interface SatPart { label: string; value: number }
 export interface SatResult { total: number; parts: SatPart[] }
 
-const isTenantRoom = (k: RoomKind) => k === 'office' || k === 'apartment';
 const operated = isOperated;
 
 // ───────────────────────── access & amenities ─────────────────────────
@@ -32,31 +33,12 @@ export function refreshAccess(w: World) {
 }
 
 export function refreshAmenities(w: World) {
-  w.amenity.clear();
-  const levels = new Set<number>();
-  for (const r of w.rooms.values()) if (isTenantRoom(r.kind)) levels.add(r.level);
-  const food: Room[] = [], shops: Room[] = [];
-  for (const r of w.rooms.values()) {
-    if (r.status === 'vacant' || r.noAccess) continue;
-    if (business.isRun(r) && (r.closed || business.staffingProblem(w, r))) continue;
-    if (r.kind === 'cafe' || r.kind === 'restaurant' || r.kind === 'foodCourt') food.push(r);
-    if (r.kind === 'shop') shops.push(r);
-  }
-  for (const level of levels) {
-    const s = w.strips.get(level);
-    if (!s) continue;
-    if (!food.length && !shops.length) { w.amenity.set(level, { food: Infinity, shop: Infinity }); continue; }
-    const tree = w.graph.search(w, [{ level, x: ((s.x0 + s.x1) / 2) * T, cost: 0 }]);
-    let f = Infinity, sh = Infinity;
-    for (const r of food) f = Math.min(f, tree.costTo(r.level, (r.x + r.w / 2) * T).cost);
-    for (const r of shops) sh = Math.min(sh, tree.costTo(r.level, (r.x + r.w / 2) * T).cost);
-    w.amenity.set(level, { food: f, shop: sh });
-  }
+  units.refreshAmenities(w);
 }
 
 // ───────────────────────── satisfaction ─────────────────────────
 function noiseAround(w: World, r: Room): number {
-  const sens = ROOMS[r.kind].noiseSensitivity;
+  const sens = ROOMS[r.kind].noiseSensitivity * (units.tenantOf(r)?.noise ?? 1) * units.noiseFactor(r);
   if (!sens) return 0;
   const seen = new Set<number>();
   let n = 0;
@@ -88,19 +70,14 @@ export function fairRent(w: World, r: Room, customers?: number): RentResult {
   if (!isTenantRoom(r.kind) || !base) return { total: base, parts };
   const L = RENT_LOCATION;
   const up = Math.max(0, r.level);
-  if (r.kind === 'apartment') {
+  if (isHome(r.kind)) {
     if (up) parts.push({ label: `Height & view (${levelName(r.level)})`, value: base * Math.min(L.VIEW_MAX, up * L.VIEW_PER_FLOOR) });
   } else if (up) parts.push({ label: `Prestige address (${levelName(r.level)})`, value: base * Math.min(L.ADDRESS_MAX, up * L.ADDRESS_PER_FLOOR) });
-  const am = w.amenity.get(r.level);
-  if (r.kind === 'office') {
-    const ok = !!am && am.food < 90;
-    parts.push({ label: ok ? 'Food nearby for lunch' : 'No food within reach', value: base * (ok ? L.AMENITY : -L.AMENITY) });
-  } else {
-    let n = 0;
-    if (am && am.shop < 120) n++;
-    if (am && am.food < 120) n++;
-    if (n) parts.push({ label: 'Shops & food in the tower', value: base * L.AMENITY * 0.5 * n });
-  }
+  // amenities the tenant wants, a short trip away
+  const score = units.amenityScore(w, r);
+  const am = AMENITY.RENT_SPREAD * (score - 0.4);
+  if (Math.abs(am) > 0.001) parts.push({ label: `Amenities nearby (${Math.round(score * 100)}% of wants)`, value: base * am });
+  for (const u of units.installed(r)) if (u.rent) parts.push({ label: u.name, value: base * u.rent });
   const noise = noiseAround(w, r);
   if (noise) parts.push({ label: 'Noisy neighbours', value: -base * noise * L.NOISE_PER_POINT });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: base * L.PER_STAR * (w.stars - 1) });
@@ -122,29 +99,31 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     if (tier.sat) parts.push({ label: `Rent: ${tier.name}`, value: Math.round(tier.sat * 0.5) });
     const dirty = cleaning.roomPenalty(r.dirt ?? 0);
     if (dirty) parts.push({ label: 'Dirty', value: -dirty });
+    const up = units.bonus(r, 'sat');
+    if (up) parts.push({ label: 'Upgrades', value: up });
   } else if (isTenantRoom(r.kind)) {
     parts.push({ label: 'Base', value: BALANCE.SAT_BASE });
     const trip = assumeTrip ?? r.tripScore;
     parts.push({ label: 'Commute & lift waits', value: Math.round((trip - 70) * BALANCE.SAT_COMMUTE_WEIGHT) });
     const noise = noiseAround(w, r);
     if (noise) parts.push({ label: 'Noisy neighbours', value: -Math.round(noise) });
-    const dirty = r.kind === 'office' ? cleaning.roomPenalty(r.dirt ?? 0) : 0;
+    const dirty = isOffice(r.kind) ? cleaning.roomPenalty(r.dirt ?? 0) : 0;
     if (dirty) parts.push({ label: 'Dirty office', value: -dirty });
     const lobby = cleaning.lobbyPenalty(w);
     if (lobby) parts.push({ label: 'Grubby lobby', value: -lobby });
-    if (r.kind === 'apartment') parts.push({ label: 'Height & view', value: Math.round(Math.min(15, Math.max(0, r.level) * 0.5)) });
+    if (isHome(r.kind)) parts.push({ label: 'Height & view', value: Math.round(Math.min(15, Math.max(0, r.level) * 0.5)) });
     else parts.push({ label: 'Prestige address', value: Math.round(Math.min(8, Math.max(0, r.level) * 0.25)) });
-    const am = w.amenity.get(r.level);
-    if (r.kind === 'office') {
-      const ok = am && am.food < 90;
-      parts.push({ label: ok ? 'Food nearby for lunch' : 'No food within reach', value: ok ? 8 : -8 });
-    } else {
-      let v = 0;
-      if (am && am.shop < 120) v += 5;
-      if (am && am.food < 120) v += 5;
-      if (v) parts.push({ label: 'Shops & food in the tower', value: v });
-    }
-    if (tier.sat) parts.push({ label: `Rent: ${tier.name}`, value: tier.sat });
+    // amenities this tenant cares about (the three that matter most are listed; the rest are summed)
+    const lines = units.amenityLines(w, r);
+    const total = units.amenitySat(w, r);
+    const shown = lines.slice(0, 3).map((l) => ({ label: l.have >= 0.99 ? `${l.label} nearby` : l.have > 0 ? `${l.label}: a long trip` : `${l.label}: none nearby`, value: Math.round(l.sat) }));
+    const rest = Math.round(total) - shown.reduce((t, p) => t + p.value, 0);
+    for (const p of shown) if (p.value) parts.push(p);
+    if (rest) parts.push({ label: 'Other amenities', value: rest });
+    const up = units.bonus(r, 'sat');
+    if (up) parts.push({ label: 'Upgrades', value: up });
+    const t = units.tenantOf(r);
+    if (tier.sat) parts.push({ label: `Rent: ${tier.name}`, value: Math.round(tier.sat * (tier.sat < 0 ? t?.rentSensitivity ?? 1 : 1)) });
     if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: (w.stars - 1) * 2 });
   } else {
     return { total: 100, parts: [] };
@@ -176,6 +155,7 @@ export function hourly(w: World) {
       r.lowDays = 0;
       r.tripScore = 80;
       r.customersToday = 0; r.customersYesterday = 0;
+      r.tenant = units.pickTenant(w, r)?.id;
       r.sat = computeSat(w, r).total;
       people.createOccupants(w, r);
       movedIn++;
@@ -200,6 +180,7 @@ function vacate(w: World, r: Room, why: string) {
   r.status = 'vacant';
   r.lowDays = 0;
   r.occupants = [];
+  r.tenant = undefined;
   w.stateVersion++;
   w.notify('bad', `${def.name} on ${levelName(r.level)} ${why}`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
 }
@@ -211,7 +192,7 @@ export function endOfDay(w: World, day: number) {
   const cost = (cat: string, v: number) => { L.expenses[cat] = (L.expenses[cat] ?? 0) + v; settle -= v; };
   for (const r of w.rooms.values()) {
     const def = ROOMS[r.kind];
-    cost('Upkeep', def.upkeep);
+    cost('Upkeep', def.upkeep + units.bonus(r, 'upkeep'));
     if (r.status === 'vacant' || business.isRun(r)) continue;
     if (def.rent) add('Rent', fairRent(w, r, r.customersToday).total * RENT_TIERS[r.tier].income);
   }

@@ -12,7 +12,7 @@
  */
 import { BALANCE } from '../data/balance';
 import { CLEANING, getsDirty, inShift, shiftDef } from '../data/cleaning';
-import { ROOMS, isHall } from '../data/rooms';
+import { ROOMS, isHall, isOffice } from '../data/rooms';
 import { randomName } from './names';
 import { Rng } from './rng';
 import { MIN, dayOf, hourOf } from './time';
@@ -129,7 +129,7 @@ export function hourly(w: World) {
   const hEnded = (Math.floor(hourOf(w.t)) + 23) % 24;
   const halls = new Set<number>();
   for (const r of w.rooms.values()) {
-    if (r.kind === 'office') addDirt(w, r, (r.inside ?? 0) * CLEANING.PER_WORKER_HOUR);
+    if (isOffice(r.kind)) addDirt(w, r, (r.inside ?? 0) * CLEANING.PER_WORKER_HOUR);
     const perDay = CLEANING.PER_DAY[r.kind];
     if (!perDay) continue;
     if (isHall(r.kind)) { if (halls.has(r.level)) continue; halls.add(r.level); }

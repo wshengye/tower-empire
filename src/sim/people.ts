@@ -3,7 +3,7 @@
  * Only people inside the building have an Agent; everyone else is just a record.
  */
 import { BALANCE } from '../data/balance';
-import { ROOMS, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isHome, isOffice, isVenue, type RoomKind } from '../data/rooms';
 import { hash } from './rng';
 import { at, hourOf, isWeekend, HOUR, MIN } from './time';
 import type { Agent, ArrivalMode, Dest, Person, Purpose, Room } from './types';
@@ -12,7 +12,9 @@ import type { LiftBank } from './lifts';
 import type { RouteTree, Source } from './routing';
 import { randomName } from './names';
 import * as business from './business';
+import { tenantById } from '../data/tenants';
 import * as cleaning from './cleaning';
+import * as units from './units';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 
 const T = BALANCE.TILE_M;
@@ -77,19 +79,22 @@ export function newPerson(w: World, kind: Person['kind'], extra: Partial<Person>
   return p;
 }
 
-/** Fill a newly leased office or apartment with people. */
+/** Fill a newly leased office or home with people (how many depends on the unit and the tenant). */
 export function createOccupants(w: World, r: Room) {
-  if (r.kind === 'office') {
-    for (let i = 0; i < ROOMS.office.capacity; i++) {
+  const def = ROOMS[r.kind];
+  const tenant = tenantById(r.tenant);
+  if (isOffice(r.kind)) {
+    for (let i = 0; i < def.capacity; i++) {
       const p = newPerson(w, 'worker', { work: r.id });
       r.occupants.push(p.id);
       planPerson(w, p, Math.floor(w.t / w.dayLength()), w.t, true);
     }
-  } else if (r.kind === 'apartment') {
-    const n = w.rng.int(1, ROOMS.apartment.capacity);
+  } else if (isHome(r.kind)) {
+    const [lo, hi] = tenant?.people ?? [1, def.capacity];
+    const n = Math.min(def.capacity, w.rng.int(lo, hi));
     const h = hourOf(w.t);
     for (let i = 0; i < n; i++) {
-      const p = newPerson(w, 'resident', { home: r.id, commuter: w.rng.chance(0.6) });
+      const p = newPerson(w, 'resident', { home: r.id, commuter: w.rng.chance(tenant?.commuters ?? 0.6) });
       r.occupants.push(p.id);
       if (h > 7 && h < 22) arriveFromOutside(w, p, r, 'moveIn');
       else enterRoom(w, p, r);
@@ -484,7 +489,7 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
     if (free <= 0) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c > maxCost) continue;
-    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r);
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall'));
     cands.push({ room: r, weight, cost: c });
     total += weight;
   }
@@ -514,7 +519,7 @@ function afterVenue(w: World, p: Person, src?: Source[], exclude?: number) {
   }
   const base = baseRoom(w, p);
   const h = hourOf(w.t);
-  if (p.kind === 'worker' && (h >= 17.3 || !base)) { goExit(w, p, 'leave', false, src); return; }
+  if (p.kind === 'worker' && (!base || h >= (tenantById(base.tenant)?.hours?.[1] ?? 17.5) - 0.2)) { goExit(w, p, 'leave', false, src); return; }
   if (base) {
     const tree = w.graph.search(w, src ?? hereSources(w, p));
     if (startTrip(w, p, tree, base.level, roomPoint(base, p.id), { kind: 'room', roomId: base.id }, p.kind === 'worker' ? 'fromVenue' : 'home')) return;
@@ -532,9 +537,12 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
   const weekend = isWeekend(at(day, 12));
   if (p.kind === 'worker') {
     if (weekend) return;
-    let arr = at(day, Math.max(7, Math.min(10, r.normal(8.4, 0.6))));
+    // office hours depend on the company (startups start late and stay late)
+    const office = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+    const [h0, h1] = tenantById(office?.tenant)?.hours ?? [8.5, 17.5];
+    let arr = at(day, Math.max(7, Math.min(h0 + 1.6, r.normal(h0 - 0.1, 0.6))));
     const lunch = at(day, r.normal(12.2, 0.5));
-    const leave = at(day, Math.max(16, r.normal(17.5, 0.6)));
+    const leave = at(day, Math.max(h1 - 1.5, r.normal(h1, 0.6)));
     if (newcomer && fromT > arr && fromT < leave - HOUR) arr = fromT + r.range(0.1, 0.8) * HOUR;
     push(w, arr, p.id, 'arrive', fromT);
     if (r.chance(0.75)) push(w, lunch, p.id, 'lunch', fromT);
@@ -587,7 +595,8 @@ export function placeBySchedule(w: World, p: Person) {
   const weekend = isWeekend(w.t);
   if (p.kind === 'worker') {
     const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
-    if (r && !r.noAccess && !weekend && h >= 8.6 && h < 17.3) {
+    const [h0, h1] = tenantById(r?.tenant)?.hours ?? [8.5, 17.5];
+    if (r && !r.noAccess && !weekend && h >= h0 + 0.1 && h < h1 - 0.2) {
       enterRoom(w, p, r);
       if (p.mode === 'car') { const cp = freeCarPark(w); if (cp) { cp.parked = (cp.parked ?? 0) + 1; p.parkedAt = cp.id; } }
     }

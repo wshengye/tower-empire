@@ -2,6 +2,7 @@
  * Save slots. Every slot lives in the browser (IndexedDB). When signed in to Supabase,
  * slots also sync to the cloud: the newer revision wins, and the player is asked if both changed.
  */
+import { ROOMS, isTenantRoom } from '../data/rooms';
 import { get, set, del } from 'idb-keyval';
 import type { SaveData } from '../sim/world';
 import { compress, decompress } from './codec';
@@ -27,7 +28,7 @@ const LAST = 'tower-empire:last-slot';
 
 export function metaFrom(slot: number, d: SaveData, revision: number, syncedRevision: number): SlotMeta {
   let pop = 0;
-  for (const r of d.rooms) if (r.kind === 'office' || r.kind === 'apartment') pop += r.occupants.length;
+  for (const r of d.rooms) if (ROOMS[r.kind] && isTenantRoom(r.kind)) pop += r.occupants.length;
   return { slot, name: d.name, stars: d.stars, population: pop, funds: Math.round(d.funds), day: Math.floor(d.t / 720) + 1, savedAt: d.savedAt, revision, syncedRevision };
 }
 

@@ -11,6 +11,7 @@ import type { World } from './world';
 import * as people from './people';
 import * as economy from './economy';
 import * as business from './business';
+import * as units from './units';
 
 export interface AwayReport {
   realSeconds: number;
@@ -53,12 +54,13 @@ export function catchUp(w: World, realSeconds: number): AwayReport | null {
     if (isOperated(r.kind) || r.noAccess || business.isRun(r)) continue;
     if (r.status === 'occupied' && r.sat < BALANCE.MOVE_OUT_BELOW && w.rng.chance(Math.min(0.9, days * 0.35))) {
       people.evictRoom(w, r);
-      r.status = 'vacant'; r.occupants = []; r.lowDays = 0;
+      r.status = 'vacant'; r.occupants = []; r.lowDays = 0; r.tenant = undefined;
       movedOut++;
     } else if (r.status === 'vacant') {
       const p = 1 - Math.pow(1 - BALANCE.LEASE_CHANCE_PER_HOUR * RENT_TIERS[r.tier].lease * (0.5 + w.reputation / 100), hours);
       if (w.rng.chance(p * 0.8)) {
         r.status = 'occupied'; r.tripScore = 80; r.sat = 65; r.lowDays = 0;
+        r.tenant = units.pickTenant(w, r)?.id;
         people.createOccupants(w, r);
         movedIn++;
       }

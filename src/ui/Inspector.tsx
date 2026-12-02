@@ -1,5 +1,5 @@
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHall, isOperated, isVenue } from '../data/rooms';
+import { ROOMS, isHall, isHome, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, MIN } from '../sim/time';
@@ -11,18 +11,24 @@ import { game } from '../game';
 import { Icon } from './Icons';
 import { money, useGame } from './hooks';
 import { Bar } from './Meter';
-import { BusinessSection, RentSection, RunTabs } from './BusinessView';
+import { BusinessSection, RentSection, RunTabs, dollars } from './BusinessView';
 import * as business from '../sim/business';
 import * as cleaning from '../sim/cleaning';
+import * as units from '../sim/units';
+import { AmenitySection, UpgradeSection } from './UnitView';
 import { CleanSection, JanitorSection } from './CleaningView';
 import { CLEANING } from '../data/cleaning';
+import { tenantsFor } from '../data/tenants';
+
+const fmtH = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
 
 function RoomView({ w, r }: { w: World; r: Room }) {
   const def = ROOMS[r.kind];
   const sat = computeSat(w, r);
   const venue = isVenue(r.kind);
-  const tenant = r.kind === 'office' || r.kind === 'apartment';
+  const tenant = isTenantRoom(r.kind);
+  const tt = tenant ? units.tenantOf(r) : undefined;
   const h = hourOf(w.t);
   const run = business.isRun(r);
   const inHours = venue && business.withinHours(r, h);
@@ -37,10 +43,11 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const train = r.kind === 'metro' ? w.trains.get(r.id) : undefined;
   const inside = r.inside ?? 0;
   const now = r.status === 'vacant' ? null
-    : r.kind === 'apartment' ? (inside === 0 ? 'Everyone is out' : isAsleepHour(h) ? 'Asleep' : 'At home')
-    : r.kind === 'office' ? (inside === 0 ? 'Nobody in' : `${inside} at work`)
+    : isHome(r.kind) ? (inside === 0 ? 'Everyone is out' : isAsleepHour(h) ? 'Asleep' : 'At home')
+    : isOffice(r.kind) ? (inside === 0 ? 'Nobody in' : `${inside} at work`)
     : null;
   const moveBlock = w.moveBlocker(r);
+  const refund = (def.cost + (r.upgradeCost ?? 0)) * BALANCE.DEMOLISH_REFUND;
   return (
     <>
       <div class="insp-head">
@@ -63,12 +70,15 @@ function RoomView({ w, r }: { w: World; r: Room }) {
           {r.lowDays > 0 && <div class="callout warn">Unhappy for {r.lowDays} day{r.lowDays > 1 ? 's' : ''}. Leaves after {BALANCE.MOVE_OUT_DAYS}.</div>}
         </section>
       )}
+      {tenant && <AmenitySection w={w} r={r} />}
       {r.kind === 'janitor' && <JanitorSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
         {now && <div><span>Right now</span><b>{now}</b></div>}
-        {r.kind === 'office' && <div><span>Workers</span><b>{r.occupants.length} · {r.inside ?? 0} in now</b></div>}
-        {r.kind === 'apartment' && <div><span>Residents</span><b>{r.occupants.length} · {r.inside ?? 0} home</b></div>}
+        {tenant && r.status !== 'vacant' && tt && <div><span>Tenant</span><b>{tt.name}{tt.hours ? ` · ${fmtH(tt.hours[0])}–${fmtH(tt.hours[1])}` : ''}</b></div>}
+        {tenant && r.status === 'vacant' && tt && <div><span>Likely tenant</span><b>{tenantsFor(r.kind).map((x) => x.t.name).join(', ')}</b></div>}
+        {isOffice(r.kind) && <div><span>Workers</span><b>{r.occupants.length} · {r.inside ?? 0} in now</b></div>}
+        {isHome(r.kind) && <div><span>Residents</span><b>{r.occupants.length} · {r.inside ?? 0} home</b></div>}
         {venue && <div><span>Customers</span><b>{r.customersToday} today · {r.customersYesterday} yesterday</b></div>}
         {venue && <div><span>Seats in use</span><b>{r.inside ?? 0} / {def.capacity}</b></div>}
         {venue && def.hours && <div><span>Hours</span><b>{String(def.hours[0]).padStart(2, '0')}:00–{def.hours[1]}:00</b></div>}
@@ -76,7 +86,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         {r.kind === 'metro' && train && <div><span>Waiting to arrive</span><b>{train.queue.length} people</b></div>}
         {def.rent > 0 && !run && <div><span>Rent income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}
         {run && <div><span>Profit yesterday</span><b class={business.profitOf(r.bizY) < 0 ? 'neg' : ''}>{r.bizY ? money(business.profitOf(r.bizY)) : '—'}</b></div>}
-        <div><span>Upkeep</span><b>{money(def.upkeep)}/day</b></div>
+        <div><span>Upkeep</span><b>{dollars(def.upkeep + units.bonus(r, 'upkeep'))}/day</b></div>
       </section>
       {w.canToggleOpen(r) && r.status === 'vacant' && !run && (
         <section>
@@ -89,14 +99,15 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         </section>
       )}
       {def.rent > 0 && !run && <RentSection w={w} r={r} />}
+      <UpgradeSection w={w} r={r} />
       <div class="insp-actions">
         {!isHall(r.kind) && (
           <button onClick={() => game.startMove(r.id)} disabled={!!moveBlock} title={moveBlock ?? `Move for ${money(w.moveCost(r))} plus any new floor`}>
             <Icon.move /> Move ({money(w.moveCost(r))})
           </button>
         )}
-        <button class="danger" onClick={() => { w.demolishRoom(r.id); audio.play('demolish'); game.select(null); game.showToast(`Demolished — refunded ${money(def.cost * BALANCE.DEMOLISH_REFUND)}`); }}>
-          <Icon.demolish /> Demolish (+{money(def.cost * BALANCE.DEMOLISH_REFUND)})
+        <button class="danger" onClick={() => { w.demolishRoom(r.id); audio.play('demolish'); game.select(null); game.showToast(`Demolished — refunded ${money(refund)}`); }}>
+          <Icon.demolish /> Demolish (+{money(refund)})
         </button>
       </div>
     </>

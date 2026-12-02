@@ -18,6 +18,7 @@ import { DAY, HOUR, dayOf, hourOf } from './time';
 import type { BizDay, Room, Staff } from './types';
 import type { World } from './world';
 import * as people from './people';
+import * as units from './units';
 
 export const emptyDay = (): BizDay => ({ revenue: 0, stock: 0, wages: 0, utilities: 0, served: 0, lost: 0, noSale: 0, sold: {} });
 
@@ -135,7 +136,7 @@ export function capacityPerHour(w: World, r: Room): number {
       cap = Math.min(cap, mine.reduce((t, s) => t + rd.rate * STAFF.SPEED[s.skill], 0));
     } else if (mine.length && rd.speedBonus) speed += rd.speedBonus;
   }
-  return cap === Infinity ? 0 : cap * speed;
+  return cap === Infinity ? 0 : cap * speed * (1 + units.bonus(r, 'speed'));
 }
 
 export function avgSkill(w: World, r: Room): number {
@@ -156,6 +157,7 @@ export function priceFactorParts(w: World, r: Room): { label: string; value: num
       if (rd.priceBonus && staffOf(w, r.id).some((s) => s.role === rd.id && onDuty(w, s))) parts.push({ label: rd.name, value: rd.priceBonus });
     }
   }
+  for (const u of units.installed(r)) if (u.price) parts.push({ label: u.name, value: u.price });
   return parts;
 }
 
@@ -421,6 +423,7 @@ export function venueFairRent(w: World, r: Room, customers?: number): { total: n
   if (def.rentPerCustomer) parts.push({ label: `Footfall (${cust} customers)`, value: def.rentPerCustomer * cust });
   const sub = parts.reduce((t, p) => t + p.value, 0);
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower`, value: sub * PRICING.RENT_PRESTIGE_PER_STAR * (w.stars - 1) });
+  for (const u of units.installed(r)) if (u.rent) parts.push({ label: u.name, value: sub * u.rent });
   return { total: parts.reduce((t, p) => t + p.value, 0), parts };
 }
 

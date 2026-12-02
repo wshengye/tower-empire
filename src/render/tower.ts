@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHall, isOperated, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isHall, isHome, isOperated, isVenue, type RoomKind } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { hash } from '../sim/rng';
 import { roomPoint } from '../sim/people';
@@ -729,7 +729,7 @@ export class TowerView {
       }
     } else if (this.overlay === 'dirt') {
       for (const r of w.rooms.values()) {
-        if (r.kind === 'apartment' || r.kind === 'janitor' || isHall(r.kind)) continue;
+        if (isHome(r.kind) || r.kind === 'janitor' || isHall(r.kind)) continue;
         heat(100 - cleaning.dirtOf(w, r), col);
         put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + ROOM_H - 0.05, 0.03, col);
       }

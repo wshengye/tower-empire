@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T18:20:07+00:00",
+  "generated": "2026-12-02T18:30:19+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -635,7 +635,7 @@
         "metal_brushed",
         "oak_light",
         "paint_clay",
-        "paint_sage",
+        "paint_sage_deep",
         "paint_warm",
         "paint_white",
         "plant",
@@ -885,7 +885,7 @@
     },
     "bubble_tea": {
       "file": "models/bubble_tea.glb",
-      "tris": 5672,
+      "tris": 6148,
       "size": [
         4.0,
         3.7,
@@ -1250,7 +1250,7 @@
         "wood_floor"
       ],
       "anchors": [
-        {"type": "seat", "x": 6.727, "y": 0.52, "z": -5.661, "yaw": -30.0, "tag": "reading"},
+        {"type": "seat", "x": 5.977, "y": 0.52, "z": -5.411, "yaw": -30.0, "tag": "reading"},
         {"type": "browse", "x": 1.0, "y": 0.01, "z": -7.19, "yaw": 180.0, "tag": "shelf"},
         {"type": "browse", "x": 2.8, "y": 0.01, "z": -7.19, "yaw": 180.0, "tag": "shelf"},
         {"type": "browse", "x": 4.25, "y": 0.01, "z": -7.19, "yaw": 180.0, "tag": "shelf"},
@@ -1265,7 +1265,7 @@
     },
     "florist": {
       "file": "models/florist.glb",
-      "tris": 12682,
+      "tris": 14094,
       "size": [
         4.0,
         3.7,
@@ -1287,7 +1287,7 @@
         "metal_brushed",
         "oak",
         "paint_charcoal",
-        "paint_sage",
+        "paint_sage_light",
         "paint_white",
         "paper_kraft",
         "plant",
@@ -1416,7 +1416,7 @@
     },
     "gym": {
       "file": "models/gym.glb",
-      "tris": 8660,
+      "tris": 9236,
       "size": [
         16.0,
         3.7,
@@ -1438,6 +1438,7 @@
         "plant",
         "plastic_white",
         "prod_blue",
+        "prod_red",
         "screen_bezel",
         "well_mirror"
       ],

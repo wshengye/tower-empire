@@ -1,7 +1,8 @@
 import { BALANCE, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall, isOperated, type RoomKind } from '../data/rooms';
+import { ROOMS, isHall, isOperated, isTenantRoom, type RoomKind } from '../data/rooms';
 import { TRANSPORT, type TransportKind } from '../data/transport';
 import { MinHeap } from './heap';
+import type { Amenity } from '../data/tenants';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
 import type { Cleaner, CleaningContract, DayStats, Notice, Person, RentTier, Room, Staff, Strip, Transport } from './types';
@@ -11,6 +12,7 @@ import * as people from './people';
 import * as economy from './economy';
 import * as business from './business';
 import * as cleaning from './cleaning';
+import * as units from './units';
 
 export interface Check {
   ok: boolean;
@@ -105,8 +107,8 @@ export class World {
   nextTrainT = 0;
   /** Metro stations: train animation state + people waiting to arrive. */
   trains = new Map<number, { phase: 'none' | 'in' | 'dwell' | 'out'; t: number; queue: number[] }>();
-  /** Food/shop reachability cache per level (sim seconds to nearest). */
-  amenity = new Map<number, { food: number; shop: number }>();
+  /** Amenities per floor: route time (sim seconds) to the nearest of each kind. */
+  amenity = new Map<number, Partial<Record<Amenity, number>>>();
   lastUndo: { kind: 'room' | 'rooms' | 'transport' | 'move'; ids: number[]; cost: number; t: number; from?: { level: number; x: number } } | null = null;
   /** Cleaners at work now, and which place each is cleaning (runtime). */
   cleanerPids = new Set<number>();
@@ -131,7 +133,7 @@ export class World {
   // ───────────────────────── queries ─────────────────────────
   get population(): number {
     let n = 0;
-    for (const r of this.rooms.values()) if (r.kind === 'office' || r.kind === 'apartment') n += r.occupants.length;
+    for (const r of this.rooms.values()) if (isTenantRoom(r.kind)) n += r.occupants.length;
     return n;
   }
   get floorsAbove(): number {
@@ -626,7 +628,7 @@ export class World {
     for (let i = r.x; i < r.x + r.w; i++) g[i] = 0;
     this.rooms.delete(id);
     this.trains.delete(id);
-    this.funds += def.cost * refund;
+    this.funds += (def.cost + (r.upgradeCost ?? 0)) * refund;
     this.afterConstruction();
     return true;
   }
@@ -761,6 +763,7 @@ export class World {
     for (const [l, x0, x1] of d.strips) { w.strips.set(l, { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
     for (const r of d.rooms) {
       const room: Room = { ...r, inside: 0, parked: 0 };
+      if (room.status === 'occupied' && !room.tenant && isTenantRoom(room.kind)) room.tenant = units.guessTenant(room)?.id;
       w.rooms.set(room.id, room);
       const g = w.gridFor(room.level, w.grid);
       for (let i = room.x; i < room.x + room.w; i++) g[i] = room.id;

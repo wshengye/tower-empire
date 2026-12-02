@@ -163,6 +163,11 @@ svg { width: 20px; height: 20px; flex: none; }
 .staff { padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 6px; background: rgba(255, 255, 255, 0.03); }
 .staff-top { display: flex; align-items: center; gap: 2px; margin-bottom: 6px; }
 .staff-top .pill { margin-left: auto; }
+.upg .staff-top { margin-bottom: 2px; }
+.upg .tag { margin-left: auto; font-size: 11px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--text-2); white-space: nowrap; }
+.upg .tag.big { border-color: var(--accent); color: var(--accent); }
+.upg.done { opacity: 0.75; }
+.upg .small + .small { margin-top: 2px; }
 .staff-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .staff-row > button { padding: 5px 9px; font-size: 12px; }
 .stepper.mini { gap: 6px; font-variant-numeric: tabular-nums; }
