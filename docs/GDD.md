@@ -1,0 +1,168 @@
+# Tower Empire — Game Design Document
+
+*Working title. Version 0.1, 2 December 2026.*
+
+## 1. Pitch
+
+You are the developer and operator of a near-future supertall skyscraper. Start with a single lobby on an empty city lot. Then build it into a vertical city: offices, homes, restaurants, shops, transit links, venues and, eventually, a twin tower joined by sky bridges.
+
+Every person in the tower is simulated. Each one has a schedule, a commute and a patience level. The core skill is designing **flow**, so that thousands of people reach where they're going without the tower seizing up at rush hour.
+
+The game is original and set in the vertical tower-sim genre. It shares genre mechanics (a cross-section view, floors, elevators, tenants and a star rating), but has its own name, setting, art, rooms and systems.
+
+## 2. Pillars
+
+1. **Flow is the puzzle.** Elevators, escalators, sky lobbies and arrival routes (street, car, metro and later drones) are the main gameplay. Rush hours are the exam.
+2. **A living cross-section.** Zoom in and watch real people work, eat, queue and ride. Zoom out to see a glowing night skyline.
+3. **Transparent systems.** Every number has a "why": breakdown tooltips, heatmap overlays and an advisor feed. You're never confused about what went wrong.
+4. **Play anywhere.** It runs in a browser on desktop or phone. Autosaves locally, syncs to the cloud and catches up when you return.
+
+## 3. Player experience
+
+- **First 10 minutes:** build a lobby and a few offices and apartments, add stairs and a lift, and watch the first workers arrive at 8:30. Learn that one lift isn't enough.
+- **First hour:** reach ★2. Unlock restaurants and the car park. Discover lunch rush and noise conflicts. Start using express lifts and sky lobbies.
+- **Long term:** metro station, then the hotel, venues and events, utilities, emergencies, the twin tower and the final rank, **Icon**.
+
+## 4. Camera, view and controls
+
+- **2.5D cutaway:** the tower is seen from the front with the front wall removed. Rooms are real 3D models, viewed with a narrow-angle camera and a slight tilt for depth.
+- **Level of detail (LOD):** zoomed far out, the tower shows its glass curtain wall with lit windows. Zoomed in, it opens into the interior cutaway with people.
+- **Desktop:** drag (right or middle button) or WASD to pan, scroll wheel to zoom, left click to select or build, Esc to cancel, Space to pause, 1–4 to change speed.
+- **Phone:** one finger pans, pinch zooms, tap selects. In build mode, tap to place a ghost preview, drag to adjust, then tap ✓ to confirm. Menus are bottom sheets.
+
+## 5. World rules
+
+| Rule | Value (tweakable in `src/data/balance.ts`) |
+|---|---|
+| Tile width | 2 m |
+| Floor height | 4 m |
+| Lot width | 80 tiles (160 m) |
+| Room depth | 8 m, with a 2 m walkway in front |
+| Max floors above ground | 20 (★1), 40 (★2), 60 (★3), 100 (★4), 120 (★5) |
+| Basement levels | down to B5 in Milestone 1 |
+
+- **Floors are continuous strips.** A floor can only grow sideways from its existing edge. Each tile must sit on a tile below (or the ground). Basement tiles are dug down from the level above, and digging costs extra.
+- **Rooms sit on floors.** Building a room auto-builds the floor under it if that floor is supported. People walk along the walkway in front of rooms, so rooms never block walking.
+- **Floor 0 is the street level.** People on foot enter at either end of the ground floor. Only **lobby** tiles can be built on floor 0 until ★2, when shops and cafés are also allowed there.
+
+## 6. Time
+
+- **1 in-game day takes 12 real minutes at 1×.** Speeds are pause, 1×, 2× and 4×.
+- **Weeks have 7 days.** Offices close at weekends, while shops and restaurants get busier.
+- **Offline catch-up:** each real hour away equals 1 in-game day, capped at 3 days. Catch-up is calculated in bulk (rent, sales, upkeep, tenants moving out or in) and shown in a "While you were away" report.
+
+## 7. People (deep simulation)
+
+Each person is an individual record. They are only simulated as moving agents while they are in the building.
+
+| Type | Comes from | Daily pattern |
+|---|---|---|
+| Office worker | street / car park / metro | arrives about 8:30, lunch 12:00–13:30 (eats in the tower if food is reachable), leaves about 17:30. Weekdays only. |
+| Resident | home | ~60% commute out 7:30–8:30 and return 17:30–19:30. Evenings: restaurant or shop in the tower. Weekends: shopping trips. |
+| Visitor | street / car park / metro | Shoppers and diners. How many come depends on the tower's **reputation**, its commercial offering and how easy it is to get in. |
+
+**Trips** are planned as legs: walk, wait for a lift, ride, walk, enter the room. The route planner picks the cheapest path using live lift queue estimates, so people avoid congested lifts. They take stairs for 1–3 floors and escalators for short hops.
+
+**Stress** builds up while waiting (after about 20 s), on long walks and in crowded cabins. It's shown as a colour tint (green → amber → red) and in the stress overlay. At the end of each trip, its quality feeds into the satisfaction of the person's home or workplace.
+
+## 8. Transport
+
+| Type | Width | Span | Notes |
+|---|---|---|---|
+| Stairs | 2 tiles | 1 floor | Free to run, slow, low capacity |
+| Escalator | 3 tiles | 1 floor | High throughput, upkeep cost. Unlocked at ★2 |
+| Standard lift | 2 tiles per car | up to 30 floors | 12 people. Up to 6 cars per bank; stops can be toggled per floor |
+| Express lift | 2 tiles per car | unlimited | 24 people, fast. Stops only at lobby / sky lobby / transit floors. Unlocked at ★2 |
+| Service lift | 2 tiles per car | up to 30 floors | Staff and cargo only. Milestone 2 |
+
+- Lift **banks** share one dispatcher. Hall calls go to the car with the best estimated arrival time. Idle cars return to their home floor, which defaults to the lobby.
+- **Sky lobbies** can be built on floors 15, 30, 45 and so on. They are transfer hubs between express and local lifts.
+
+### Arrivals
+
+- **Street:** always available, at the ground-floor lobby ends.
+- **Car park** (★2, basement, 10 tiles, 40 bays): workers, residents and visitors drive if there are free bays. Cars enter by a ramp.
+- **Metro station** (★3, basement, 24 tiles): a train arrives every 15 in-game minutes and unloads a burst of people, which creates a surge. Draws many extra visitors.
+- **Later:** drone pads (rooftop and mid-tower), sky bridges to the twin tower.
+
+## 9. Rooms (Milestone 1)
+
+Full numbers are in `src/data/rooms.ts`.
+
+| Room | Tiles | Unlock | People | Income |
+|---|---|---|---|---|
+| Lobby | 1 (paint) | ★1 | — | — |
+| Office | 6 | ★1 | 6 workers | daily rent |
+| Apartment | 8 | ★1 | 1–4 residents | daily rent |
+| Café | 4 | ★1 | 8 seats | rent + sales share |
+| Restaurant | 8 | ★2 | 16 seats | rent + sales share |
+| Shop | 4 | ★2 | 10 customers | rent + sales share |
+| Car park | 10 | ★2 | 40 bays | parking fees |
+| Food court | 12 | ★3 | 30 seats | rent + sales share |
+| Metro station | 24 | ★3 | — | ticket share |
+| Sky lobby | 1 (paint) | ★3 | — | — |
+
+**Rent tiers** (set per room): Low (×0.7 income, +15 satisfaction), Standard, High (×1.3, −10), Premium (×1.6, −25).
+
+## 10. Satisfaction, tenants and reputation
+
+Each room's **satisfaction** (0–100) is the sum of visible parts:
+
+- **Commute:** how its people's recent trips went (wait time and stress)
+- **Environment:** noise from neighbours (food and shops next to apartments), height and view, nearby amenities (food for offices, shops for residents)
+- **Rent tier**, and **prestige** from the tower's star rank
+
+If satisfaction stays below 30 for 3 days, the tenant gives notice and moves out. Vacant rooms lease up depending on desirability, reputation and rent tier. Shops and restaurants also need **customers**: if they're too quiet for 3 days, they close.
+
+**Reputation** (0–100) is a slow moving average of visitor and tenant satisfaction. It drives visitor numbers and how fast vacant rooms lease up.
+
+## 11. Economy
+
+- Starting funds are $2,000,000. You pay construction costs up front (digging basements costs extra) plus **daily upkeep** for lifts per car, escalators and lobbies.
+- Income is paid daily at midnight: rent, sales share, parking and tickets. The finance panel shows a 30-day chart and a breakdown.
+- **Bankruptcy:** below −$500,000 for 7 days in a row means game over, with warnings on the way. Loans arrive in Milestone 2.
+
+## 12. Star ranks
+
+| Rank | Requirements | Unlocks |
+|---|---|---|
+| ★1 | start | lobby, office, apartment, café, stairs, standard lift |
+| ★2 | population 300, average satisfaction ≥ 50 | restaurant, shop, car park, escalator, express lift, 40 floors |
+| ★3 | population 1,000, 2+ food types, car park, average satisfaction ≥ 55 | food court, metro, sky lobby, 60 floors |
+| ★4 | population 3,000, metro, hotel *(M2)*, security *(M3)* | hotel, venues, 100 floors |
+| ★5 | population 6,000, an event venue, utilities *(M3)* | attractions, drone pads, twin tower |
+| **Icon** | population 12,000, 100+ floors, twin tower, a landmark attraction | final rank |
+
+Population counts residents plus office workers (plus hotel guests from Milestone 2).
+
+## 13. Modern quality of life
+
+- Undo for the last build action; demolish refunds 50%
+- Overlays: satisfaction, stress, traffic (where crowds gather), noise
+- Advisor feed with tap-to-jump ("Offices on 12F unhappy: average lift wait 3m 10s")
+- Inspector breakdowns for every room, person and lift bank
+- Follow-cam on any person
+- Graphics quality presets (phone defaults to low)
+
+## 14. Saving
+
+- **Local:** autosave to browser storage (IndexedDB) every 30 s and when the tab is hidden. Three save slots. Export and import as a file.
+- **Cloud (Supabase):** play instantly as an anonymous guest. Link an email to keep saves across devices. Saves sync every 2 minutes and on manual save. The newest revision wins, and you're asked if both changed.
+- **Save contents:** the tower layout, tenants, people records, finances, stats and the clock. People in mid-trip are not saved: on load, everyone is placed where their schedule says they'd be.
+
+## 15. Art and audio
+
+- **Sleek semi-realistic:** brushed metals, tinted glass, warm wood and stone, LED light strips. Bevelled edges catch the light. Image-based lighting, a sun-and-sky day/night cycle and bloom at night (desktop).
+- **Built in Blender:** every room, vehicle, person and skyline building is generated by Python scripts in `blender/` and exported as `.glb`. Blender also renders the build-menu thumbnails.
+- **Audio:** Milestone 2, with ambient city sound, lift chimes and crowd murmur that scales with traffic.
+
+## 16. Milestones
+
+| # | Focus | Contents |
+|---|---|---|
+| **M1** | Core loop | everything in sections 4–14 marked ★1–★3, phone + desktop, local + cloud saves |
+| M2 | Hospitality & polish | hotel (check-in, housekeeping), service lifts, loans, audio, tutorial |
+| M3 | Infrastructure | power, water, data and waste networks; plant rooms; blackouts; security, maintenance and medics; emergencies (fires, failures, incidents) |
+| M4 | Destinations | event venues (sky arena, expo hall, observation deck), booked events calendar, promoter offers, attractions |
+| M5 | Future transit | ropeless maglev cabins (sideways travel), drone pads, cargo tubes |
+| M6 | Twin tower | second tower, sky bridges, shared services, Icon rank |

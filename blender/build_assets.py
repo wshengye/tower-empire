@@ -1,0 +1,239 @@
+"""Tower Empire asset build entry point.
+
+Run headless from the project root:
+
+    "/Applications/Blender.app/Contents/MacOS/Blender" -b --factory-startup \
+        -P blender/build_assets.py -- [asset names...] [--no-thumbs] [--list]
+
+With no names, every asset in docs/ASSET_SPEC.md is built. Outputs go to
+public/assets/{models,thumbs}/ and public/assets/manifest.json (merged, so a
+subset build keeps the other entries).
+"""
+
+import datetime
+import json
+import os
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import bpy  # noqa: E402
+
+import importlib  # noqa: E402
+
+from tower_assets import export, thumbs  # noqa: E402
+from tower_assets.geo import Builder  # noqa: E402
+
+
+def resolve(ref):
+    """'rooms.office' -> tower_assets.rooms.office (imported lazily)."""
+    mod, fn = ref.rsplit(".", 1)
+    return getattr(importlib.import_module(f"tower_assets.{mod}"), fn)
+
+ROOT = os.path.dirname(HERE)
+OUT = os.path.join(ROOT, "public", "assets")
+MODELS = os.path.join(OUT, "models")
+THUMBS = os.path.join(OUT, "thumbs")
+MANIFEST = os.path.join(OUT, "manifest.json")
+
+# origin conventions (Blender axes)
+CORNER = "corner"          # min corner at (0,0,0)
+BOTTOM_CENTRE = "bottom"   # z min 0, x/y centred
+CABIN = "cabin"            # z min 0, x centred, y min 0 (front edge)
+CORNER_X = "corner_x"      # front-bottom-left frame but contents may start inside it
+FEET = "feet"              # z min 0, x centred, origin between the feet
+
+
+def A(fn, kind, budget, size=None, origin=CORNER, thumb=False, attrs=False, cam=None, tol=0.02,
+      thumb_extras=()):
+    """thumb_extras: other assets shown (not exported) in this asset's thumbnail,
+    as (asset name, (x, y, z) offset) pairs."""
+    return dict(fn=fn, kind=kind, budget=budget, size=size, origin=origin,
+                thumb=thumb, attrs=attrs, cam=cam or {}, tol=tol, thumb_extras=thumb_extras)
+
+
+ROOM_CAM = dict(az=22, el=7, lens=30, margin=0.03)
+WIDE_CAM = dict(az=34, el=5, lens=26, margin=0.03)
+METRO_CAM = dict(az=38, el=6, lens=24, margin=0.03)
+SEG_CAM = dict(az=26, el=6, lens=30, margin=0.04, tile_x=3)
+LIFT_CAM = dict(az=28, el=4, lens=35, margin=0.05)
+STAIR_CAM = dict(az=24, el=8, lens=35, margin=0.04)
+
+ASSETS = {
+    # rooms: size in game axes [x width, y height, z depth]
+    "office":        A("rooms.office", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "apartment":     A("rooms.apartment", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "cafe":          A("rooms.cafe", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "restaurant":    A("rooms.restaurant", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "shop":          A("rooms.shop", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "food_court":    A("rooms.food_court", "room", 15000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
+    "car_park":      A("rooms.car_park", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM),
+    "metro_station": A("rooms.metro_station", "room", 15000, (48, 3.7, 8), thumb=True, cam=METRO_CAM),
+    # tileable segments
+    "lobby_segment":     A("rooms.lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
+                           cam=SEG_CAM),
+    "lobby_entrance":    A("rooms.lobby_entrance", "segment", 3000, (2, 3.7, 8), thumb=True,
+                           cam=dict(SEG_CAM, tile_x=1, az=24, lens=35)),
+    "sky_lobby_segment": A("rooms.sky_lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
+                           cam=SEG_CAM),
+    # transport
+    "elevator_shaft":         A("transport.elevator_shaft", "transport", 4000, (4, 4, 8), thumb=True,
+                                cam=dict(az=6, el=5, lens=35, margin=0.04, tile_z=2),
+                                thumb_extras=(("elevator_doors", (0, 0, 0)),
+                                              ("elevator_cabin", (2.0, 1.0, 4.0)))),
+    "elevator_doors":         A("transport.elevator_doors", "transport", 4000, None, origin=CORNER_X, thumb=True,
+                                cam=dict(az=24, el=6, lens=50, margin=0.06)),
+    "elevator_cabin":         A("transport.elevator_cabin", "transport", 4000, (3.2, 2.8, 3.5), origin=CABIN,
+                                thumb=True, cam=LIFT_CAM),
+    "elevator_cabin_express": A("transport.elevator_cabin_express", "transport", 4000, (3.2, 2.8, 3.5),
+                                origin=CABIN, thumb=True, cam=LIFT_CAM),
+    "stairs":                 A("transport.stairs", "transport", 4000, (4, 4, 8), thumb=True,
+                                cam=STAIR_CAM),
+    "escalator":              A("transport.escalator", "transport", 4000, (6, 4, 8), thumb=True,
+                                cam=STAIR_CAM),
+    # people and vehicles
+    "person":      A("people_vehicles.person", "person", 900, None, origin=FEET, attrs=True),
+    "car":         A("people_vehicles.car", "car", 2500, None, origin=BOTTOM_CENTRE),
+    "metro_train": A("people_vehicles.metro_train", "train", 12000, None, origin=BOTTOM_CENTRE),
+    # environment
+    "skyline_a":    A("environment.skyline_a", "skyline", 600, None, origin=BOTTOM_CENTRE),
+    "skyline_b":    A("environment.skyline_b", "skyline", 600, None, origin=BOTTOM_CENTRE),
+    "skyline_c":    A("environment.skyline_c", "skyline", 600, None, origin=BOTTOM_CENTRE),
+    "skyline_d":    A("environment.skyline_d", "skyline", 600, None, origin=BOTTOM_CENTRE),
+    "skyline_e":    A("environment.skyline_e", "skyline", 600, None, origin=BOTTOM_CENTRE),
+    "skyline_f":    A("environment.skyline_f", "skyline", 600, None, origin=BOTTOM_CENTRE),
+    "tree":         A("environment.tree", "prop", 800, None, origin=BOTTOM_CENTRE),
+    "street_lamp":  A("environment.street_lamp", "prop", 800, None, origin=BOTTOM_CENTRE),
+    "bench":        A("environment.bench", "prop", 800, None, origin=BOTTOM_CENTRE),
+    "facade_panel": A("environment.facade_panel", "prop", 800, (2, 4, 0.15), origin=CORNER),
+    "roof_crown":   A("environment.roof_crown", "prop", 800, None, origin=CORNER),
+}
+
+
+def check(name, entry, st):
+    """Return a list of problems for one built asset."""
+    probs = []
+    lo, hi = st["min"], st["max"]
+    size_game = [hi[0] - lo[0], hi[2] - lo[2], hi[1] - lo[1]]
+    tol = entry["tol"]
+    if st["tris"] > entry["budget"]:
+        probs.append(f"tris {st['tris']} > budget {entry['budget']}")
+    if entry["size"]:
+        for axis, want, got in zip("whd", entry["size"], size_game):
+            if abs(want - got) > tol:
+                probs.append(f"size {axis}={got:.3f} expected {want}")
+    o = entry["origin"]
+    if o == CORNER:
+        if any(abs(v) > tol for v in lo):
+            probs.append(f"min corner {['%.3f' % v for v in lo]} != 0")
+    elif o == CORNER_X:
+        if lo[2] < -tol or lo[0] < -tol or lo[1] < -tol:
+            probs.append("geometry below/left/in front of the origin")
+    elif o == BOTTOM_CENTRE:
+        if abs(lo[2]) > tol:
+            probs.append(f"z min {lo[2]:.3f} != 0")
+        if abs(lo[0] + hi[0]) / 2 > max(tol, 0.03 * (hi[0] - lo[0])):
+            probs.append("not centred in x")
+        if abs(lo[1] + hi[1]) / 2 > max(tol, 0.03 * (hi[1] - lo[1])):
+            probs.append("not centred in y")
+    elif o == FEET:
+        if abs(lo[2]) > tol or abs(lo[0] + hi[0]) / 2 > tol or not (lo[1] < 0 < hi[1]):
+            probs.append("person origin is not at the feet")
+    elif o == CABIN:
+        if abs(lo[2]) > tol or abs(lo[1]) > tol or abs(lo[0] + hi[0]) > tol:
+            probs.append("cabin origin not at bottom-centre of front edge")
+    for m in st["materials"]:
+        if m.startswith("EMIT_"):
+            pass
+    return probs, size_game
+
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    opts = {a for a in argv if a.startswith("--")}
+    names = [a for a in argv if not a.startswith("--")]
+    return names, opts
+
+
+def main():
+    names, opts = parse_args()
+    if "--list" in opts:
+        print("\n".join(ASSETS))
+        return
+    unknown = [n for n in names if n not in ASSETS]
+    if unknown:
+        raise SystemExit(f"unknown assets: {unknown}. Use --list.")
+    names = names or list(ASSETS)
+    do_thumbs = "--no-thumbs" not in opts
+    kv = dict(o[2:].split("=", 1) for o in opts if "=" in o)
+    thumb_size = int(kv.get("thumb-size", 256))
+    thumb_dir = kv.get("thumb-dir", THUMBS)
+    cam_override = {k[4:]: float(v) for k, v in kv.items() if k.startswith("cam-")}
+
+    manifest = {"generated": None, "assets": {}}
+    if os.path.exists(MANIFEST):
+        try:
+            with open(MANIFEST) as f:
+                manifest = json.load(f)
+        except Exception:
+            pass
+
+    t_all = time.time()
+    report = []
+    failures = 0
+    for name in names:
+        entry = ASSETS[name]
+        t0 = time.time()
+        export.clear_scene()
+        b = Builder(name)
+        resolve(entry["fn"])(b)
+        objs = export.realize(b)
+        st = export.stats(objs)
+        export.export_glb(objs, os.path.join(MODELS, f"{name}.glb"), attributes=entry["attrs"])
+        t_thumb = 0.0
+        if do_thumbs and (entry["thumb"] or "--all-thumbs" in opts):
+            t1 = time.time()
+            cam = dict(entry["cam"], **cam_override)
+            extras = []
+            for (other, off) in entry["thumb_extras"]:
+                xb = Builder(other)
+                resolve(ASSETS[other]["fn"])(xb)
+                for ob in export.realize(xb):
+                    ob.location = off
+                    extras.append(ob)
+            thumbs.render_thumb(objs, os.path.join(thumb_dir, f"{name}.png"), size=thumb_size,
+                                extras=extras, **cam)
+            t_thumb = time.time() - t1
+        probs, size_game = check(name, entry, st)
+        failures += bool(probs)
+        manifest["assets"][name] = {
+            "file": f"models/{name}.glb",
+            "tris": st["tris"],
+            "size": [round(v, 3) for v in size_game],
+            "materials": st["materials"],
+        }
+        dt = time.time() - t0
+        line = (f"{name:24s} tris {st['tris']:6d}/{entry['budget']:<6d} size "
+                f"{size_game[0]:7.2f} x {size_game[1]:6.2f} x {size_game[2]:6.2f}  "
+                f"mats {len(st['materials']):2d}  {dt:5.1f}s (thumb {t_thumb:4.1f}s)"
+                + ("  !! " + "; ".join(probs) if probs else ""))
+        print(line, flush=True)
+        report.append(line)
+
+    manifest["generated"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+    manifest["assets"] = {k: manifest["assets"][k] for k in ASSETS if k in manifest["assets"]}
+    os.makedirs(OUT, exist_ok=True)
+    with open(MANIFEST, "w") as f:
+        json.dump(manifest, f, indent=2)
+        f.write("\n")
+    print(f"\nBuilt {len(names)} asset(s) in {time.time() - t_all:.1f}s; "
+          f"{failures} with problems. Manifest: {MANIFEST}")
+    if failures:
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

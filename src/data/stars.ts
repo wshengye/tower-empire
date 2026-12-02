@@ -1,0 +1,67 @@
+/**
+ * STAR RANKS — what you need to reach each rank. Index 0 is unused; rank 6 is "Icon".
+ * A requirement with `future: true` belongs to a later milestone and blocks that rank for now.
+ */
+import type { RoomKind } from './rooms';
+
+export interface StarRequirement {
+  label: string;
+  population?: number;
+  avgSatisfaction?: number;
+  hasRoom?: RoomKind;
+  foodTypes?: number;
+  minFloors?: number;
+  future?: boolean;
+}
+
+export interface StarRank {
+  stars: number;
+  title: string;
+  requirements: StarRequirement[];
+}
+
+export const STAR_RANKS: StarRank[] = [
+  { stars: 0, title: '', requirements: [] },
+  { stars: 1, title: 'Startup Tower', requirements: [] },
+  {
+    stars: 2, title: 'Rising Tower',
+    requirements: [
+      { label: 'Population 300', population: 300 },
+      { label: 'Average satisfaction 50+', avgSatisfaction: 50 },
+    ],
+  },
+  {
+    stars: 3, title: 'City Landmark',
+    requirements: [
+      { label: 'Population 1,000', population: 1000 },
+      { label: '2 kinds of food venue', foodTypes: 2 },
+      { label: 'A car park', hasRoom: 'carPark' },
+      { label: 'Average satisfaction 55+', avgSatisfaction: 55 },
+    ],
+  },
+  {
+    stars: 4, title: 'Supertall',
+    requirements: [
+      { label: 'Population 3,000', population: 3000 },
+      { label: 'A metro station', hasRoom: 'metro' },
+      { label: 'A hotel (Milestone 2)', future: true },
+      { label: 'Security HQ (Milestone 3)', future: true },
+    ],
+  },
+  {
+    stars: 5, title: 'Megatall',
+    requirements: [
+      { label: 'Population 6,000', population: 6000 },
+      { label: 'An event venue (Milestone 4)', future: true },
+      { label: 'Utility networks (Milestone 3)', future: true },
+    ],
+  },
+  {
+    stars: 6, title: 'Icon',
+    requirements: [
+      { label: 'Population 12,000', population: 12000 },
+      { label: '100+ floors', minFloors: 100 },
+      { label: 'Twin tower (Milestone 6)', future: true },
+    ],
+  },
+];

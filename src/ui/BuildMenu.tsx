@@ -1,0 +1,99 @@
+import { useState } from 'preact/hooks';
+import { ROOMS, ROOM_ORDER, type RoomCategory } from '../data/rooms';
+import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
+import { BALANCE } from '../data/balance';
+import { money, useGame } from './hooks';
+
+type Tab = 'transport' | RoomCategory | 'floor';
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'core', label: 'Lobbies' },
+  { id: 'transport', label: 'Transport' },
+  { id: 'work', label: 'Work' },
+  { id: 'living', label: 'Living' },
+  { id: 'food', label: 'Food' },
+  { id: 'retail', label: 'Retail' },
+  { id: 'transit', label: 'Arrivals' },
+];
+
+function Thumb({ asset, color, label }: { asset: string; color: string; label: string }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div class="thumb" style={{ background: failed ? `linear-gradient(135deg, ${color}, #1b2230)` : undefined }}>
+      {!failed && <img src={`${import.meta.env.BASE_URL}assets/thumbs/${asset}.png`} alt="" onError={() => setFailed(true)} loading="lazy" />}
+      {failed && <span>{label.slice(0, 1)}</span>}
+    </div>
+  );
+}
+
+export function BuildMenu({ onPicked }: { onPicked: () => void }) {
+  const g = useGame(['tool', 'tick']);
+  const [tab, setTab] = useState<Tab>('core');
+  const w = g.world;
+  const t = g.tool;
+
+  const cards: preact.JSX.Element[] = [];
+  if (tab === 'transport') {
+    for (const k of TRANSPORT_ORDER) {
+      const d = TRANSPORT[k];
+      const locked = d.unlockStar > w.stars;
+      const active = t.kind === 'transport' && t.transport === k;
+      cards.push(
+        <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked}
+          onClick={() => { g.setTool({ kind: 'transport', transport: k }); onPicked(); }}>
+          <Thumb asset={d.isLift ? (k === 'liftExpress' ? 'elevator_cabin_express' : 'elevator_cabin') : d.asset} color={d.color} label={d.name} />
+          <div class="card-body">
+            <div class="card-title">{d.name}</div>
+            <div class="card-meta">{locked ? `🔒 ★${d.unlockStar}` : d.isLift ? `${money(d.cost)} + ${money(d.costPerFloor)}/floor` : money(d.cost)}</div>
+            <div class="card-blurb">{d.blurb}</div>
+          </div>
+        </button>,
+      );
+    }
+  } else {
+    for (const k of ROOM_ORDER) {
+      const d = ROOMS[k];
+      if (d.category !== tab) continue;
+      const locked = d.unlockStar > w.stars;
+      const active = t.kind === 'room' && t.room === k;
+      cards.push(
+        <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked}
+          onClick={() => { g.setTool({ kind: 'room', room: k }); onPicked(); }}>
+          <Thumb asset={d.asset} color={d.color} label={d.name} />
+          <div class="card-body">
+            <div class="card-title">{d.name}</div>
+            <div class="card-meta">
+              {locked ? `🔒 ★${d.unlockStar}` : `${money(d.cost)}${d.paint ? '/tile' : ''} · ${d.tiles * BALANCE.TILE_M} m`}
+              {!locked && d.rent > 0 && <> · rent {money(d.rent)}/d</>}
+            </div>
+            <div class="card-blurb">{d.blurb}</div>
+          </div>
+        </button>,
+      );
+    }
+    if (tab === 'core') {
+      cards.push(
+        <button class={`card ${t.kind === 'floor' ? 'active' : ''}`} onClick={() => { g.setTool({ kind: 'floor' }); onPicked(); }}>
+          <div class="thumb floor-thumb"><span>▭</span></div>
+          <div class="card-body">
+            <div class="card-title">Empty Floor</div>
+            <div class="card-meta">{money(BALANCE.SLAB_COST)}/tile · basement {money(BALANCE.DIG_COST)}</div>
+            <div class="card-blurb">Bare floor space for lifts and stairs, or to dig basements. Drag to build.</div>
+          </div>
+        </button>,
+      );
+    }
+  }
+  return (
+    <div class="build-menu">
+      <div class="tabs" role="tablist">
+        {TABS.map((x) => <button role="tab" class={tab === x.id ? 'on' : ''} onClick={() => setTab(x.id)}>{x.label}</button>)}
+      </div>
+      <div class="cards">{cards}</div>
+      <div class="hint">
+        {tab === 'transport' ? 'Lifts: drag up or down to set the floors served. Stairs link a floor to the one above.' :
+          tab === 'core' ? 'Drag along the ground floor to paint a lobby. People enter at both ends.' :
+            'Click to place. Rooms need a floor or room underneath, and a route from the lobby.'}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,773 @@
+/**
+ * People: daily schedules, trips through the building, venue visits, visitors and the metro.
+ * Only people inside the building have an Agent; everyone else is just a record.
+ */
+import { BALANCE } from '../data/balance';
+import { ROOMS, isVenue, type RoomKind } from '../data/rooms';
+import { hash } from './rng';
+import { at, hourOf, isWeekend, HOUR, MIN } from './time';
+import type { Agent, ArrivalMode, Dest, Person, Purpose, Room } from './types';
+import type { SimEvent, World } from './world';
+import type { LiftBank } from './lifts';
+import type { RouteTree, Source } from './routing';
+import { randomName } from './names';
+
+const T = BALANCE.TILE_M;
+const FOOD: RoomKind[] = ['cafe', 'restaurant', 'foodCourt'];
+const ALL_VENUES: RoomKind[] = ['cafe', 'restaurant', 'foodCourt', 'shop'];
+
+// ───────────────────────── places ─────────────────────────
+export function streetSources(w: World): Source[] {
+  const s = w.strips.get(0);
+  if (!s) return [];
+  return [
+    { level: 0, x: s.x0 * T - 8, cost: 0 },
+    { level: 0, x: s.x1 * T + 8, cost: 0 },
+  ];
+}
+
+/** A stable spot inside a room for a given person (spreads people out). */
+export function roomPoint(r: Room, pid: number): number {
+  return (r.x + (0.15 + 0.7 * hash(pid * 7 + r.id)) * r.w) * T;
+}
+
+function hereSources(w: World, p: Person): Source[] {
+  if (p.ag) return [{ level: p.ag.level, x: p.ag.x, cost: 0 }];
+  if (p.where === 'room' && p.roomId !== undefined) {
+    const r = w.rooms.get(p.roomId);
+    if (r) return [{ level: r.level, x: roomPoint(r, p.id), cost: 0 }];
+  }
+  return streetSources(w);
+}
+
+function freeCarPark(w: World): Room | undefined {
+  for (const r of w.rooms.values()) {
+    if (r.kind === 'carPark' && !r.noAccess && (r.parked ?? 0) < ROOMS.carPark.capacity) return r;
+  }
+  return undefined;
+}
+
+function metroStation(w: World): Room | undefined {
+  for (const r of w.rooms.values()) if (r.kind === 'metro' && !r.noAccess) return r;
+  return undefined;
+}
+
+export function venueOpen(r: Room, h: number): boolean {
+  const def = ROOMS[r.kind];
+  if (!isVenue(r.kind) || r.status === 'vacant' || !def.hours) return false;
+  return h >= def.hours[0] && h < def.hours[1];
+}
+
+export function assignMode(w: World): ArrivalMode {
+  const r = w.rng.next();
+  if (r < BALANCE.CAR_SHARE) return 'car';
+  if (r < BALANCE.CAR_SHARE + BALANCE.METRO_SHARE) return 'metro';
+  return 'walk';
+}
+
+// ───────────────────────── people records ─────────────────────────
+export function newPerson(w: World, kind: Person['kind'], extra: Partial<Person> = {}): Person {
+  const p: Person = {
+    id: w.nextId++, kind, name: randomName(w.rng), mode: assignMode(w), look: Math.floor(w.rng.next() * 1e6),
+    stress: 0, commuter: false, where: 'outside', ...extra,
+  };
+  w.persons.set(p.id, p);
+  return p;
+}
+
+/** Fill a newly leased office or apartment with people. */
+export function createOccupants(w: World, r: Room) {
+  if (r.kind === 'office') {
+    for (let i = 0; i < ROOMS.office.capacity; i++) {
+      const p = newPerson(w, 'worker', { work: r.id });
+      r.occupants.push(p.id);
+      planPerson(w, p, Math.floor(w.t / w.dayLength()), w.t, true);
+    }
+  } else if (r.kind === 'apartment') {
+    const n = w.rng.int(1, ROOMS.apartment.capacity);
+    const h = hourOf(w.t);
+    for (let i = 0; i < n; i++) {
+      const p = newPerson(w, 'resident', { home: r.id, commuter: w.rng.chance(0.6) });
+      r.occupants.push(p.id);
+      if (h > 7 && h < 22) arriveFromOutside(w, p, r, 'moveIn');
+      else enterRoom(w, p, r);
+      planPerson(w, p, Math.floor(w.t / w.dayLength()), w.t);
+    }
+  }
+}
+
+export function removePerson(w: World, pid: number) {
+  const p = w.persons.get(pid);
+  if (!p) return;
+  detachAgent(w, p);
+  if (p.where === 'room' && p.roomId !== undefined) {
+    const r = w.rooms.get(p.roomId);
+    if (r) r.inside = Math.max(0, (r.inside ?? 0) - 1);
+  }
+  if (p.parkedAt !== undefined) {
+    const cp = w.rooms.get(p.parkedAt);
+    if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
+  }
+  for (const st of w.trains.values()) { const i = st.queue.indexOf(pid); if (i >= 0) st.queue.splice(i, 1); }
+  w.persons.delete(pid);
+}
+
+function detachAgent(w: World, p: Person) {
+  const a = p.ag;
+  if (a?.bank !== undefined) {
+    const b = w.banks.get(a.bank);
+    b?.removeWaiting(p.id);
+    b?.removeRider(p.id);
+  }
+  p.ag = undefined;
+  w.active.delete(p.id);
+}
+
+/** Room is being demolished or vacated: move everyone out of it. */
+export function evictRoom(w: World, r: Room) {
+  for (const pid of [...r.occupants]) removePerson(w, pid);
+  r.occupants = [];
+  for (const p of [...w.persons.values()]) {
+    if (p.parkedAt === r.id) { p.parkedAt = undefined; }
+    if (p.where === 'room' && p.roomId === r.id) {
+      r.inside = Math.max(0, (r.inside ?? 0) - 1);
+      p.where = 'outside'; p.roomId = undefined;
+      if (p.kind === 'visitor') { w.persons.delete(p.id); continue; }
+      // back to base without a trip (keeps things simple)
+      const base = baseRoom(w, p);
+      if (base && base.id !== r.id) enterRoom(w, p, base);
+    } else if (p.ag && p.ag.dest.kind === 'room' && p.ag.dest.roomId === r.id) {
+      if (p.kind === 'visitor') goExit(w, p, 'leave');
+      else { const base = baseRoom(w, p); if (base && base.id !== r.id) goTo(w, p, base, 'fromVenue'); else goExit(w, p, 'leave'); }
+    } else if (p.ag && p.ag.dest.kind === 'exit' && p.ag.dest.roomId === r.id) {
+      goExit(w, p, 'leave', true);
+    }
+  }
+  const st = w.trains.get(r.id);
+  if (st) {
+    for (const pid of st.queue) {
+      const p = w.persons.get(pid);
+      if (!p) continue;
+      p.pending = undefined;
+      if (p.kind === 'visitor') w.persons.delete(pid);
+    }
+    st.queue = [];
+  }
+  r.inside = 0;
+}
+
+function baseRoom(w: World, p: Person): Room | undefined {
+  if (p.kind === 'worker' && p.work !== undefined) return w.rooms.get(p.work);
+  if (p.kind === 'resident' && p.home !== undefined) return w.rooms.get(p.home);
+  return undefined;
+}
+
+// ───────────────────────── trips ─────────────────────────
+function enterRoom(w: World, p: Person, r: Room) {
+  p.where = 'room';
+  p.roomId = r.id;
+  r.inside = (r.inside ?? 0) + 1;
+}
+
+function leavePlace(w: World, p: Person) {
+  if (p.where === 'room' && p.roomId !== undefined) {
+    const r = w.rooms.get(p.roomId);
+    if (r) r.inside = Math.max(0, (r.inside ?? 0) - 1);
+  }
+  p.roomId = undefined;
+}
+
+function startTrip(w: World, p: Person, tree: RouteTree, level: number, x: number, dest: Dest, purpose: Purpose, spawnX?: number): boolean {
+  const res = tree.pathTo(level, x);
+  if (!res) return false;
+  leavePlace(w, p);
+  const a: Agent = {
+    level: res.origin.level, x: spawnX ?? res.origin.x, lane: (hash(p.id) - 0.5) * 1.2,
+    legs: res.legs, li: -1, phase: 'walk', facing: 1, purpose, dest, startT: w.t, waitSince: 0, waited: 0,
+  };
+  p.ag = a;
+  p.where = 'moving';
+  p.fails = 0;
+  w.active.add(p.id);
+  advance(w, p);
+  return true;
+}
+
+/** Trip from wherever the person is to a room. */
+function goTo(w: World, p: Person, r: Room, purpose: Purpose): boolean {
+  if (p.ag) detachAgent(w, p);
+  const tree = w.graph.search(w, hereSources(w, p));
+  if (startTrip(w, p, tree, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, purpose)) return true;
+  failTrip(w, p);
+  return false;
+}
+
+/** Leave the building by car, metro or on foot. */
+export function goExit(w: World, p: Person, purpose: Purpose, forceStreet = false, from?: Source[]): boolean {
+  const src = from ?? hereSources(w, p);
+  if (p.ag) detachAgent(w, p);
+  const tree = w.graph.search(w, src);
+  type Opt = { level: number; x: number; dest: Dest };
+  const opts: Opt[] = [];
+  const cp = p.parkedAt !== undefined ? w.rooms.get(p.parkedAt) : undefined;
+  const st = metroStation(w);
+  if (!forceStreet && cp) opts.push({ level: cp.level, x: roomPoint(cp, p.id), dest: { kind: 'exit', via: 'car', roomId: cp.id } });
+  else if (!forceStreet && p.mode === 'metro' && st) opts.push({ level: st.level, x: roomPoint(st, p.id), dest: { kind: 'exit', via: 'metro', roomId: st.id } });
+  for (const s of streetSources(w)) opts.push({ level: s.level, x: s.x, dest: { kind: 'exit', via: 'walk' } });
+  let best: Opt | null = null, bc = Infinity;
+  for (let i = 0; i < opts.length; i++) {
+    const o = opts[i];
+    let c = tree.costTo(o.level, o.x).cost;
+    if (i === 0 && o.dest.kind === 'exit' && o.dest.via !== 'walk' && c < Infinity) c -= 1e4; // prefer own car / metro
+    if (c < bc) { bc = c; best = o; }
+  }
+  if (best && startTrip(w, p, tree, best.level, best.x, best.dest, purpose)) return true;
+  // stuck: teleport out
+  leavePlace(w, p);
+  finishExit(w, p);
+  return false;
+}
+
+/** Someone outside comes into the building headed for a room. */
+export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose): boolean {
+  if (r.noAccess) { failTrip(w, p, r); return false; }
+  let sources: Source[] | null = null;
+  if (p.mode === 'car') {
+    const cp = freeCarPark(w);
+    if (cp) {
+      cp.parked = (cp.parked ?? 0) + 1;
+      p.parkedAt = cp.id;
+      w.income('Parking', ROOMS.carPark.spend ?? 0);
+      sources = [{ level: cp.level, x: roomPoint(cp, p.id), cost: 0 }];
+    }
+  } else if (p.mode === 'metro') {
+    const st = metroStation(w);
+    if (st) {
+      w.trains.get(st.id)?.queue.push(p.id);
+      p.pending = `metro:${r.id}:${purpose}`;
+      return true;
+    }
+  }
+  if (!sources) sources = streetSources(w);
+  if (!sources.length) { failTrip(w, p, r); return false; }
+  const tree = w.graph.search(w, sources);
+  if (startTrip(w, p, tree, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, purpose)) return true;
+  if (p.parkedAt !== undefined) {
+    const cp = w.rooms.get(p.parkedAt);
+    if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
+    p.parkedAt = undefined;
+  }
+  failTrip(w, p, r);
+  return false;
+}
+
+function failTrip(w: World, p: Person, r?: Room) {
+  const room = r ?? baseRoom(w, p);
+  if (room && p.kind !== 'visitor') room.tripScore += (0 - room.tripScore) * BALANCE.TRIP_EMA;
+  if (p.kind === 'visitor') { w.ledger.visitorScore += 0; w.ledger.visitorN++; }
+}
+
+function recordTrip(w: World, p: Person, a: Agent) {
+  const dur = w.t - a.startT;
+  const score = Math.max(0, Math.min(100,
+    100 - Math.max(0, a.waited - BALANCE.PATIENCE_S) * BALANCE.TRIP_WAIT_PENALTY
+        - Math.max(0, dur - BALANCE.TRIP_LONG_S) * BALANCE.TRIP_LONG_PENALTY));
+  if (p.kind === 'visitor') { w.ledger.visitorScore += score; w.ledger.visitorN++; return; }
+  const base = baseRoom(w, p);
+  if (base) base.tripScore += (score - base.tripScore) * BALANCE.TRIP_EMA;
+}
+
+function advance(w: World, p: Person) {
+  const a = p.ag!;
+  a.li++;
+  if (a.li >= a.legs.length) { arrive(w, p); return; }
+  const leg = a.legs[a.li];
+  switch (leg.t) {
+    case 'walk':
+      a.phase = 'walk';
+      a.level = leg.level;
+      break;
+    case 'lift': {
+      const b = w.banks.get(leg.tr);
+      if (!b || !b.stopSet.has(leg.from) || !b.stopSet.has(leg.to)) { replan(w, p); return; }
+      a.phase = 'wait';
+      a.bank = leg.tr;
+      a.waitSince = w.t;
+      b.enqueue(p.id, leg.from, leg.to > leg.from ? 1 : -1);
+      break;
+    }
+    case 'stair': {
+      const tr = w.transports.get(leg.tr);
+      if (!tr) { replan(w, p); return; }
+      const up = leg.to > leg.from;
+      const xl = tr.x * T + 0.6, xr = (tr.x + tr.w) * T - 0.6;
+      a.phase = 'stairs';
+      a.sFrom = leg.from; a.sTo = leg.to;
+      a.sFromX = up ? xl : xr; a.sToX = up ? xr : xl;
+      a.sT = 0;
+      a.sDur = tr.kind === 'escalator' ? BALANCE.ESCALATOR_S : up ? BALANCE.STAIRS_UP_S : BALANCE.STAIRS_DOWN_S;
+      a.facing = up ? 1 : -1;
+      break;
+    }
+  }
+}
+
+function arrive(w: World, p: Person) {
+  const a = p.ag!;
+  const dest = a.dest;
+  if (dest.kind === 'exit') {
+    if (dest.via === 'metro' && dest.roomId !== undefined && w.rooms.has(dest.roomId)) {
+      a.phase = 'platform';
+      recordTrip(w, p, a);
+      return;
+    }
+    recordTrip(w, p, a);
+    finishExit(w, p);
+    return;
+  }
+  const r = w.rooms.get(dest.roomId);
+  detachAgent(w, p);
+  if (!r) { p.where = 'outside'; if (p.kind === 'visitor') w.persons.delete(p.id); else goExit(w, p, 'leave'); return; }
+  recordTrip(w, p, a);
+  if (a.purpose === 'toVenue') {
+    const def = ROOMS[r.kind];
+    if (venueOpen(r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity) {
+      enterRoom(w, p, r);
+      r.customersToday++;
+      r.salesToday += def.spend ?? 0;
+      p.stayUntil = w.t + (def.stayMinutes ?? 30) * MIN * w.rng.range(0.7, 1.3);
+      w.events.push(p.stayUntil, { pid: p.id, act: 'venueDone' });
+    } else {
+      // turned away (full or closed): move on from the doorway
+      p.stress = Math.min(100, p.stress + 12);
+      p.where = 'outside';
+      p.roomId = undefined;
+      afterVenue(w, p, [{ level: r.level, x: roomPoint(r, p.id), cost: 0 }], r.id);
+    }
+    return;
+  }
+  enterRoom(w, p, r);
+  if (p.pending && !p.pending.startsWith('metro')) {
+    const act = p.pending;
+    p.pending = undefined;
+    handleEvent(w, { pid: p.id, act });
+  }
+}
+
+export function finishExit(w: World, p: Person) {
+  detachAgent(w, p);
+  p.where = 'outside';
+  p.roomId = undefined;
+  if (p.parkedAt !== undefined) {
+    const cp = w.rooms.get(p.parkedAt);
+    if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
+    p.parkedAt = undefined;
+  }
+  if (p.kind === 'visitor') w.persons.delete(p.id);
+  else if (p.pending && !p.pending.startsWith('metro')) p.pending = undefined;
+}
+
+/** Recompute a moving person's route from where they are now. */
+function replan(w: World, p: Person) {
+  const a = p.ag;
+  if (!a) return;
+  if (a.bank !== undefined) {
+    const b = w.banks.get(a.bank);
+    b?.removeWaiting(p.id);
+    b?.removeRider(p.id);
+    a.bank = undefined;
+  }
+  if (a.phase === 'stairs' && a.sFrom !== undefined) { a.level = a.sFrom; a.x = a.sFromX ?? a.x; }
+  a.phase = 'walk';
+  const tree = w.graph.search(w, [{ level: a.level, x: a.x, cost: 0 }]);
+  let target: { level: number; x: number } | null = null;
+  if (a.dest.kind === 'room') {
+    const r = w.rooms.get(a.dest.roomId);
+    if (r) target = { level: r.level, x: roomPoint(r, p.id) };
+  } else if (a.dest.roomId !== undefined) {
+    const r = w.rooms.get(a.dest.roomId);
+    if (r) target = { level: r.level, x: roomPoint(r, p.id) };
+  }
+  if (!target) { goExit(w, p, a.purpose, true); return; }
+  const res = tree.pathTo(target.level, target.x);
+  if (!res) {
+    // nowhere to go: teleport to the destination so nobody is stuck forever
+    failTrip(w, p);
+    if (a.dest.kind === 'room') {
+      const r = w.rooms.get(a.dest.roomId)!;
+      detachAgent(w, p);
+      if (a.purpose === 'toVenue') { p.where = 'outside'; if (p.kind === 'visitor') w.persons.delete(p.id); }
+      else enterRoom(w, p, r);
+    } else finishExit(w, p);
+    return;
+  }
+  a.legs = res.legs;
+  a.li = -1;
+  advance(w, p);
+}
+
+export function replanWaiting(w: World, pid: number) {
+  const p = w.persons.get(pid);
+  if (p?.ag) { p.ag.bank = undefined; replan(w, p); }
+}
+
+export function ejectRider(w: World, pid: number, level: number) {
+  const p = w.persons.get(pid);
+  if (!p?.ag) return;
+  p.ag.level = level;
+  p.ag.bank = undefined;
+  replan(w, p);
+}
+
+export function riderDest(w: World, pid: number): number | null {
+  const a = w.persons.get(pid)?.ag;
+  if (!a) return null;
+  const leg = a.legs[a.li];
+  return leg && leg.t === 'lift' ? leg.to : null;
+}
+
+export function onBoard(w: World, pid: number, bank: LiftBank, car: number) {
+  const a = w.persons.get(pid)?.ag;
+  if (!a) return;
+  const waited = w.t - a.waitSince;
+  a.waited += waited;
+  a.phase = 'ride';
+  a.car = car;
+  bank.waitEMA = bank.waitEMA * 0.92 + waited * 0.08;
+  bank.servedToday++;
+  w.ledger.waitSum += waited;
+  w.ledger.waitN++;
+}
+
+export function onAlight(w: World, pid: number, level: number, bank: LiftBank, car: number) {
+  const p = w.persons.get(pid);
+  const a = p?.ag;
+  if (!p || !a) return;
+  a.level = level;
+  a.x = bank.carX(car);
+  a.bank = undefined;
+  a.car = undefined;
+  advance(w, p);
+}
+
+/** After construction changes: fix anyone whose route now uses something that is gone. */
+export function revalidateAgents(w: World) {
+  for (const pid of [...w.active]) {
+    const p = w.persons.get(pid);
+    const a = p?.ag;
+    if (!p || !a) { w.active.delete(pid); continue; }
+    if (a.phase === 'ride' || a.phase === 'platform') continue;
+    let bad = false;
+    for (let i = Math.max(0, a.li); i < a.legs.length; i++) {
+      const l = a.legs[i];
+      if (l.t === 'lift') { const b = w.banks.get(l.tr); if (!b || !b.stopSet.has(l.from) || !b.stopSet.has(l.to)) { bad = true; break; } }
+      if (l.t === 'stair' && !w.transports.has(l.tr)) { bad = true; break; }
+      if (l.t === 'walk' && !w.strips.has(l.level) && l.level !== 0) { bad = true; break; }
+    }
+    if (bad) replan(w, p);
+  }
+}
+
+// ───────────────────────── venues ─────────────────────────
+function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: number, exclude?: number): { room: Room; cost: number } | null {
+  const h = hourOf(w.t);
+  let total = 0;
+  const cands: { room: Room; weight: number; cost: number }[] = [];
+  for (const r of w.rooms.values()) {
+    if (!kinds.includes(r.kind) || r.id === exclude || !venueOpen(r, h)) continue;
+    const def = ROOMS[r.kind];
+    const free = def.capacity - (r.inside ?? 0);
+    if (free <= 0) continue;
+    const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
+    if (c > maxCost) continue;
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100);
+    cands.push({ room: r, weight, cost: c });
+    total += weight;
+  }
+  if (!cands.length) return null;
+  let pick = w.rng.next() * total;
+  for (const c of cands) { pick -= c.weight; if (pick <= 0) return c; }
+  return cands[cands.length - 1];
+}
+
+function goVenue(w: World, p: Person, kinds: RoomKind[], maxCost: number, src?: Source[], exclude?: number): boolean {
+  const sources = src ?? hereSources(w, p);
+  const tree = w.graph.search(w, sources);
+  const v = chooseVenue(w, tree, kinds, maxCost, exclude);
+  if (!v) return false;
+  if (p.ag) detachAgent(w, p);
+  return startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue');
+}
+
+function afterVenue(w: World, p: Person, src?: Source[], exclude?: number) {
+  if (p.kind === 'visitor') {
+    if ((p.plan ?? 0) > 0) {
+      p.plan = (p.plan ?? 0) - 1;
+      if (goVenue(w, p, ALL_VENUES, 120, src, exclude)) return;
+    }
+    goExit(w, p, 'leave', false, src);
+    return;
+  }
+  const base = baseRoom(w, p);
+  const h = hourOf(w.t);
+  if (p.kind === 'worker' && (h >= 17.3 || !base)) { goExit(w, p, 'leave', false, src); return; }
+  if (base) {
+    const tree = w.graph.search(w, src ?? hereSources(w, p));
+    if (startTrip(w, p, tree, base.level, roomPoint(base, p.id), { kind: 'room', roomId: base.id }, p.kind === 'worker' ? 'fromVenue' : 'home')) return;
+    enterRoom(w, p, base);
+  }
+}
+
+// ───────────────────────── schedules ─────────────────────────
+function push(w: World, t: number, pid: number, act: string, fromT: number) {
+  if (t > fromT) w.events.push(t, { pid, act });
+}
+
+export function planPerson(w: World, p: Person, day: number, fromT: number, newcomer = false) {
+  const r = w.rng;
+  const weekend = isWeekend(at(day, 12));
+  if (p.kind === 'worker') {
+    if (weekend) return;
+    let arr = at(day, Math.max(7, Math.min(10, r.normal(8.4, 0.6))));
+    const lunch = at(day, r.normal(12.2, 0.5));
+    const leave = at(day, Math.max(16, r.normal(17.5, 0.6)));
+    if (newcomer && fromT > arr && fromT < leave - HOUR) arr = fromT + r.range(0.1, 0.8) * HOUR;
+    push(w, arr, p.id, 'arrive', fromT);
+    if (r.chance(0.75)) push(w, lunch, p.id, 'lunch', fromT);
+    push(w, leave, p.id, 'leave', fromT);
+  } else if (p.kind === 'resident') {
+    if (!weekend && p.commuter) {
+      push(w, at(day, r.normal(7.9, 0.35)), p.id, 'out', fromT);
+      push(w, at(day, r.normal(18.4, 0.6)), p.id, 'back', fromT);
+    }
+    if (r.chance(0.3)) push(w, at(day, r.normal(19.6, 0.7)), p.id, 'dine', fromT);
+    if (r.chance(weekend ? 0.5 : 0.18)) push(w, at(day, r.range(10, weekend ? 18 : 17)), p.id, 'shop', fromT);
+    if (r.chance(weekend ? 0.3 : p.commuter ? 0 : 0.25)) push(w, at(day, r.range(8.5, 11)), p.id, 'coffee', fromT);
+  }
+}
+
+export function planDay(w: World, day: number, fromT: number) {
+  for (const p of w.persons.values()) if (p.kind !== 'visitor') planPerson(w, p, day, fromT);
+}
+
+/** Where should this person be right now (used after loading). */
+export function placeBySchedule(w: World, p: Person) {
+  p.where = 'outside'; p.roomId = undefined; p.parkedAt = undefined; p.pending = undefined;
+  const h = hourOf(w.t);
+  const weekend = isWeekend(w.t);
+  if (p.kind === 'worker') {
+    const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+    if (r && !r.noAccess && !weekend && h >= 8.6 && h < 17.3) {
+      enterRoom(w, p, r);
+      if (p.mode === 'car') { const cp = freeCarPark(w); if (cp) { cp.parked = (cp.parked ?? 0) + 1; p.parkedAt = cp.id; } }
+    }
+  } else if (p.kind === 'resident') {
+    const r = p.home !== undefined ? w.rooms.get(p.home) : undefined;
+    if (r && !(p.commuter && !weekend && h >= 8.2 && h < 18.3)) enterRoom(w, p, r);
+  }
+}
+
+export function handleEvent(w: World, ev: SimEvent) {
+  const p = w.persons.get(ev.pid);
+  if (!p) return;
+  if (p.where === 'moving') {
+    if (ev.act === 'leave' || ev.act === 'out' || ev.act === 'venueDone') p.pending = ev.act;
+    return;
+  }
+  const room = p.roomId !== undefined ? w.rooms.get(p.roomId) : undefined;
+  switch (ev.act) {
+    case 'arrive': {
+      const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+      if (p.where === 'outside' && r && !p.pending) arriveFromOutside(w, p, r, 'arrive');
+      break;
+    }
+    case 'lunch':
+      if (p.where === 'room' && p.roomId === p.work) goVenue(w, p, FOOD, 90);
+      break;
+    case 'leave':
+      if (p.where === 'room') goExit(w, p, 'leave');
+      else if (p.pending?.startsWith('metro')) cancelMetroArrival(w, p);
+      break;
+    case 'out':
+      if (p.where === 'room') goExit(w, p, 'leave');
+      break;
+    case 'back': {
+      const r = p.home !== undefined ? w.rooms.get(p.home) : undefined;
+      if (p.where === 'outside' && r && !p.pending) arriveFromOutside(w, p, r, 'home');
+      break;
+    }
+    case 'dine':
+      if (p.where === 'room' && p.roomId === p.home) goVenue(w, p, ['restaurant', 'foodCourt', 'cafe'], 120);
+      break;
+    case 'shop':
+      if (p.where === 'room' && p.roomId === p.home) goVenue(w, p, ['shop'], 120);
+      break;
+    case 'coffee':
+      if (p.where === 'room' && p.roomId === p.home) goVenue(w, p, ['cafe'], 100);
+      break;
+    case 'venueDone':
+      if (p.where === 'room' && room && isVenue(room.kind)) afterVenue(w, p);
+      break;
+  }
+}
+
+function cancelMetroArrival(w: World, p: Person) {
+  for (const st of w.trains.values()) { const i = st.queue.indexOf(p.id); if (i >= 0) st.queue.splice(i, 1); }
+  p.pending = undefined;
+}
+
+// ───────────────────────── visitors ─────────────────────────
+function visitorTimeFactor(h: number): number {
+  if (h < 7) return 0;
+  if (h < 10) return 0.35;
+  if (h < 11.5) return 0.5;
+  if (h < 14) return 1;
+  if (h < 17) return 0.6;
+  if (h < 21) return 0.95;
+  if (h < 23) return 0.4;
+  return 0;
+}
+
+let drawCache = { minute: -1, draw: 0, access: 1 };
+
+export function spawnVisitors(w: World, dt: number) {
+  const minute = Math.floor(w.t / MIN);
+  if (minute !== drawCache.minute) {
+    const h = hourOf(w.t);
+    let draw = 0, metro = false, car = false;
+    for (const r of w.rooms.values()) {
+      if (r.noAccess) continue;
+      if (venueOpen(r, h)) draw += ROOMS[r.kind].draw;
+      if (r.kind === 'metro') metro = true;
+      if (r.kind === 'carPark') car = true;
+    }
+    drawCache = { minute, draw, access: 1 + (metro ? 0.7 : 0) + (car ? 0.2 : 0) };
+  }
+  if (drawCache.draw <= 0) return;
+  const h = hourOf(w.t);
+  const weekend = isWeekend(w.t) ? 1.4 : 1;
+  const rep = 0.3 + (w.reputation / 100) * 1.4;
+  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * weekend;
+  w.visitorCarry += (perHour * dt) / HOUR;
+  let guard = 0;
+  while (w.visitorCarry >= 1 && guard++ < 20) {
+    w.visitorCarry -= 1;
+    if (w.active.size > 1500) continue;
+    spawnVisitor(w);
+  }
+}
+
+function spawnVisitor(w: World) {
+  const st = metroStation(w);
+  const cp = freeCarPark(w);
+  const roll = w.rng.next();
+  const mode: ArrivalMode = st && roll < BALANCE.METRO_SHARE ? 'metro' : cp && roll < BALANCE.METRO_SHARE + BALANCE.CAR_SHARE ? 'car' : 'walk';
+  if (mode === 'metro' && st) {
+    const p = newPerson(w, 'visitor', { mode, plan: w.rng.chance(0.3) ? 1 : 0, pending: 'metroVisit' });
+    w.trains.get(st.id)!.queue.push(p.id);
+    w.ledger.visitors++;
+    return;
+  }
+  let sources: Source[];
+  if (mode === 'car' && cp) sources = [{ level: cp.level, x: roomPoint(cp, w.nextId), cost: 0 }];
+  else sources = streetSources(w);
+  if (!sources.length) return;
+  const tree = w.graph.search(w, sources);
+  const v = chooseVenue(w, tree, ALL_VENUES, 150);
+  if (!v) return;
+  const p = newPerson(w, 'visitor', { mode, plan: w.rng.chance(0.3) ? 1 : 0 });
+  if (mode === 'car' && cp) {
+    cp.parked = (cp.parked ?? 0) + 1;
+    p.parkedAt = cp.id;
+    w.income('Parking', ROOMS.carPark.spend ?? 0);
+  }
+  w.ledger.visitors++;
+  if (!startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue')) {
+    removePerson(w, p.id);
+  }
+}
+
+// ───────────────────────── metro ─────────────────────────
+const TRAIN_IN = 1.4, TRAIN_OUT = 1.4;
+
+export function updateMetro(w: World, dt: number) {
+  if (!w.trains.size) return;
+  if (w.t >= w.nextTrainT) {
+    w.nextTrainT = w.t + BALANCE.TRAIN_INTERVAL_MIN * MIN;
+    for (const st of w.trains.values()) if (st.phase === 'none') { st.phase = 'in'; st.t = 0; }
+  }
+  for (const [id, st] of w.trains) {
+    if (st.phase === 'none') continue;
+    st.t += dt;
+    if (st.phase === 'in' && st.t >= TRAIN_IN) { st.phase = 'dwell'; st.t = 0; trainArrived(w, id); }
+    else if (st.phase === 'dwell' && st.t >= BALANCE.TRAIN_DWELL_S) { st.phase = 'out'; st.t = 0; trainDeparts(w, id); }
+    else if (st.phase === 'out' && st.t >= TRAIN_OUT) { st.phase = 'none'; st.t = 0; }
+  }
+}
+
+function trainArrived(w: World, stationId: number) {
+  const st = w.trains.get(stationId)!;
+  const room = w.rooms.get(stationId);
+  if (!room) return;
+  const queue = st.queue;
+  st.queue = [];
+  const src: Source[] = [{ level: room.level, x: roomPoint(room, 1), cost: 0 }];
+  const tree = queue.length ? w.graph.search(w, src) : null;
+  for (const pid of queue) {
+    const p = w.persons.get(pid);
+    if (!p || !tree) continue;
+    const pending = p.pending ?? '';
+    p.pending = undefined;
+    w.income('Metro tickets', ROOMS.metro.spend ?? 0);
+    const spawnX = (room.x + 0.1 * room.w + 0.8 * room.w * hash(pid)) * T;
+    if (pending === 'metroVisit') {
+      const v = chooseVenue(w, tree, ALL_VENUES, 160);
+      if (!v || !startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue', spawnX)) w.persons.delete(pid);
+      continue;
+    }
+    const [, rid, purpose] = pending.split(':');
+    const r = w.rooms.get(Number(rid));
+    if (!r) continue;
+    if (!startTrip(w, p, tree, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, (purpose as Purpose) || 'arrive', spawnX)) failTrip(w, p, r);
+  }
+}
+
+function trainDeparts(w: World, stationId: number) {
+  for (const pid of [...w.active]) {
+    const p = w.persons.get(pid);
+    const a = p?.ag;
+    if (p && a && a.phase === 'platform' && a.dest.kind === 'exit' && a.dest.roomId === stationId) {
+      w.income('Metro tickets', ROOMS.metro.spend ?? 0);
+      finishExit(w, p);
+    }
+  }
+}
+
+// ───────────────────────── per-tick movement ─────────────────────────
+export function updateAgents(w: World, dt: number) {
+  const step = BALANCE.WALK_SPEED * dt;
+  for (const pid of w.active) {
+    const p = w.persons.get(pid);
+    const a = p?.ag;
+    if (!p || !a) { w.active.delete(pid); continue; }
+    switch (a.phase) {
+      case 'walk': {
+        const leg = a.legs[a.li];
+        if (!leg || leg.t !== 'walk') { advance(w, p); break; }
+        const dx = leg.x - a.x;
+        if (Math.abs(dx) <= step) { a.x = leg.x; advance(w, p); }
+        else { a.x += Math.sign(dx) * step; a.facing = dx > 0 ? 1 : -1; }
+        break;
+      }
+      case 'wait':
+        if (w.t - a.waitSince > BALANCE.PATIENCE_S) p.stress = Math.min(100, p.stress + BALANCE.STRESS_PER_WAIT_S * dt);
+        break;
+      case 'stairs':
+        a.sT = (a.sT ?? 0) + dt;
+        if (a.sT >= (a.sDur ?? 1)) { a.level = a.sTo!; a.x = a.sToX!; advance(w, p); }
+        break;
+      default:
+        break;
+    }
+  }
+}

@@ -1,0 +1,62 @@
+/**
+ * Offline catch-up: when you come back, the tower earns (and loses) money for the time you were away,
+ * worked out in bulk rather than simulating every person.
+ */
+import { BALANCE, RENT_TIERS } from '../data/balance';
+import { ROOMS, isHall, isVenue } from '../data/rooms';
+import { TRANSPORT } from '../data/transport';
+import { DAY, HOUR } from './time';
+import type { World } from './world';
+import * as people from './people';
+
+export interface AwayReport {
+  realSeconds: number;
+  days: number;
+  income: number;
+  expenses: number;
+  movedIn: number;
+  movedOut: number;
+}
+
+export function catchUp(w: World, realSeconds: number): AwayReport | null {
+  const days = Math.min(BALANCE.OFFLINE_MAX_DAYS, realSeconds / BALANCE.OFFLINE_SECONDS_PER_DAY);
+  if (days < 0.05) return null;
+  let income = 0, expenses = 0, movedIn = 0, movedOut = 0;
+  for (const r of w.rooms.values()) {
+    const def = ROOMS[r.kind];
+    expenses += def.upkeep * days;
+    if (r.status === 'vacant') continue;
+    income += def.rent * RENT_TIERS[r.tier].income * days;
+    if (isVenue(r.kind)) income += r.salesYesterday * (def.salesShare ?? 0) * days;
+  }
+  for (const tr of w.transports.values()) {
+    const def = TRANSPORT[tr.kind];
+    expenses += def.upkeep * (def.isLift ? tr.cars : 1) * days;
+  }
+  const last = w.stats[w.stats.length - 1];
+  if (last) income += ((last.breakdown['Parking'] ?? 0) + (last.breakdown['Metro tickets'] ?? 0)) * days;
+
+  // tenants come and go
+  const hours = days * 24;
+  for (const r of [...w.rooms.values()]) {
+    if (isHall(r.kind) || r.kind === 'carPark' || r.kind === 'metro' || r.noAccess) continue;
+    if (r.status === 'occupied' && r.sat < BALANCE.MOVE_OUT_BELOW && w.rng.chance(Math.min(0.9, days * 0.35))) {
+      people.evictRoom(w, r);
+      r.status = 'vacant'; r.occupants = []; r.lowDays = 0;
+      movedOut++;
+    } else if (r.status === 'vacant') {
+      const p = 1 - Math.pow(1 - BALANCE.LEASE_CHANCE_PER_HOUR * RENT_TIERS[r.tier].lease * (0.5 + w.reputation / 100), hours);
+      if (w.rng.chance(p * 0.8)) {
+        r.status = 'occupied'; r.tripScore = 80; r.sat = 65; r.lowDays = 0;
+        people.createOccupants(w, r);
+        movedIn++;
+      }
+    }
+  }
+  w.funds += income - expenses;
+  w.t += days * DAY;
+  void HOUR;
+  w.resync();
+  w.stateVersion++;
+  return { realSeconds, days, income, expenses, movedIn, movedOut };
+}

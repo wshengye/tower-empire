@@ -1,0 +1,114 @@
+/**
+ * BALANCE — the main tuning knobs for Tower Empire.
+ *
+ * Every number here is safe to tweak. Save the file and the dev server reloads.
+ * Times are in "sim seconds": 1 sim second = 1 real second at 1× speed.
+ */
+export const BALANCE = {
+  // ───────────── World geometry ─────────────
+  /** Width of one build tile, in metres. */
+  TILE_M: 2,
+  /** Height of one floor, in metres. */
+  FLOOR_M: 4,
+  /** Thickness of the structural slab between floors, in metres. */
+  SLAB_M: 0.3,
+  /** Depth of every room (front opening to back wall), in metres. */
+  ROOM_DEPTH_M: 8,
+  /** Walkway in front of the rooms where people walk, in metres. */
+  WALKWAY_M: 2,
+  /** How many tiles wide the building lot is. */
+  LOT_TILES: 80,
+  /** Deepest basement level allowed (5 = B5). */
+  MAX_BASEMENT: 5,
+
+  // ───────────── Time ─────────────
+  /** Real seconds for one in-game day at 1× speed (720 = 12 minutes). */
+  DAY_SECONDS: 720,
+  /** Speed multipliers offered on the speed buttons. */
+  SPEEDS: [0, 1, 2, 4] as const,
+
+  // ───────────── Money ─────────────
+  START_FUNDS: 2_000_000,
+  /** Cost of each new floor tile above ground (charged when a room or floor needs it). */
+  SLAB_COST: 1_000,
+  /** Cost of each new basement tile (digging is expensive). */
+  DIG_COST: 4_000,
+  /** Share of the build cost refunded when you demolish something. */
+  DEMOLISH_REFUND: 0.5,
+  /** If funds stay below this for BANKRUPT_DAYS in a row, it is game over. */
+  BANKRUPT_LIMIT: -500_000,
+  BANKRUPT_DAYS: 7,
+
+  // ───────────── People movement ─────────────
+  /** Walking speed, metres per sim second. */
+  WALK_SPEED: 4,
+  /** Sim seconds to climb one floor of stairs (up / down). */
+  STAIRS_UP_S: 9,
+  STAIRS_DOWN_S: 6,
+  /** Sim seconds per floor on an escalator. */
+  ESCALATOR_S: 4,
+  /** People start getting stressed after waiting this long for a lift. */
+  PATIENCE_S: 20,
+  /** Stress gained per second of waiting beyond patience (stress is 0–100). */
+  STRESS_PER_WAIT_S: 1.2,
+  /** Stress recovered per sim second while inside a room. */
+  STRESS_RECOVERY: 0.15,
+
+  // ───────────── Trip quality → satisfaction ─────────────
+  /** Trip score loses this many points per second waited beyond patience. */
+  TRIP_WAIT_PENALTY: 1.2,
+  /** Trips longer than this many sim seconds start losing points … */
+  TRIP_LONG_S: 45,
+  /** … at this many points per extra second. */
+  TRIP_LONG_PENALTY: 0.4,
+  /** How strongly the newest trip moves a room's commute score (0–1). */
+  TRIP_EMA: 0.15,
+
+  // ───────────── Satisfaction ─────────────
+  /** Starting point for every room's satisfaction before modifiers. */
+  SAT_BASE: 55,
+  /** Multiplier on (commute score − 70). */
+  SAT_COMMUTE_WEIGHT: 0.7,
+  /** Satisfaction below this for MOVE_OUT_DAYS days in a row → tenant leaves. */
+  MOVE_OUT_BELOW: 30,
+  MOVE_OUT_DAYS: 3,
+  /** Chance per in-game hour that a vacant room leases, before modifiers. */
+  LEASE_CHANCE_PER_HOUR: 0.25,
+
+  // ───────────── Visitors & reputation ─────────────
+  /** Visitors per in-game hour per unit of "draw" at peak hours. */
+  VISITORS_PER_DRAW: 3,
+  /** Reputation the tower starts with (0–100). */
+  START_REPUTATION: 50,
+  /** Fraction of people who prefer to drive / take the metro (when available). */
+  CAR_SHARE: 0.35,
+  METRO_SHARE: 0.45,
+
+  // ───────────── Metro ─────────────
+  /** In-game minutes between trains. */
+  TRAIN_INTERVAL_MIN: 20,
+  /** Sim seconds a train waits at the platform. */
+  TRAIN_DWELL_S: 3,
+
+  // ───────────── Offline catch-up ─────────────
+  /** Real seconds away that count as one in-game day of catch-up. */
+  OFFLINE_SECONDS_PER_DAY: 3600,
+  /** Most in-game days you can earn while away. */
+  OFFLINE_MAX_DAYS: 3,
+
+  // ───────────── Saving ─────────────
+  AUTOSAVE_LOCAL_S: 30,
+  AUTOSAVE_CLOUD_S: 120,
+  SAVE_SLOTS: 3,
+} as const;
+
+/** Rent tiers you can set per room: income multiplier and satisfaction effect. */
+export const RENT_TIERS = [
+  { name: 'Low', income: 0.7, sat: 15, lease: 1.6 },
+  { name: 'Standard', income: 1.0, sat: 0, lease: 1.0 },
+  { name: 'High', income: 1.3, sat: -10, lease: 0.7 },
+  { name: 'Premium', income: 1.6, sat: -25, lease: 0.45 },
+] as const;
+
+/** Max floors above ground for each star rank (index = stars). */
+export const MAX_FLOORS_BY_STAR = [0, 20, 40, 60, 100, 120, 160];

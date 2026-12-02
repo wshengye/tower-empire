@@ -1,0 +1,628 @@
+import { BALANCE, MAX_FLOORS_BY_STAR, RENT_TIERS } from '../data/balance';
+import { ROOMS, isHall, isVenue, type RoomKind } from '../data/rooms';
+import { TRANSPORT, type TransportKind } from '../data/transport';
+import { MinHeap } from './heap';
+import { Rng } from './rng';
+import { at, dayOf, DAY, HOUR } from './time';
+import type { DayStats, Notice, Person, RentTier, Room, Strip, Transport } from './types';
+import { RouteGraph } from './routing';
+import { LiftBank } from './lifts';
+import * as people from './people';
+import * as economy from './economy';
+
+export interface Check {
+  ok: boolean;
+  reason?: string;
+  cost: number;
+}
+
+export interface SimEvent { pid: number; act: string }
+
+export interface Ledger {
+  income: Record<string, number>;
+  expenses: Record<string, number>;
+  visitors: number;
+  visitorScore: number;
+  visitorN: number;
+  waitSum: number;
+  waitN: number;
+}
+
+type Listener = (type: string, payload?: unknown) => void;
+
+export const emptyLedger = (): Ledger => ({ income: {}, expenses: {}, visitors: 0, visitorScore: 0, visitorN: 0, waitSum: 0, waitN: 0 });
+
+export const SAVE_VERSION = 1;
+
+export interface SaveData {
+  v: number;
+  name: string;
+  t: number;
+  funds: number;
+  stars: number;
+  reputation: number;
+  rng: number;
+  nextId: number;
+  bankruptDays: number;
+  strips: [number, number, number][];
+  rooms: Room[];
+  transports: Transport[];
+  persons: Person[];
+  stats: DayStats[];
+  ledger: Ledger;
+  savedAt: number;
+}
+
+export class World {
+  name = 'New Tower';
+  t = at(0, 7);
+  funds: number = BALANCE.START_FUNDS;
+  stars = 1;
+  reputation: number = BALANCE.START_REPUTATION;
+  rng = new Rng();
+  nextId = 1;
+  bankruptDays = 0;
+  gameOver = false;
+
+  strips = new Map<number, Strip>();
+  rooms = new Map<number, Room>();
+  transports = new Map<number, Transport>();
+  persons = new Map<number, Person>();
+  stats: DayStats[] = [];
+  ledger: Ledger = emptyLedger();
+  notices: Notice[] = [];
+
+  // ── derived / runtime ──
+  /** Room occupancy per level: tile → room id (0 = empty). */
+  grid = new Map<number, Int32Array>();
+  /** Transport occupancy per level: tile → transport id (0 = empty). */
+  tgrid = new Map<number, Int32Array>();
+  banks = new Map<number, LiftBank>();
+  graph = new RouteGraph();
+  /** People currently moving (have an agent). */
+  active = new Set<number>();
+  events = new MinHeap<SimEvent>();
+  /** Construction version — bumps whenever the layout changes (renderer rebuilds). */
+  version = 0;
+  /** Bumps when room states change (lights on/off etc). */
+  stateVersion = 0;
+  visitorCarry = 0;
+  nextTrainT = 0;
+  /** Metro stations: train animation state + people waiting to arrive. */
+  trains = new Map<number, { phase: 'none' | 'in' | 'dwell' | 'out'; t: number; queue: number[] }>();
+  /** Food/shop reachability cache per level (sim seconds to nearest). */
+  amenity = new Map<number, { food: number; shop: number }>();
+  lastUndo: { kind: 'room' | 'rooms' | 'transport'; ids: number[]; cost: number; t: number } | null = null;
+  private listeners: Listener[] = [];
+  private noticeId = 1;
+  private lastHour = -1;
+
+  // ───────────────────────── events ─────────────────────────
+  on(fn: Listener) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((f) => f !== fn); }; }
+  emit(type: string, payload?: unknown) { for (const l of this.listeners) l(type, payload); }
+
+  notify(level: Notice['level'], text: string, extra: Partial<Notice> = {}) {
+    const n: Notice = { id: this.noticeId++, t: this.t, level, text, ...extra };
+    this.notices.unshift(n);
+    if (this.notices.length > 60) this.notices.length = 60;
+    this.emit('notice', n);
+  }
+
+  // ───────────────────────── queries ─────────────────────────
+  get population(): number {
+    let n = 0;
+    for (const r of this.rooms.values()) if (r.kind === 'office' || r.kind === 'apartment') n += r.occupants.length;
+    return n;
+  }
+  get floorsAbove(): number {
+    let top = -1;
+    for (const l of this.strips.keys()) if (l > top) top = l;
+    return top + 1;
+  }
+  get maxLevel(): number { return MAX_FLOORS_BY_STAR[this.stars] - 1; }
+
+  roomAt(level: number, x: number): Room | undefined {
+    const g = this.grid.get(level);
+    const id = g && x >= 0 && x < g.length ? g[x] : 0;
+    return id ? this.rooms.get(id) : undefined;
+  }
+  transportAt(level: number, x: number): Transport | undefined {
+    const g = this.tgrid.get(level);
+    const id = g && x >= 0 && x < g.length ? g[x] : 0;
+    return id ? this.transports.get(id) : undefined;
+  }
+  hasSlab(level: number, x: number): boolean {
+    const s = this.strips.get(level);
+    return !!s && x >= s.x0 && x < s.x1;
+  }
+  /** Levels where express lifts stop: ground, sky lobbies, transit basements. */
+  isHubLevel(level: number): boolean {
+    if (level === 0) return true;
+    const g = this.grid.get(level);
+    if (!g) return false;
+    for (let i = 0; i < g.length; i++) {
+      const r = g[i] ? this.rooms.get(g[i]) : undefined;
+      if (r && (r.kind === 'skyLobby' || r.kind === 'metro' || r.kind === 'carPark')) return true;
+    }
+    return false;
+  }
+  roomCenterX(r: Room): number { return (r.x + r.w / 2) * BALANCE.TILE_M; }
+
+  private gridFor(level: number, map: Map<number, Int32Array>) {
+    let g = map.get(level);
+    if (!g) { g = new Int32Array(BALANCE.LOT_TILES); map.set(level, g); }
+    return g;
+  }
+
+  // ───────────────────────── construction checks ─────────────────────────
+  private levelAllowed(level: number): string | null {
+    if (level > this.maxLevel) return `Max ${this.maxLevel + 1} floors at ★${this.stars}`;
+    if (level < -BALANCE.MAX_BASEMENT) return `Deepest basement is B${BALANCE.MAX_BASEMENT}`;
+    return null;
+  }
+
+  /** Cost & validity of adding slab tiles [x0,x1) on a level. */
+  slabCheck(level: number, x0: number, x1: number): { ok: boolean; reason?: string; cost: number; newTiles: number } {
+    if (x0 < 0 || x1 > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0, newTiles: 0 };
+    const s = this.strips.get(level);
+    if (s && (x1 < s.x0 || x0 > s.x1)) return { ok: false, reason: 'Floors must be continuous', cost: 0, newTiles: 0 };
+    let newTiles = 0;
+    for (let x = x0; x < x1; x++) {
+      if (s && x >= s.x0 && x < s.x1) continue;
+      newTiles++;
+      if (level > 0 && !this.hasSlab(level - 1, x)) return { ok: false, reason: 'Needs a floor underneath', cost: 0, newTiles: 0 };
+      if (level < -1 && !this.hasSlab(level + 1, x)) return { ok: false, reason: 'Dig from the level above first', cost: 0, newTiles: 0 };
+    }
+    const cost = newTiles * (level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
+    return { ok: true, cost, newTiles };
+  }
+
+  checkRoom(kind: RoomKind, level: number, x: number): Check {
+    const def = ROOMS[kind];
+    if (def.unlockStar > this.stars) return { ok: false, reason: `Unlocks at ★${def.unlockStar}`, cost: 0 };
+    const la = this.levelAllowed(level);
+    if (la) return { ok: false, reason: la, cost: 0 };
+    switch (def.floorRule) {
+      case 'ground': if (level !== 0) return { ok: false, reason: 'Ground floor only', cost: 0 }; break;
+      case 'skyLobby': if (level < 15 || level % 15 !== 0) return { ok: false, reason: 'Floors 15, 30, 45 … only', cost: 0 }; break;
+      case 'upper': if (level < 1) return { ok: false, reason: 'Floor 1 and above', cost: 0 }; break;
+      case 'basement': if (level >= 0) return { ok: false, reason: 'Basement only', cost: 0 }; break;
+      case 'commercial': if (level === 0 && this.stars < 2) return { ok: false, reason: 'Ground floor shops unlock at ★2', cost: 0 }; break;
+    }
+    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
+    const w = def.tiles;
+    if (x < 0 || x + w > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
+    const g = this.grid.get(level), tg = this.tgrid.get(level);
+    for (let i = x; i < x + w; i++) {
+      if (g && g[i]) return { ok: false, reason: 'Space is taken', cost: 0 };
+      if (tg && tg[i] && !isHall(kind)) return { ok: false, reason: 'Blocked by stairs or a lift', cost: 0 };
+    }
+    const sc = this.slabCheck(level, x, x + w);
+    if (!sc.ok) return { ok: false, reason: sc.reason, cost: 0 };
+    const cost = def.cost + sc.cost;
+    if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost };
+    return { ok: true, cost };
+  }
+
+  /** For paint tools: which tiles in [x0,x1] would be painted, and the cost. */
+  checkPaint(kind: RoomKind, level: number, xa: number, xb: number): Check & { tiles: number[] } {
+    const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb);
+    const first = this.checkRoom(kind, level, x0);
+    const def = ROOMS[kind];
+    const tiles: number[] = [];
+    let cost = 0;
+    let reason: string | undefined;
+    // build from the side touching the existing strip so continuity holds
+    const s = this.strips.get(level);
+    const order: number[] = [];
+    for (let x = x0; x <= x1; x++) order.push(x);
+    if (s && x0 >= s.x1) { /* left to right ok */ } else if (s && x1 < s.x0) order.reverse();
+    const sim = s ? { x0: s.x0, x1: s.x1 } : null;
+    for (const x of order) {
+      if (x < 0 || x >= BALANCE.LOT_TILES) continue;
+      if (this.roomAt(level, x)) continue;
+      const base = this.checkRoom(kind, level, x);
+      if (!base.ok && base.reason !== 'Floors must be continuous' && base.reason !== 'Not enough funds') { reason = base.reason; continue; }
+      if (sim && (x < sim.x0 - 1 || x > sim.x1)) { reason = 'Floors must be continuous'; continue; }
+      const slab = sim && x >= sim.x0 && x < sim.x1 ? 0 : level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
+      if (cost + def.cost + slab > this.funds) { reason = 'Not enough funds'; break; }
+      cost += def.cost + slab;
+      tiles.push(x);
+      if (sim) { sim.x0 = Math.min(sim.x0, x); sim.x1 = Math.max(sim.x1, x + 1); }
+    }
+    if (!tiles.length) return { ok: false, reason: reason ?? first.reason ?? 'Nothing to build', cost: 0, tiles };
+    return { ok: true, cost, tiles, reason };
+  }
+
+  checkFloor(level: number, xa: number, xb: number): Check {
+    const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb) + 1;
+    const la = this.levelAllowed(level);
+    if (la) return { ok: false, reason: la, cost: 0 };
+    const sc = this.slabCheck(level, x0, x1);
+    if (!sc.ok) return { ok: false, reason: sc.reason, cost: 0 };
+    if (sc.newTiles === 0) return { ok: false, reason: 'Floor already built', cost: 0 };
+    if (sc.cost > this.funds) return { ok: false, reason: 'Not enough funds', cost: sc.cost };
+    return { ok: true, cost: sc.cost };
+  }
+
+  transportCost(kind: TransportKind, bottom: number, top: number, cars: number): number {
+    const d = TRANSPORT[kind];
+    return d.cost + d.costPerFloor * (top - bottom + 1) * (d.isLift ? 1 : 0) + d.costPerCar * (cars - 1);
+  }
+
+  checkTransport(kind: TransportKind, x: number, bottom: number, top: number, cars = 1, ignoreId = 0): Check {
+    const def = TRANSPORT[kind];
+    if (def.unlockStar > this.stars) return { ok: false, reason: `Unlocks at ★${def.unlockStar}`, cost: 0 };
+    if (!def.isLift) top = bottom + 1;
+    if (top <= bottom) return { ok: false, reason: 'Drag to span at least 2 floors', cost: 0 };
+    if (top - bottom > def.maxSpan) return { ok: false, reason: `Max span ${def.maxSpan} floors — use a sky lobby`, cost: 0 };
+    const la = this.levelAllowed(top) ?? this.levelAllowed(bottom);
+    if (la) return { ok: false, reason: la, cost: 0 };
+    const w = def.isLift ? def.tiles * cars : def.tiles;
+    if (x < 0 || x + w > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
+    for (let l = bottom; l <= top; l++) {
+      for (let i = x; i < x + w; i++) {
+        if (!this.hasSlab(l, i)) return { ok: false, reason: `Needs floor on every level (${levelName(l)})`, cost: 0 };
+        const tid = this.tgrid.get(l)?.[i];
+        if (tid && tid !== ignoreId) return { ok: false, reason: 'Overlaps another transport', cost: 0 };
+        const r = this.roomAt(l, i);
+        if (r && !isHall(r.kind)) return { ok: false, reason: `Blocked by ${ROOMS[r.kind].name} on ${levelName(l)}`, cost: 0 };
+      }
+    }
+    if (def.isLift) {
+      let stops = 0;
+      for (let l = bottom; l <= top; l++) if (!def.expressOnly || this.isHubLevel(l)) stops++;
+      if (stops < 2) return { ok: false, reason: 'Express lifts need 2+ lobby / sky-lobby / transit floors in range', cost: 0 };
+    }
+    const cost = this.transportCost(kind, bottom, top, cars);
+    if (cost > this.funds && !ignoreId) return { ok: false, reason: 'Not enough funds', cost };
+    return { ok: true, cost };
+  }
+
+  // ───────────────────────── construction actions ─────────────────────────
+  private addSlab(level: number, x0: number, x1: number) {
+    const s = this.strips.get(level);
+    if (!s) this.strips.set(level, { x0, x1 });
+    else { s.x0 = Math.min(s.x0, x0); s.x1 = Math.max(s.x1, x1); }
+    this.gridFor(level, this.grid); this.gridFor(level, this.tgrid);
+  }
+
+  private spend(amount: number, category: string) {
+    this.funds -= amount;
+    this.ledger.expenses[category] = (this.ledger.expenses[category] ?? 0) + amount;
+  }
+
+  private createRoom(kind: RoomKind, level: number, x: number): Room {
+    const def = ROOMS[kind];
+    const sc = this.slabCheck(level, x, x + def.tiles);
+    this.addSlab(level, x, x + def.tiles);
+    this.spend(def.cost + sc.cost, 'Construction');
+    const operated = isHall(kind) || kind === 'carPark' || kind === 'metro';
+    const room: Room = {
+      id: this.nextId++, kind, level, x, w: def.tiles, tier: 1,
+      status: operated ? 'occupied' : 'vacant', sat: 70, lowDays: 0, tripScore: 80, occupants: [],
+      customersToday: 0, salesToday: 0, customersYesterday: 0, salesYesterday: 0, builtDay: dayOf(this.t),
+      inside: 0, parked: 0,
+    };
+    this.rooms.set(room.id, room);
+    const g = this.gridFor(level, this.grid);
+    for (let i = x; i < x + def.tiles; i++) g[i] = room.id;
+    if (kind === 'metro') this.trains.set(room.id, { phase: 'none', t: 0, queue: [] });
+    return room;
+  }
+
+  placeRoom(kind: RoomKind, level: number, x: number): Check {
+    const c = this.checkRoom(kind, level, x);
+    if (!c.ok) return c;
+    const r = this.createRoom(kind, level, x);
+    this.lastUndo = { kind: 'room', ids: [r.id], cost: c.cost, t: Date.now() };
+    this.afterConstruction();
+    return c;
+  }
+
+  paintRooms(kind: RoomKind, level: number, xa: number, xb: number): Check {
+    const c = this.checkPaint(kind, level, xa, xb);
+    if (!c.ok) return c;
+    const ids: number[] = [];
+    for (const x of c.tiles) ids.push(this.createRoom(kind, level, x).id);
+    this.lastUndo = { kind: 'rooms', ids, cost: c.cost, t: Date.now() };
+    this.afterConstruction();
+    return c;
+  }
+
+  buildFloor(level: number, xa: number, xb: number): Check {
+    const c = this.checkFloor(level, xa, xb);
+    if (!c.ok) return c;
+    this.addSlab(level, Math.min(xa, xb), Math.max(xa, xb) + 1);
+    this.spend(c.cost, 'Construction');
+    this.lastUndo = null;
+    this.afterConstruction();
+    return c;
+  }
+
+  placeTransport(kind: TransportKind, x: number, bottom: number, top: number, cars = 1): Check {
+    const def = TRANSPORT[kind];
+    if (!def.isLift) top = bottom + 1;
+    const c = this.checkTransport(kind, x, bottom, top, cars);
+    if (!c.ok) return c;
+    const tr: Transport = {
+      id: this.nextId++, kind, x, w: def.isLift ? def.tiles * cars : def.tiles, bottom, top, cars,
+      disabledStops: [], homeLevel: Math.max(bottom, Math.min(top, 0)), builtCost: c.cost,
+    };
+    this.transports.set(tr.id, tr);
+    this.markTransport(tr, tr.id);
+    this.spend(c.cost, 'Construction');
+    this.lastUndo = { kind: 'transport', ids: [tr.id], cost: c.cost, t: Date.now() };
+    this.afterConstruction();
+    return c;
+  }
+
+  private markTransport(tr: Transport, id: number) {
+    for (let l = tr.bottom; l <= tr.top; l++) {
+      const g = this.gridFor(l, this.tgrid);
+      for (let i = tr.x; i < tr.x + tr.w; i++) g[i] = id;
+    }
+  }
+
+  /** Change the number of cars in a lift bank (widens / narrows the shaft). */
+  setCars(trId: number, cars: number): Check {
+    const tr = this.transports.get(trId);
+    if (!tr) return { ok: false, reason: 'Gone', cost: 0 };
+    const def = TRANSPORT[tr.kind];
+    if (!def.isLift) return { ok: false, reason: 'Not a lift', cost: 0 };
+    cars = Math.max(1, Math.min(def.maxCars, cars));
+    if (cars === tr.cars) return { ok: true, cost: 0 };
+    if (cars > tr.cars) {
+      const c = this.checkTransport(tr.kind, tr.x, tr.bottom, tr.top, cars, tr.id);
+      if (!c.ok) return c;
+      const add = def.costPerCar * (cars - tr.cars);
+      if (add > this.funds) return { ok: false, reason: 'Not enough funds', cost: add };
+      this.spend(add, 'Construction');
+      tr.builtCost += add;
+      tr.cars = cars; tr.w = def.tiles * cars;
+      this.markTransport(tr, tr.id);
+      this.afterConstruction();
+      return { ok: true, cost: add };
+    }
+    this.markTransport(tr, 0);
+    const refund = def.costPerCar * (tr.cars - cars) * BALANCE.DEMOLISH_REFUND;
+    this.funds += refund;
+    tr.builtCost -= def.costPerCar * (tr.cars - cars);
+    tr.cars = cars; tr.w = def.tiles * cars;
+    this.markTransport(tr, tr.id);
+    this.afterConstruction();
+    return { ok: true, cost: -refund };
+  }
+
+  /** Change which floors a lift spans. Pays (or refunds half of) the per-floor cost difference. */
+  setSpan(trId: number, bottom: number, top: number): Check {
+    const tr = this.transports.get(trId);
+    if (!tr) return { ok: false, reason: 'Gone', cost: 0 };
+    const def = TRANSPORT[tr.kind];
+    if (!def.isLift) return { ok: false, reason: 'Only lifts can change span', cost: 0 };
+    if (top - bottom < 1) return { ok: false, reason: 'A lift needs at least 2 floors', cost: 0 };
+    const c = this.checkTransport(tr.kind, tr.x, bottom, top, tr.cars, tr.id);
+    if (!c.ok) return c;
+    const delta = def.costPerFloor * ((top - bottom) - (tr.top - tr.bottom));
+    if (delta > this.funds) return { ok: false, reason: 'Not enough funds', cost: delta };
+    this.markTransport(tr, 0);
+    if (delta > 0) this.spend(delta, 'Construction'); else this.funds += -delta * BALANCE.DEMOLISH_REFUND;
+    tr.builtCost += delta;
+    tr.bottom = bottom; tr.top = top;
+    this.markTransport(tr, tr.id);
+    tr.disabledStops = tr.disabledStops.filter((l) => l >= bottom && l <= top);
+    if (tr.homeLevel < bottom || tr.homeLevel > top) tr.homeLevel = Math.max(bottom, Math.min(top, 0));
+    this.afterConstruction();
+    return { ok: true, cost: delta };
+  }
+
+  toggleStop(trId: number, level: number) {
+    const tr = this.transports.get(trId);
+    if (!tr) return;
+    const i = tr.disabledStops.indexOf(level);
+    if (i >= 0) tr.disabledStops.splice(i, 1); else tr.disabledStops.push(level);
+    this.afterConstruction();
+  }
+
+  setHomeLevel(trId: number, level: number) {
+    const tr = this.transports.get(trId);
+    if (tr) { tr.homeLevel = level; this.banks.get(trId)?.setHome(level); }
+  }
+
+  setTier(roomId: number, tier: RentTier) {
+    const r = this.rooms.get(roomId);
+    if (r) { r.tier = tier; this.stateVersion++; this.emit('changed'); }
+  }
+
+  demolishRoom(id: number, refund: number = BALANCE.DEMOLISH_REFUND): boolean {
+    const r = this.rooms.get(id);
+    if (!r) return false;
+    const def = ROOMS[r.kind];
+    if (isHall(r.kind)) {
+      const g = this.tgrid.get(r.level);
+      if (g && g[r.x]) {
+        const tr = this.transports.get(g[r.x]);
+        if (tr && r.level === 0 && tr.bottom === 0) { /* allowed: lifts can stand on bare floor */ }
+      }
+    }
+    people.evictRoom(this, r);
+    const g = this.grid.get(r.level)!;
+    for (let i = r.x; i < r.x + r.w; i++) g[i] = 0;
+    this.rooms.delete(id);
+    this.trains.delete(id);
+    this.funds += def.cost * refund;
+    this.afterConstruction();
+    return true;
+  }
+
+  demolishTransport(id: number, refund: number = BALANCE.DEMOLISH_REFUND): boolean {
+    const tr = this.transports.get(id);
+    if (!tr) return false;
+    this.markTransport(tr, 0);
+    this.transports.delete(id);
+    this.funds += tr.builtCost * refund;
+    this.afterConstruction();
+    return true;
+  }
+
+  demolishAt(level: number, x: number): boolean {
+    const tr = this.transportAt(level, x);
+    if (tr) return this.demolishTransport(tr.id);
+    const r = this.roomAt(level, x);
+    if (r) return this.demolishRoom(r.id);
+    return false;
+  }
+
+  undo(): boolean {
+    const u = this.lastUndo;
+    if (!u) return false;
+    this.lastUndo = null;
+    if (u.kind === 'transport') this.demolishTransport(u.ids[0], 1);
+    else for (const id of u.ids) this.demolishRoom(id, 1);
+    return true;
+  }
+
+  /** Rebuild everything derived from the layout. */
+  afterConstruction() {
+    this.version++;
+    this.stateVersion++;
+    // lift banks
+    const keep = new Set<number>();
+    for (const tr of this.transports.values()) {
+      if (!TRANSPORT[tr.kind].isLift) continue;
+      keep.add(tr.id);
+      let b = this.banks.get(tr.id);
+      if (!b) { b = new LiftBank(tr); this.banks.set(tr.id, b); }
+      b.sync(this);
+    }
+    for (const [id, b] of this.banks) if (!keep.has(id)) { b.dispose(this); this.banks.delete(id); }
+    this.graph.build(this);
+    economy.refreshAccess(this);
+    people.revalidateAgents(this);
+    this.emit('construct');
+  }
+
+  // ───────────────────────── simulation ─────────────────────────
+  /** Advance the simulation by dt sim seconds (call with speed already applied). */
+  advance(dt: number) {
+    if (this.gameOver) return;
+    let remaining = Math.min(dt, 2);
+    while (remaining > 1e-6) {
+      const step = Math.min(remaining, 0.1);
+      this.step(step);
+      remaining -= step;
+    }
+  }
+
+  private step(dt: number) {
+    const prevDay = dayOf(this.t);
+    this.t += dt;
+    const day = dayOf(this.t);
+    if (day !== prevDay) {
+      economy.endOfDay(this, prevDay);
+      people.planDay(this, day, this.t);
+    }
+    const hour = Math.floor(this.t / HOUR);
+    if (hour !== this.lastHour) {
+      if (this.lastHour >= 0) economy.hourly(this);
+      this.lastHour = hour;
+    }
+    while (this.events.peekKey() <= this.t) {
+      const ev = this.events.pop()!;
+      people.handleEvent(this, ev);
+    }
+    people.spawnVisitors(this, dt);
+    people.updateMetro(this, dt);
+    for (const b of this.banks.values()) b.update(dt, this);
+    people.updateAgents(this, dt);
+  }
+
+  income(category: string, amount: number) {
+    this.ledger.income[category] = (this.ledger.income[category] ?? 0) + amount;
+  }
+
+  // ───────────────────────── saving ─────────────────────────
+  toSave(): SaveData {
+    const strips: [number, number, number][] = [];
+    for (const [l, s] of this.strips) strips.push([l, s.x0, s.x1]);
+    const rooms = [...this.rooms.values()].map((r) => {
+      const { inside, noAccess, parked, ...rest } = r;
+      void inside; void noAccess; void parked;
+      return { ...rest, occupants: [...r.occupants] };
+    });
+    const persons: Person[] = [];
+    for (const p of this.persons.values()) {
+      if (p.kind === 'visitor') continue;
+      const { ag, stayUntil, pending, plan, fails, ...rest } = p;
+      void ag; void stayUntil; void pending; void plan; void fails;
+      persons.push(rest as Person);
+    }
+    return {
+      v: SAVE_VERSION, name: this.name, t: this.t, funds: this.funds, stars: this.stars, reputation: this.reputation,
+      rng: this.rng.state, nextId: this.nextId, bankruptDays: this.bankruptDays,
+      strips, rooms: rooms as Room[], transports: this.transports.size ? [...this.transports.values()].map((t) => ({ ...t, disabledStops: [...t.disabledStops] })) : [],
+      persons, stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
+    };
+  }
+
+  static fromSave(d: SaveData): World {
+    const w = new World();
+    w.name = d.name; w.t = d.t; w.funds = d.funds; w.stars = d.stars; w.reputation = d.reputation;
+    w.rng = new Rng(d.rng); w.nextId = d.nextId; w.bankruptDays = d.bankruptDays ?? 0;
+    for (const [l, x0, x1] of d.strips) { w.strips.set(l, { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
+    for (const r of d.rooms) {
+      const room: Room = { ...r, inside: 0, parked: 0 };
+      w.rooms.set(room.id, room);
+      const g = w.gridFor(room.level, w.grid);
+      for (let i = room.x; i < room.x + room.w; i++) g[i] = room.id;
+      if (room.kind === 'metro') w.trains.set(room.id, { phase: 'none', t: 0, queue: [] });
+    }
+    for (const t of d.transports) { w.transports.set(t.id, t); w.markTransport(t, t.id); }
+    for (const p of d.persons) w.persons.set(p.id, { ...p, where: p.where === 'moving' ? 'outside' : p.where });
+    w.stats = d.stats ?? [];
+    w.ledger = d.ledger ?? emptyLedger();
+    w.lastHour = Math.floor(w.t / HOUR);
+    w.afterConstruction();
+    w.resync();
+    return w;
+  }
+
+  /** Put everyone where their schedule says they should be, and plan the rest of today. */
+  resync() {
+    this.events.clear();
+    this.active.clear();
+    for (const r of this.rooms.values()) { r.inside = 0; r.parked = 0; }
+    for (const p of this.persons.values()) {
+      p.ag = undefined;
+      people.placeBySchedule(this, p);
+    }
+    people.planDay(this, dayOf(this.t), this.t);
+    this.nextTrainT = this.t;
+  }
+
+  /** Fresh tower. */
+  static create(name: string): World {
+    const w = new World();
+    w.name = name;
+    w.lastHour = Math.floor(w.t / HOUR);
+    w.nextTrainT = w.t;
+    w.notify('info', 'Welcome! Start by painting a Lobby along the ground floor, then add offices above it with a lift or stairs.');
+    return w;
+  }
+
+  // helpers used by UI
+  tierIncome(r: Room) { return RENT_TIERS[r.tier].income; }
+  roomIncomePerDay(r: Room): number {
+    const def = ROOMS[r.kind];
+    if (r.status === 'vacant') return 0;
+    let v = def.rent * this.tierIncome(r);
+    if (isVenue(r.kind)) v += r.salesYesterday * (def.salesShare ?? 0);
+    return v;
+  }
+  dayLength() { return DAY; }
+}
+
+export function levelName(l: number): string {
+  if (l === 0) return 'Ground';
+  return l < 0 ? `B${-l}` : `${l}F`;
+}

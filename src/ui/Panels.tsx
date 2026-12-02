@@ -1,0 +1,165 @@
+import { useState } from 'preact/hooks';
+import { ROOMS, ROOM_ORDER } from '../data/rooms';
+import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
+import { STAR_RANKS } from '../data/stars';
+import { MAX_FLOORS_BY_STAR, BALANCE } from '../data/balance';
+import { reqStatus } from '../sim/economy';
+import type { Overlay } from '../render/tower';
+import { Stars } from './TopBar';
+import { money, useGame } from './hooks';
+
+// ───────────────────────── Finance ─────────────────────────
+/** Daily net income as diverging bars around zero (profit blue, loss red). */
+function NetChart({ days }: { days: { day: number; income: number; expenses: number }[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 300, H = 120, PAD = 4;
+  const nets = days.map((d) => d.income - d.expenses);
+  const max = Math.max(1, ...nets.map(Math.abs));
+  const zero = H / 2;
+  const bw = (W - PAD * 2) / Math.max(days.length, 1);
+  const h = hover !== null ? days[hover] : null;
+  return (
+    <div class="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Net income per day for the last days">
+        <line x1={0} x2={W} y1={zero} y2={zero} class="axis" />
+        {nets.map((n, i) => {
+          const len = Math.max(1.5, (Math.abs(n) / max) * (H / 2 - 6));
+          const x = PAD + i * bw + 1, wdt = Math.max(2, bw - 2);
+          const y = n >= 0 ? zero - len : zero;
+          const r = Math.min(4, wdt / 2, len);
+          // rounded only at the end away from the baseline
+          const d = n >= 0
+            ? `M${x},${zero} V${y + r} Q${x},${y} ${x + r},${y} H${x + wdt - r} Q${x + wdt},${y} ${x + wdt},${y + r} V${zero} Z`
+            : `M${x},${zero} V${zero + len - r} Q${x},${zero + len} ${x + r},${zero + len} H${x + wdt - r} Q${x + wdt},${zero + len} ${x + wdt},${zero + len - r} V${zero} Z`;
+          return (
+            <g onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+              <rect x={PAD + i * bw} y={0} width={bw} height={H} fill="transparent" />
+              <path d={d} class={n >= 0 ? 'bar-pos' : 'bar-neg'} opacity={hover === null || hover === i ? 1 : 0.45} />
+            </g>
+          );
+        })}
+      </svg>
+      <div class="chart-tip" aria-live="polite">
+        {h ? <>Day {h.day + 1}: income {money(h.income)} · costs {money(h.expenses)} · <b>net {money(h.income - h.expenses)}</b></>
+          : <span class="muted">Hover a bar for details. Construction counts as a cost on the day you build.</span>}
+      </div>
+    </div>
+  );
+}
+
+export function FinancePanel() {
+  const g = useGame(['tick']);
+  const w = g.world;
+  const [table, setTable] = useState(false);
+  const days = w.stats.slice(-14);
+  const last = w.stats[w.stats.length - 1];
+  const live = w.ledger;
+  const rows = last ? Object.entries(last.breakdown).sort((a, b) => b[1] - a[1]) : [];
+  return (
+    <div class="panel-body">
+      <div class="hero">
+        <span class="label">Funds</span>
+        <span class={`hero-num ${w.funds < 0 ? 'neg' : ''}`}>{money(w.funds, false)}</span>
+      </div>
+      <h4>Net income per day {days.length ? `(last ${days.length})` : ''}</h4>
+      {days.length ? <NetChart days={days} /> : <p class="muted">Your first day closes at midnight.</p>}
+      {days.length > 0 && (
+        <button class="link" onClick={() => setTable(!table)}>{table ? 'Hide table' : 'Show as table'}</button>
+      )}
+      {table && (
+        <table class="data">
+          <thead><tr><th>Day</th><th>Income</th><th>Costs</th><th>Net</th><th>Pop.</th></tr></thead>
+          <tbody>{days.slice().reverse().map((d) => (
+            <tr><td>{d.day + 1}</td><td>{money(d.income)}</td><td>{money(d.expenses)}</td><td class={d.income - d.expenses < 0 ? 'neg' : ''}>{money(d.income - d.expenses)}</td><td>{d.population}</td></tr>
+          ))}</tbody>
+        </table>
+      )}
+      {last && (
+        <>
+          <h4>Yesterday</h4>
+          <ul class="breakdown">
+            {rows.map(([k, v]) => <li><span>{k}</span><b class={v < 0 ? 'neg' : 'pos'}>{v >= 0 ? '+' : ''}{money(v)}</b></li>)}
+          </ul>
+        </>
+      )}
+      <h4>Today so far</h4>
+      <ul class="breakdown">
+        <li><span>Visitors</span><b>{live.visitors}</b></li>
+        <li><span>Average lift wait</span><b>{live.waitN ? `${Math.round(live.waitSum / live.waitN)}s` : '—'}</b></li>
+        {Object.entries(live.expenses).map(([k, v]) => <li><span>{k}</span><b class="neg">−{money(v)}</b></li>)}
+      </ul>
+      <p class="muted small">Rent and sales are paid at midnight. Parking and metro tickets add up during the day.</p>
+    </div>
+  );
+}
+
+// ───────────────────────── Ranks ─────────────────────────
+export function RanksPanel() {
+  const g = useGame(['tick']);
+  const w = g.world;
+  const cur = STAR_RANKS[w.stars];
+  const next = STAR_RANKS[w.stars + 1];
+  const unlocks = next ? [
+    ...ROOM_ORDER.filter((k) => ROOMS[k].unlockStar === next.stars).map((k) => ROOMS[k].name),
+    ...TRANSPORT_ORDER.filter((k) => TRANSPORT[k].unlockStar === next.stars).map((k) => TRANSPORT[k].name),
+    `${MAX_FLOORS_BY_STAR[next.stars]} floors`,
+  ] : [];
+  return (
+    <div class="panel-body">
+      <div class="rank-cur">
+        <Stars n={w.stars} size={22} />
+        <div class="rank-title">{cur.title}</div>
+        <div class="muted small">Up to {MAX_FLOORS_BY_STAR[w.stars]} floors · basements to B{BALANCE.MAX_BASEMENT}</div>
+      </div>
+      {next ? (
+        <>
+          <h4>Next: ★{next.stars} {next.title}</h4>
+          <ul class="reqs">
+            {next.requirements.map((q) => {
+              const s = reqStatus(w, q);
+              return (
+                <li class={s.met ? 'met' : q.future ? 'future' : ''}>
+                  <div class="req-row"><span>{s.met ? '✓' : q.future ? '◷' : '○'} {q.label}</span><b>{s.text}</b></div>
+                  {!q.future && <div class="req-bar"><span style={{ width: `${s.progress * 100}%` }} /></div>}
+                </li>
+              );
+            })}
+          </ul>
+          <h4>Unlocks</h4>
+          <div class="chips">{unlocks.map((u) => <span class="chip">{u}</span>)}</div>
+        </>
+      ) : <p>You've reached the top rank. Incredible.</p>}
+    </div>
+  );
+}
+
+// ───────────────────────── Overlays ─────────────────────────
+const OVERLAYS: { id: Overlay; label: string; desc: string }[] = [
+  { id: 'none', label: 'Normal', desc: 'The tower as it is.' },
+  { id: 'satisfaction', label: 'Satisfaction', desc: 'Green = happy tenants, red = about to leave.' },
+  { id: 'stress', label: 'Stress', desc: 'People coloured by stress from waiting.' },
+  { id: 'traffic', label: 'Traffic', desc: 'Lift queues and how full venues are.' },
+  { id: 'noise', label: 'Noise', desc: 'How much noise reaches offices and homes.' },
+];
+
+export function OverlayPanel({ onPicked }: { onPicked: () => void }) {
+  const g = useGame(['ui']);
+  return (
+    <div class="panel-body">
+      <div class="overlay-list">
+        {OVERLAYS.map((o) => (
+          <button class={`ov ${g.overlay === o.id ? 'on' : ''}`} onClick={() => { g.setOverlay(o.id); onPicked(); }}>
+            <b>{o.label}</b><span>{o.desc}</span>
+          </button>
+        ))}
+      </div>
+      {g.overlay !== 'none' && (
+        <div class="legend" aria-label="Overlay colours">
+          <span class="sw" style={{ background: '#e6332e' }} /> {g.overlay === 'traffic' ? 'Crowded' : 'Bad'}
+          <span class="sw" style={{ background: '#e6c62e' }} /> OK
+          <span class="sw" style={{ background: '#4bcc40' }} /> {g.overlay === 'traffic' ? 'Clear' : 'Good'}
+        </div>
+      )}
+    </div>
+  );
+}

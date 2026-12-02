@@ -1,0 +1,640 @@
+/**
+ * Draws the tower: structure, rooms, transport, people, vehicles, overlays and the build ghost.
+ */
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BALANCE } from '../data/balance';
+import { ROOMS, isHall, isVenue, type RoomKind } from '../data/rooms';
+import { TRANSPORT } from '../data/transport';
+import { hash } from '../sim/rng';
+import { roomPoint } from '../sim/people';
+import { computeSat } from '../sim/economy';
+import type { Person, Room } from '../sim/types';
+import type { World } from '../sim/world';
+import { glow, loadModel, patchEmissive, type Model, type Part } from './assets';
+import { cityGlow } from './environment';
+import { InstancedModel } from './instanced';
+
+const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
+const ROOM_H = F - SLAB;
+
+export type Overlay = 'none' | 'satisfaction' | 'stress' | 'traffic' | 'noise';
+
+export interface View { cx: number; cy: number; halfW: number; halfH: number; dist: number; quality: 'low' | 'medium' | 'high' }
+
+const TOPS = ['#2d3e57', '#e8e4dc', '#7b2d3a', '#2f6b5e', '#d9a441', '#3b4f9a', '#a8b3bf', '#1d1f24', '#c4643c', '#5d4a7a', '#f2f2f2', '#36708a'];
+const BOTTOMS = ['#22262e', '#3a4255', '#5a5146', '#1b2a3d', '#6e6e72', '#2e2a26', '#4b3b2f', '#8a8478'];
+const SKINS = ['#f1d3bd', '#e0b593', '#c99572', '#a8714f', '#7d5038', '#5a3a28'];
+const HAIR = ['#1c1714', '#3b2a1e', '#6b4a2f', '#a07a4c', '#d8c091', '#8c8c8c', '#2a1a12'];
+const CAR_PAINT = ['#e9ecef', '#1b1f24', '#7d8793', '#9c1f2b', '#1f4b7a', '#2e5e4e', '#c9a227', '#5b5f66'];
+
+const tmpM = new THREE.Matrix4();
+const tmpQ = new THREE.Quaternion();
+const tmpV = new THREE.Vector3();
+const tmpS = new THREE.Vector3(1, 1, 1);
+const UP = new THREE.Vector3(0, 1, 0);
+
+function heat(v: number, out: THREE.Color) {
+  // 0 red → 50 amber → 100 green
+  const t = Math.max(0, Math.min(1, v / 100));
+  if (t < 0.5) out.setRGB(0.9, 0.2 + t * 1.2, 0.18); else out.setRGB(0.9 - (t - 0.5) * 1.5, 0.8, 0.25);
+  return out;
+}
+
+export class TowerView {
+  group = new THREE.Group();
+  private structure = new THREE.Group();
+  private rooms = new Map<string, InstancedModel>();
+  private models = new Map<string, Model>();
+  private crown?: InstancedModel;
+  private shaft?: InstancedModel;
+  private doors?: InstancedModel;
+  private cabin?: InstancedModel;
+  private cabinX?: InstancedModel;
+  private stairs?: InstancedModel;
+  private escalator?: InstancedModel;
+  private person?: InstancedModel;
+  private car?: InstancedModel;
+  private train?: InstancedModel;
+  private facade?: THREE.Mesh;
+  private facadeMat: THREE.MeshStandardMaterial;
+  private overlayMesh: THREE.InstancedMesh;
+  private ghost: THREE.Mesh;
+  private ghostEdges: THREE.LineSegments;
+  private selBox: THREE.LineSegments;
+  private version = -1;
+  private stateVersion = -1;
+  private personAnim = new THREE.Timer();
+  overlay: Overlay = 'none';
+  selectedRoom: number | null = null;
+  selectedTransport: number | null = null;
+  followPerson: number | null = null;
+  ready: Promise<void>;
+  private slabMat = new THREE.MeshStandardMaterial({ color: '#3d434b', roughness: 0.45, metalness: 0.25 });
+  private wallMat = new THREE.MeshStandardMaterial({ color: '#b9b6b0', roughness: 0.9, metalness: 0 });
+  private cladMat = new THREE.MeshStandardMaterial({ color: '#262b33', roughness: 0.35, metalness: 0.7 });
+  private trimMat: THREE.MeshStandardMaterial;
+
+  constructor(parent: THREE.Object3D) {
+    parent.add(this.group);
+    this.group.add(this.structure);
+    this.trimMat = new THREE.MeshStandardMaterial({ color: '#0d1b24', emissive: '#7fd4ff', emissiveIntensity: 1.4, roughness: 0.3 });
+    patchEmissive(this.trimMat);
+
+    this.facadeMat = new THREE.MeshStandardMaterial({
+      color: '#7f9bb5', roughness: 0.12, metalness: 0.65, transparent: true, opacity: 0, depthWrite: false,
+      emissive: '#ffd59a', emissiveIntensity: 0,
+    });
+    this.makeFacadeTextures();
+
+    this.overlayMesh = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1, 1),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }),
+      2048,
+    );
+    this.overlayMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(2048 * 3), 3);
+    this.overlayMesh.count = 0;
+    this.overlayMesh.frustumCulled = false;
+    this.overlayMesh.renderOrder = 5;
+    this.group.add(this.overlayMesh);
+
+    const gg = new THREE.BoxGeometry(1, 1, 1);
+    gg.translate(0.5, 0.5, -0.5);
+    this.ghost = new THREE.Mesh(gg, new THREE.MeshBasicMaterial({ color: '#4ade80', transparent: true, opacity: 0.25, depthWrite: false }));
+    this.ghostEdges = new THREE.LineSegments(new THREE.EdgesGeometry(gg), new THREE.LineBasicMaterial({ color: '#4ade80' }));
+    this.ghost.add(this.ghostEdges);
+    this.ghost.visible = false;
+    this.ghost.renderOrder = 6;
+    this.group.add(this.ghost);
+    this.selBox = new THREE.LineSegments(new THREE.EdgesGeometry(gg), new THREE.LineBasicMaterial({ color: '#7fe3ff' }));
+    this.selBox.visible = false;
+    this.group.add(this.selBox);
+
+    this.ready = this.loadAll();
+  }
+
+  /** Curtain-wall textures: one cell = 1 tile (2 m) × 1 floor; the pattern repeats every 8 tiles × 16 floors. */
+  private makeFacadeTextures() {
+    const COLS = 8, ROWS = 16, CW = 32, CH = 32;
+    const make = (draw: (c: CanvasRenderingContext2D, x: number, y: number) => void) => {
+      const cv = document.createElement('canvas');
+      cv.width = COLS * CW; cv.height = ROWS * CH;
+      const c = cv.getContext('2d')!;
+      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) draw(c, x * CW, y * CH);
+      const t = new THREE.CanvasTexture(cv);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 4;
+      return t;
+    };
+    this.facadeMat.map = make((c, x, y) => {
+      const g = c.createLinearGradient(x, y, x + CW, y + CH);
+      g.addColorStop(0, '#8fb0cc'); g.addColorStop(1, '#5d7d9c');
+      c.fillStyle = g; c.fillRect(x, y, CW, CH);
+      c.fillStyle = '#232a33';
+      c.fillRect(x, y, CW, 3); c.fillRect(x, y, 1, CH); c.fillRect(x + CW - 1, y, 1, CH);
+    });
+    const rnd = (() => { let a = 99; return () => { a = (a * 16807) % 2147483647; return a / 2147483647; }; })();
+    this.facadeMat.emissiveMap = make((c, x, y) => {
+      c.fillStyle = '#000'; c.fillRect(x, y, CW, CH);
+      if (rnd() < 0.58) { c.fillStyle = `hsl(${34 + rnd() * 14},${70 + rnd() * 20}%,${48 + rnd() * 22}%)`; c.fillRect(x + 2, y + 5, CW - 4, CH - 7); }
+    });
+  }
+
+  private async loadAll() {
+    const want: [string, [number, number, number], string][] = [];
+    for (const def of Object.values(ROOMS)) want.push([def.asset, [def.tiles * T, ROOM_H, D], def.color]);
+    want.push(['lobby_entrance', [T, ROOM_H, D], '#c9b79c']);
+    const loaded = await Promise.all(want.map(([n, s, c]) => loadModel(n, { size: s, color: c })));
+    loaded.forEach((m) => {
+      this.models.set(m.name, m);
+      this.rooms.set(m.name, new InstancedModel(m, this.group, 32, { receiveShadow: true }));
+    });
+    const [crown, shaft, doors, cabin, cabinX, stairs, esc, person, car, train] = await Promise.all([
+      loadModel('roof_crown', { size: [T, 1.5, 0.6], color: '#4b5563' }),
+      loadModel('elevator_shaft', { size: [4, F, D], color: '#2b3038' }),
+      loadModel('elevator_doors', { size: [4, 2.6, 0.3], color: '#9aa4ae' }),
+      loadModel('elevator_cabin', { size: [3.2, 2.8, 3.5], color: '#d6dde5' }),
+      loadModel('elevator_cabin_express', { size: [3.2, 2.8, 3.5], color: '#d9b45a' }),
+      loadModel('stairs', { size: [4, F, D], color: '#8a9bb0' }),
+      loadModel('escalator', { size: [6, F, D], color: '#7fb0a8' }),
+      loadModel('person', { size: [0.5, 1.75, 0.3], color: '#d0d4da' }),
+      loadModel('car', { size: [4.6, 1.45, 1.9], color: '#9aa3ad' }),
+      loadModel('metro_train', { size: [40, 3.6, 3], color: '#d8dde3' }),
+    ]);
+    // placeholder fixes: cabins/people/cars use bottom-centre origins
+    for (const m of [cabin, cabinX, person, car, train, crown]) {
+      if (m.placeholder) for (const p of m.parts) p.geometry.translate(-m.size.x / 2, 0, m.size.z / 2);
+    }
+    if (doors.placeholder) for (const p of doors.parts) p.geometry.translate(0, 0, D - 1.2);
+    this.crown = new InstancedModel(crown, this.group, 64);
+    this.shaft = new InstancedModel(shaft, this.group, 64);
+    this.doors = new InstancedModel(doors, this.group, 64);
+    this.cabin = new InstancedModel(cabin, this.group, 8);
+    this.cabinX = new InstancedModel(cabinX, this.group, 8);
+    this.stairs = new InstancedModel(stairs, this.group, 16);
+    this.escalator = new InstancedModel(esc, this.group, 8);
+    this.person = new InstancedModel(person, this.group, 256, { extraAttr: { name: 'aAnim', size: 2 }, castShadow: true });
+    for (const mesh of this.person.meshes) this.patchWalk(mesh.material as THREE.MeshStandardMaterial);
+    this.car = new InstancedModel(car, this.group, 32);
+    this.train = new InstancedModel(train, this.group, 2);
+    this.version = -1;
+  }
+
+  /** Legs and arms swing in the vertex shader, driven by the per-instance aAnim (phase, amount). */
+  private patchWalk(m: THREE.MeshStandardMaterial) {
+    const prev = m.onBeforeCompile;
+    m.onBeforeCompile = (shader, r) => {
+      prev?.call(m, shader, r);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute vec2 aAnim;')
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  float sw = sin(aAnim.x) * aAnim.y;
+  float side = transformed.x >= 0.0 ? 1.0 : -1.0;
+  if (transformed.y < 0.9) {
+    float a = sw * 0.55 * side;
+    float dy = transformed.y - 0.9; float dz = transformed.z;
+    transformed.y = 0.9 + dy * cos(a) - dz * sin(a);
+    transformed.z = dy * sin(a) + dz * cos(a);
+  } else if (abs(transformed.x) > 0.2 && transformed.y < 1.52) {
+    float a = -sw * 0.5 * side;
+    float dy = transformed.y - 1.42; float dz = transformed.z;
+    transformed.y = 1.42 + dy * cos(a) - dz * sin(a);
+    transformed.z = dy * sin(a) + dz * cos(a);
+  }
+  transformed.y += abs(sw) * 0.035;
+}`);
+    };
+    m.customProgramCacheKey = () => `walk-${m.name}-${m.type}`;
+    m.needsUpdate = true;
+  }
+
+  // ───────────────────────── static rebuild ─────────────────────────
+  private rebuildStructure(w: World) {
+    for (const c of [...this.structure.children]) { this.structure.remove(c); (c as THREE.Mesh).geometry?.dispose(); }
+    const slabs: THREE.BufferGeometry[] = [], walls: THREE.BufferGeometry[] = [], clad: THREE.BufferGeometry[] = [], trims: THREE.BufferGeometry[] = [];
+    const levels = [...w.strips.keys()];
+    if (!levels.length) return;
+    const minL = Math.min(...levels), maxL = Math.max(...levels);
+    const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number) => {
+      const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+      g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      return g;
+    };
+    for (let b = minL; b <= maxL + 1; b++) {
+      const a = w.strips.get(b - 1), c = w.strips.get(b);
+      const ivs: [number, number][] = [];
+      if (a) ivs.push([a.x0, a.x1]);
+      if (c) ivs.push([c.x0, c.x1]);
+      ivs.sort((p, q) => p[0] - q[0]);
+      const merged: [number, number][] = [];
+      for (const iv of ivs) { const last = merged[merged.length - 1]; if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]); else merged.push([...iv]); }
+      for (const [x0, x1] of merged) {
+        slabs.push(box(x0 * T - 0.25, x1 * T + 0.25, b * F - SLAB, b * F, -D - 0.25, WK));
+        trims.push(box(x0 * T - 0.25, x1 * T + 0.25, b * F - SLAB * 0.55, b * F - SLAB * 0.4, WK, WK + 0.03));
+      }
+    }
+    for (const [l, s] of w.strips) {
+      // back walls on tiles without a room or lift shaft
+      const g = w.grid.get(l), tg = w.tgrid.get(l);
+      let run = -1;
+      for (let x = s.x0; x <= s.x1; x++) {
+        const tr = tg && x < s.x1 && tg[x] ? w.transports.get(tg[x]) : undefined;
+        const empty = x < s.x1 && !(g && g[x]) && !(tr && TRANSPORT[tr.kind].isLift);
+        if (empty && run < 0) run = x;
+        if (!empty && run >= 0) { walls.push(box(run * T, x * T, l * F, l * F + ROOM_H, -D - 0.2, -D)); run = -1; }
+      }
+      if (l >= 0) {
+        clad.push(box(s.x0 * T - 0.5, s.x0 * T, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
+        clad.push(box(s.x1 * T, s.x1 * T + 0.5, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
+      }
+    }
+    const add = (geos: THREE.BufferGeometry[], mat: THREE.Material, shadow = false) => {
+      if (!geos.length) return;
+      const m = new THREE.Mesh(mergeGeometries(geos, false)!, mat);
+      m.receiveShadow = shadow;
+      this.structure.add(m);
+      geos.forEach((g) => g.dispose());
+    };
+    add(slabs, this.slabMat, true);
+    add(walls, this.wallMat, true);
+    add(clad, this.cladMat);
+    add(trims, this.trimMat);
+    this.rebuildFacade(w);
+  }
+
+  private rebuildFacade(w: World) {
+    if (this.facade) { this.group.remove(this.facade); this.facade.geometry.dispose(); }
+    const geos: THREE.BufferGeometry[] = [];
+    for (const [l, s] of w.strips) {
+      if (l < 0) continue;
+      const wdt = (s.x1 - s.x0) * T;
+      const g = new THREE.PlaneGeometry(wdt, F);
+      g.translate(s.x0 * T + wdt / 2, l * F + F / 2, WK + 0.05);
+      const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, (s.x0 * T + uv.getX(i) * wdt) / (8 * T), (l + uv.getY(i)) / 16);
+      geos.push(g);
+    }
+    if (!geos.length) { this.facade = undefined; return; }
+    this.facade = new THREE.Mesh(mergeGeometries(geos, false)!, this.facadeMat);
+    this.facade.renderOrder = 4;
+    this.group.add(this.facade);
+    geos.forEach((g) => g.dispose());
+  }
+
+  private roomColor(r: Room): (p: Part, out: THREE.Color) => void {
+    const vacant = r.status === 'vacant';
+    const blocked = !!r.noAccess && !isHall(r.kind);
+    return (p, out) => {
+      if (p.role === 'emit') { if (vacant || blocked) out.setRGB(0.04, 0.04, 0.05); else out.setRGB(1, 1, 1); return; }
+      if (blocked) out.setRGB(0.6, 0.42, 0.42);
+      else if (vacant) out.setRGB(0.5, 0.52, 0.58);
+      else out.setRGB(1, 1, 1);
+    };
+  }
+
+  private rebuildRooms(w: World) {
+    for (const im of this.rooms.values()) im.begin();
+    this.crown?.begin(); this.shaft?.begin(); this.stairs?.begin(); this.escalator?.begin();
+    const s0 = w.strips.get(0);
+    for (const r of w.rooms.values()) {
+      const def = ROOMS[r.kind];
+      let asset = def.asset;
+      if (isHall(r.kind)) {
+        // lifts and stairs stand on lobby tiles — their models replace the lobby there
+        const tr = w.transportAt(r.level, r.x);
+        if (tr && TRANSPORT[tr.kind].isLift) continue;
+        if (r.kind === 'lobby' && s0 && (r.x === s0.x0 || r.x === s0.x1 - 1)) asset = 'lobby_entrance';
+      }
+      const im = this.rooms.get(asset);
+      if (!im) continue;
+      tmpM.makeTranslation(r.x * T, r.level * F, 0);
+      if (asset === 'lobby_entrance' && s0 && r.x === s0.x1 - 1) {
+        // mirror the right-hand entrance
+        tmpM.makeScale(-1, 1, 1).premultiply(new THREE.Matrix4().makeTranslation((r.x + 1) * T, r.level * F, 0));
+      }
+      im.add(tmpM, this.roomColor(r));
+    }
+    // roof parapets on exposed roof tiles
+    if (this.crown) {
+      for (const [l, s] of w.strips) {
+        if (l < 0) continue;
+        const up = w.strips.get(l + 1);
+        for (let x = s.x0; x < s.x1; x++) {
+          if (up && x >= up.x0 && x < up.x1) continue;
+          tmpM.makeTranslation((x + 0.5) * T, (l + 1) * F, WK - 0.35);
+          this.crown.add(tmpM);
+        }
+      }
+    }
+    for (const tr of w.transports.values()) {
+      const def = TRANSPORT[tr.kind];
+      if (def.isLift && this.shaft) {
+        for (let i = 0; i < tr.cars; i++) for (let l = tr.bottom; l <= tr.top; l++) {
+          tmpM.makeTranslation(tr.x * T + i * def.tiles * T, l * F, 0);
+          this.shaft.add(tmpM, (p, out) => { if (p.role === 'emit') out.setRGB(def.expressOnly ? 1 : 0.8, def.expressOnly ? 0.8 : 0.9, def.expressOnly ? 0.4 : 1); else out.setRGB(1, 1, 1); });
+        }
+      } else {
+        const im = tr.kind === 'escalator' ? this.escalator : this.stairs;
+        tmpM.makeTranslation(tr.x * T, tr.bottom * F, 0);
+        im?.add(tmpM);
+      }
+    }
+    for (const im of this.rooms.values()) im.end();
+    this.crown?.end(); this.shaft?.end(); this.stairs?.end(); this.escalator?.end();
+  }
+
+  // ───────────────────────── per frame ─────────────────────────
+  update(w: World, view: View, night: number) {
+    if (!this.person) return; // still loading
+    if (w.version !== this.version) {
+      this.version = w.version;
+      this.stateVersion = -1;
+      this.rebuildStructure(w);
+    }
+    if (w.stateVersion !== this.stateVersion) {
+      this.stateVersion = w.stateVersion;
+      this.rebuildRooms(w);
+    }
+    glow.value = 1 + night * 0.4;
+    this.trimMat.emissiveIntensity = 0.5 + night * 1.6;
+    this.updateFacade(view, night);
+    this.updateLifts(w);
+    this.updatePeople(w, view);
+    this.updateVehicles(w);
+    this.updateOverlay(w);
+    this.updateSelection(w);
+  }
+
+  private updateFacade(view: View, night: number) {
+    if (!this.facade) return;
+    const t = Math.max(0, Math.min(1, (view.dist - 420) / 260));
+    this.facadeMat.opacity = t * 0.97;
+    this.facadeMat.emissiveIntensity = t * (0.05 + night * 0.9);
+    this.facade.visible = t > 0.01;
+  }
+
+  private updateLifts(w: World) {
+    if (!this.cabin || !this.cabinX || !this.doors) return;
+    this.cabin.begin(); this.cabinX.begin(); this.doors.begin();
+    for (const b of w.banks.values()) {
+      const tr = b.tr;
+      const im = b.def.expressOnly ? this.cabinX : this.cabin;
+      for (const c of b.cars) {
+        tmpM.makeTranslation(b.carX(c.idx), c.pos * F, -1);
+        im.add(tmpM);
+      }
+      for (let i = 0; i < tr.cars; i++) {
+        const car = b.cars[i];
+        for (const l of b.stops) {
+          if (car && Math.abs(car.pos - l) < 0.05 && car.door > 0.15) {
+            // sliding open: squash the doors toward the frame
+            const s = 1 - car.door * 0.92;
+            tmpM.compose(tmpV.set(tr.x * T + i * b.def.tiles * T + (1 - s) * 2, l * F, 0), tmpQ.identity(), tmpS.set(s, 1, 1));
+            this.doors.add(tmpM);
+            continue;
+          }
+          tmpM.makeTranslation(tr.x * T + i * b.def.tiles * T, l * F, 0);
+          this.doors.add(tmpM);
+        }
+      }
+    }
+    this.cabin.end(); this.cabinX.end(); this.doors.end();
+  }
+
+  private personColor(p: Person) {
+    const stressMode = this.overlay === 'stress';
+    const h = p.look;
+    return (part: Part, out: THREE.Color) => {
+      if (stressMode && (part.name.includes('top') || part.name.includes('bottom'))) { heat(100 - p.stress, out); return; }
+      if (part.name.includes('top')) out.set(TOPS[h % TOPS.length]);
+      else if (part.name.includes('bottom')) out.set(BOTTOMS[(h >> 4) % BOTTOMS.length]);
+      else if (part.name.toLowerCase().includes('skin')) out.set(SKINS[(h >> 8) % SKINS.length]);
+      else if (part.name.toLowerCase().includes('hair')) out.set(HAIR[(h >> 12) % HAIR.length]);
+      else if (part.name === 'placeholder') out.set(p.kind === 'visitor' ? '#f0c27a' : p.kind === 'resident' ? '#8fd18a' : '#8fb8ff');
+      else out.setRGB(1, 1, 1);
+    };
+  }
+
+  private updatePeople(w: World, view: View) {
+    const im = this.person!;
+    im.begin();
+    const show = view.dist < 340;
+    im.visible = show;
+    if (!show) { im.end(); return; }
+    this.personAnim.update();
+    const t = this.personAnim.getElapsed();
+    const x0 = view.cx - view.halfW - 4, x1 = view.cx + view.halfW + 4;
+    const y0 = view.cy - view.halfH - 6, y1 = view.cy + view.halfH + 6;
+    const visible = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
+    const place = (p: Person, x: number, y: number, z: number, facing: number, moving: boolean) => {
+      if (!visible(x, y)) return;
+      const yaw = facing === 0 ? 0 : facing > 0 ? Math.PI / 2 : -Math.PI / 2;
+      tmpQ.setFromAxisAngle(UP, yaw);
+      tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.set(1, 1, 1));
+      const phase = t * 9 + hash(p.id) * 6.28;
+      im.add(tmpM, this.personColor(p), [phase, moving ? 1 : 0]);
+    };
+    // people waiting at lifts and riding in cars, placed by queue order
+    const placed = new Set<number>();
+    for (const b of w.banks.values()) {
+      for (const [q, dirSign] of [[b.qUp, 1], [b.qDown, -1]] as const) {
+        for (const [level, ids] of q) {
+          ids.forEach((pid, k) => {
+            const p = w.persons.get(pid);
+            if (!p) return;
+            placed.add(pid);
+            const col = k % 6, row = Math.floor(k / 6);
+            place(p, b.centerX + (col - 2.5) * 0.55 + dirSign * 0.2, level * F, 0.5 + row * 0.42, 0, false);
+          });
+        }
+      }
+      for (const c of b.cars) {
+        c.riders.forEach((pid, k) => {
+          const p = w.persons.get(pid);
+          if (!p) return;
+          placed.add(pid);
+          place(p, b.carX(c.idx) + ((k % 4) - 1.5) * 0.62, c.pos * F, -1.6 - Math.floor(k / 4) * 0.6, 0, false);
+        });
+      }
+    }
+    for (const pid of w.active) {
+      if (placed.has(pid)) continue;
+      const p = w.persons.get(pid);
+      const a = p?.ag;
+      if (!p || !a) continue;
+      if (a.phase === 'walk') {
+        place(p, a.x, a.level * F, 1 + a.lane * 0.45, a.facing, true);
+      } else if (a.phase === 'stairs') {
+        const f = Math.min(1, (a.sT ?? 0) / (a.sDur ?? 1));
+        const x = (a.sFromX ?? a.x) + ((a.sToX ?? a.x) - (a.sFromX ?? a.x)) * f;
+        const y = ((a.sFrom ?? a.level) + ((a.sTo ?? a.level) - (a.sFrom ?? a.level)) * f) * F;
+        place(p, x, y, -2.2, a.facing, true);
+      } else if (a.phase === 'platform') {
+        const st = a.dest.kind === 'exit' && a.dest.roomId !== undefined ? w.rooms.get(a.dest.roomId) : undefined;
+        if (st) place(p, roomPoint(st, p.id), st.level * F + 1, -1.2 - hash(p.id * 3) * 2, 0, false);
+      }
+    }
+    // people inside rooms (only when zoomed in)
+    if (view.dist < 150 && view.quality !== 'low') {
+      for (const p of w.persons.values()) {
+        if (p.where !== 'room' || p.roomId === undefined) continue;
+        const r = w.rooms.get(p.roomId);
+        if (!r || r.kind === 'carPark' || r.kind === 'metro') continue;
+        const x = roomPoint(r, p.id), y = r.level * F;
+        if (!visible(x, y)) continue;
+        place(p, x, y, -2.6 - hash(p.id * 5) * 3.2, 0, false);
+      }
+    }
+    im.end();
+  }
+
+  private updateVehicles(w: World) {
+    const car = this.car!, train = this.train!;
+    car.begin(); train.begin();
+    for (const r of w.rooms.values()) {
+      if (r.kind === 'carPark') {
+        const n = Math.min(8, Math.ceil((r.parked ?? 0) / 5));
+        for (let k = 0; k < n; k++) {
+          const row = k % 2, col = Math.floor(k / 2);
+          tmpM.makeTranslation(r.x * T + 2.8 + col * 4.9, r.level * F, row ? -6.3 : -3.3);
+          const paint = CAR_PAINT[Math.floor(hash(r.id * 31 + k) * CAR_PAINT.length)];
+          car.add(tmpM, (p, out) => { if (p.role === 'tint' || p.name === 'placeholder') out.set(paint); else out.setRGB(1, 1, 1); });
+        }
+      } else if (r.kind === 'metro') {
+        const st = w.trains.get(r.id);
+        if (!st || st.phase === 'none') continue;
+        const cx = (r.x + r.w / 2) * T;
+        const ease = (f: number) => f * f * (3 - 2 * f);
+        let x = cx;
+        if (st.phase === 'in') x = cx - 260 * (1 - ease(Math.min(1, st.t / 1.4)));
+        if (st.phase === 'out') x = cx + 260 * ease(Math.min(1, st.t / 1.4));
+        tmpM.makeTranslation(x, r.level * F, -6);
+        train.add(tmpM);
+      }
+    }
+    car.end(); train.end();
+  }
+
+  private updateOverlay(w: World) {
+    const om = this.overlayMesh;
+    let n = 0;
+    const col = new THREE.Color();
+    const put = (x0: number, x1: number, y0: number, y1: number, z: number, c: THREE.Color) => {
+      if (n >= 2048) return;
+      tmpM.compose(tmpV.set((x0 + x1) / 2, (y0 + y1) / 2, z), tmpQ.identity(), tmpS.set(x1 - x0, y1 - y0, 1));
+      om.setMatrixAt(n, tmpM);
+      om.setColorAt(n, c);
+      n++;
+    };
+    if (this.overlay === 'satisfaction' || this.overlay === 'noise') {
+      for (const r of w.rooms.values()) {
+        if (isHall(r.kind) || r.kind === 'carPark' || r.kind === 'metro') continue;
+        if (r.status === 'vacant') { col.setRGB(0.35, 0.38, 0.45); }
+        else if (this.overlay === 'satisfaction') heat(r.sat, col);
+        else {
+          const noise = computeSat(w, r).parts.find((p) => p.label.startsWith('Noisy'))?.value ?? 0;
+          heat(100 + noise * 4, col);
+        }
+        put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + ROOM_H - 0.05, 0.03, col);
+      }
+    } else if (this.overlay === 'traffic') {
+      for (const b of w.banks.values()) {
+        for (const l of b.stops) {
+          const q = b.queueLen(l);
+          if (!q) continue;
+          heat(100 - Math.min(100, q * 7), col);
+          put(b.tr.x * T, (b.tr.x + b.tr.w) * T, l * F + 0.05, l * F + ROOM_H - 0.05, 0.03, col);
+        }
+      }
+      for (const r of w.rooms.values()) {
+        if (!isVenue(r.kind) || r.status === 'vacant') continue;
+        const fill = (r.inside ?? 0) / ROOMS[r.kind as RoomKind].capacity;
+        heat(100 - fill * 100, col);
+        put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + 0.6, 0.03, col);
+      }
+    }
+    om.count = n;
+    om.instanceMatrix.needsUpdate = true;
+    if (om.instanceColor) om.instanceColor.needsUpdate = true;
+  }
+
+  private updateSelection(w: World) {
+    const sel = this.selBox;
+    if (this.selectedRoom !== null) {
+      const r = w.rooms.get(this.selectedRoom);
+      if (r) {
+        sel.visible = true;
+        sel.position.set(r.x * T, r.level * F, WK);
+        sel.scale.set(r.w * T, ROOM_H, D + WK);
+        return;
+      }
+    }
+    if (this.selectedTransport !== null) {
+      const tr = w.transports.get(this.selectedTransport);
+      if (tr) {
+        sel.visible = true;
+        sel.position.set(tr.x * T, tr.bottom * F, WK);
+        sel.scale.set(tr.w * T, (tr.top - tr.bottom) * F + ROOM_H, D + WK);
+        return;
+      }
+    }
+    sel.visible = false;
+  }
+
+  /** Show the build preview box (metres). */
+  showGhost(x: number, y: number, w: number, h: number, ok: boolean) {
+    this.ghost.visible = true;
+    this.ghost.position.set(x, y, WK);
+    this.ghost.scale.set(w, h, D + WK);
+    const c = ok ? '#4ade80' : '#f87171';
+    (this.ghost.material as THREE.MeshBasicMaterial).color.set(c);
+    (this.ghostEdges.material as THREE.LineBasicMaterial).color.set(c);
+  }
+  hideGhost() { this.ghost.visible = false; }
+
+  /** Where a person is drawn right now (for follow-cam). */
+  personPosition(w: World, pid: number): THREE.Vector3 | null {
+    const p = w.persons.get(pid);
+    if (!p) return null;
+    const a = p.ag;
+    if (a) {
+      if (a.phase === 'ride' && a.bank !== undefined) {
+        const b = w.banks.get(a.bank);
+        const c = b?.cars[a.car ?? 0];
+        if (b && c) return new THREE.Vector3(b.carX(c.idx), c.pos * F + 1, 0);
+      }
+      if (a.phase === 'stairs') {
+        const f = Math.min(1, (a.sT ?? 0) / (a.sDur ?? 1));
+        return new THREE.Vector3((a.sFromX ?? a.x) + ((a.sToX ?? a.x) - (a.sFromX ?? a.x)) * f, ((a.sFrom ?? 0) + ((a.sTo ?? 0) - (a.sFrom ?? 0)) * f) * F + 1, 0);
+      }
+      return new THREE.Vector3(a.x, a.level * F + 1, 0);
+    }
+    if (p.where === 'room' && p.roomId !== undefined) {
+      const r = w.rooms.get(p.roomId);
+      if (r) return new THREE.Vector3(roomPoint(r, p.id), r.level * F + 1, 0);
+    }
+    return null;
+  }
+
+  /** Find the person drawn nearest to a world point (metres), within a radius. */
+  pickPerson(w: World, x: number, y: number, radius: number): number | null {
+    let best: number | null = null, bd = radius * radius;
+    const test = (pid: number) => {
+      const pos = this.personPosition(w, pid);
+      if (!pos) return;
+      const dx = pos.x - x, dy = pos.y - 0.2 - y;
+      const d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = pid; }
+    };
+    for (const pid of w.active) test(pid);
+    return best;
+  }
+
+  setQualityShadows(on: boolean) {
+    this.person?.meshes.forEach((m) => (m.castShadow = on));
+  }
+
+  get nightGlow() { return cityGlow.value; }
+}

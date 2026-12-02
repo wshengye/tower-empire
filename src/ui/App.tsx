@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'preact/hooks';
+import { ROOMS } from '../data/rooms';
+import { TRANSPORT } from '../data/transport';
+import { clockText } from '../sim/time';
+import type { Notice } from '../sim/types';
+import { game } from '../game';
+import { BuildMenu } from './BuildMenu';
+import { Inspector } from './Inspector';
+import { MenuPanel } from './Menu';
+import { Modals } from './Modals';
+import { FinancePanel, OverlayPanel, RanksPanel } from './Panels';
+import { TopBar } from './TopBar';
+import { Icon } from './Icons';
+import { isMobile, useGame } from './hooks';
+
+type PanelId = 'build' | 'overlays' | 'finance' | 'ranks' | 'menu' | 'feed' | null;
+
+const TITLES: Record<Exclude<PanelId, null>, string> = {
+  build: 'Build', overlays: 'Views', finance: 'Finances', ranks: 'Star rank', menu: 'Menu', feed: 'Advisor',
+};
+
+function ToolLabel() {
+  const g = useGame(['tool', 'placement']);
+  const t = g.tool;
+  if (t.kind === 'inspect') return null;
+  const name = t.kind === 'room' ? ROOMS[t.room].name : t.kind === 'transport' ? TRANSPORT[t.transport].name : t.kind === 'floor' ? 'Empty Floor' : 'Demolish';
+  const p = g.placement;
+  return (
+    <div class={`toolbanner ${t.kind === 'demolish' ? 'danger' : ''}`}>
+      <span><b>{name}</b> {p ? <span class={p.check.ok ? '' : 'neg'}>· {g.describePlacement()}</span> : <span class="muted">· {t.kind === 'transport' && TRANSPORT[t.transport].isLift ? 'drag up/down' : 'tap the tower'}</span>}</span>
+      {g.pendingConfirm && p && (
+        <span class="confirm">
+          <button class="primary" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>
+          <button onClick={() => g.cancelPlacement()} aria-label="Cancel placement"><Icon.close /></button>
+        </span>
+      )}
+      <button class="ghost" onClick={() => g.setTool({ kind: 'inspect' })} aria-label="Stop building">Done</button>
+    </div>
+  );
+}
+
+function PlacementTip() {
+  const g = useGame(['placement']);
+  const p = g.placement;
+  if (!p || g.pendingConfirm || isMobile()) return null;
+  return <div class={`tip ${p.check.ok ? '' : 'bad'}`} style={{ left: `${p.px + 16}px`, top: `${p.py + 14}px` }}>{g.describePlacement()}</div>;
+}
+
+function Toasts() {
+  const g = useGame(['notice', 'ui']);
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
+  const recent = g.world.notices.filter((n) => n.level !== 'info').slice(0, 3);
+  const [seen, setSeen] = useState<Record<number, number>>({});
+  useEffect(() => {
+    const s = { ...seen };
+    let changed = false;
+    for (const n of recent) if (!s[n.id]) { s[n.id] = Date.now(); changed = true; }
+    if (changed) setSeen(s);
+  });
+  const visible = recent.filter((n) => now - (seen[n.id] ?? now) < 6000);
+  const toast = g.toast && performance.now() - g.toast.t < 2600 ? g.toast : null;
+  return (
+    <div class="toasts" aria-live="polite">
+      {toast && <div class="toast plain">{toast.text}</div>}
+      {visible.map((n) => (
+        <button class={`toast ${n.level}`} onClick={() => n.focus && g.focusOn(n.focus.level, n.focus.x, n.roomId)}>{n.text}</button>
+      ))}
+    </div>
+  );
+}
+
+function Feed() {
+  const g = useGame(['notice', 'tick']);
+  return (
+    <div class="panel-body feed">
+      {g.world.notices.length === 0 && <p class="muted">Nothing yet.</p>}
+      {g.world.notices.map((n: Notice) => (
+        <button class={`feed-item ${n.level}`} onClick={() => n.focus && g.focusOn(n.focus.level, n.focus.x, n.roomId)} disabled={!n.focus}>
+          <span class="when">{clockText(n.t)}</span>
+          <span>{n.text}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function App() {
+  const g = useGame(['tool', 'select', 'world']);
+  const [panel, setPanel] = useState<PanelId>(null);
+  const mobile = isMobile();
+  const toggle = (p: PanelId) => setPanel(panel === p ? null : p);
+  const tool = g.tool.kind;
+  const closeOnMobile = () => { if (mobile) setPanel(null); };
+
+  useEffect(() => { if (g.selection && mobile) setPanel(null); }, [g.selection]);
+
+  const btn = (id: PanelId | 'inspect' | 'demolish', icon: preact.JSX.Element, label: string, onClick: () => void, active: boolean) => (
+    <button class={`tbtn ${active ? 'on' : ''}`} onClick={onClick} aria-pressed={active} title={label}>
+      {icon}<span>{label}</span>
+    </button>
+  );
+
+  return (
+    <div class="ui">
+      <TopBar onRanks={() => toggle('ranks')} />
+      <nav class="toolbar" aria-label="Tools">
+        {btn('inspect', <Icon.inspect />, 'Inspect', () => { g.setTool({ kind: 'inspect' }); setPanel(null); }, tool === 'inspect' && panel === null)}
+        {btn('build', <Icon.build />, 'Build', () => toggle('build'), panel === 'build' || tool === 'room' || tool === 'transport' || tool === 'floor')}
+        {btn('demolish', <Icon.demolish />, 'Demolish', () => { g.setTool(tool === 'demolish' ? { kind: 'inspect' } : { kind: 'demolish' }); setPanel(null); }, tool === 'demolish')}
+        {btn('overlays', <Icon.layers />, 'Views', () => toggle('overlays'), panel === 'overlays' || g.overlay !== 'none')}
+        {!mobile && btn('finance', <Icon.chart />, 'Finances', () => toggle('finance'), panel === 'finance')}
+        {!mobile && btn('ranks', <Icon.star />, 'Rank', () => toggle('ranks'), panel === 'ranks')}
+        {!mobile && btn('feed', <Icon.bell />, 'Advisor', () => toggle('feed'), panel === 'feed')}
+        {btn('menu', <Icon.menu />, mobile ? 'More' : 'Menu', () => toggle('menu'), panel === 'menu')}
+        {!mobile && (
+          <button class="tbtn undo" onClick={() => g.undo()} title="Undo last build (Ctrl+Z)" disabled={!g.world.lastUndo}><Icon.undo /><span>Undo</span></button>
+        )}
+      </nav>
+      {panel && (
+        <section class={`side panel ${panel}`} aria-label={TITLES[panel]}>
+          <div class="side-head">
+            <h3>{TITLES[panel]}</h3>
+            {mobile && panel === 'menu' && (
+              <div class="mini-tabs">
+                <button onClick={() => setPanel('finance')}>Finances</button>
+                <button onClick={() => setPanel('ranks')}>Rank</button>
+                <button onClick={() => setPanel('feed')}>Advisor</button>
+              </div>
+            )}
+            <button class="x" onClick={() => setPanel(null)} aria-label="Close"><Icon.close /></button>
+          </div>
+          {panel === 'build' && <BuildMenu onPicked={closeOnMobile} />}
+          {panel === 'overlays' && <OverlayPanel onPicked={closeOnMobile} />}
+          {panel === 'finance' && <FinancePanel />}
+          {panel === 'ranks' && <RanksPanel />}
+          {panel === 'menu' && <MenuPanel />}
+          {panel === 'feed' && <Feed />}
+        </section>
+      )}
+      <ToolLabel />
+      <Inspector />
+      <PlacementTip />
+      <Toasts />
+      <Modals />
+      {game.following !== null && <button class="follow-chip" onClick={() => g.follow(null)}><Icon.follow /> Following · tap to stop</button>}
+    </div>
+  );
+}

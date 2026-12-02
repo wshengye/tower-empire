@@ -1,0 +1,649 @@
+{
+  "generated": "2026-12-02T16:07:13+00:00",
+  "assets": {
+    "office": {
+      "file": "models/office.glb",
+      "tris": 14348,
+      "size": [
+        12.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "GLASS_partition",
+        "carpet",
+        "ceramic",
+        "fabric_blue",
+        "fabric_charcoal",
+        "fabric_green",
+        "fabric_mustard",
+        "metal_black",
+        "metal_brushed",
+        "oak",
+        "oak_light",
+        "paint_charcoal",
+        "paint_teal",
+        "paint_white",
+        "plant",
+        "plastic_white",
+        "rug",
+        "screen_bezel",
+        "walnut"
+      ]
+    },
+    "apartment": {
+      "file": "models/apartment.glb",
+      "tris": 12604,
+      "size": [
+        16.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_screen",
+        "EMIT_warm",
+        "bedding",
+        "brass",
+        "ceramic",
+        "fabric_blue",
+        "fabric_cream",
+        "fabric_grey",
+        "fabric_mustard",
+        "fabric_terracotta",
+        "leather_tan",
+        "marble",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "oak",
+        "paint_teal",
+        "paint_warm",
+        "paint_white",
+        "plant",
+        "plastic_white",
+        "rug",
+        "rug_blue",
+        "screen_bezel",
+        "walnut",
+        "wood_floor"
+      ]
+    },
+    "cafe": {
+      "file": "models/cafe.glb",
+      "tris": 8839,
+      "size": [
+        8.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_screen",
+        "EMIT_sign",
+        "EMIT_sign_amber",
+        "EMIT_warm",
+        "GLASS_case",
+        "bottle_clear",
+        "brass",
+        "ceramic",
+        "fabric_green",
+        "fabric_mustard",
+        "food",
+        "marble",
+        "metal_black",
+        "metal_brushed",
+        "oak",
+        "paint_charcoal",
+        "paint_green",
+        "paint_white",
+        "plant",
+        "plaster_dark",
+        "prod_red",
+        "prod_white",
+        "screen_bezel",
+        "terrazzo",
+        "walnut"
+      ]
+    },
+    "restaurant": {
+      "file": "models/restaurant.glb",
+      "tris": 14100,
+      "size": [
+        16.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_shelf",
+        "EMIT_warm",
+        "bottle_amber",
+        "bottle_clear",
+        "bottle_green",
+        "brass",
+        "leather_black",
+        "leather_tan",
+        "marble",
+        "metal_black",
+        "paint_charcoal",
+        "paint_warm",
+        "plant",
+        "stone_dark",
+        "velvet_green",
+        "walnut",
+        "wood_dark",
+        "wood_floor_dark"
+      ]
+    },
+    "shop": {
+      "file": "models/shop.glb",
+      "tris": 10696,
+      "size": [
+        8.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "EMIT_sign",
+        "ceramic",
+        "metal_black",
+        "metal_brushed",
+        "oak_light",
+        "paint_teal",
+        "paint_white",
+        "plant",
+        "plastic_white",
+        "prod_blue",
+        "prod_green",
+        "prod_pink",
+        "prod_red",
+        "prod_white",
+        "prod_yellow",
+        "screen_bezel",
+        "stone_pale"
+      ]
+    },
+    "food_court": {
+      "file": "models/food_court.glb",
+      "tris": 9012,
+      "size": [
+        24.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "EMIT_sign_amber",
+        "EMIT_sign_green",
+        "EMIT_sign_red",
+        "EMIT_warm",
+        "GLASS_case",
+        "ceramic",
+        "concrete_dark",
+        "fabric_green",
+        "food",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "oak",
+        "paint_charcoal",
+        "paint_white",
+        "plant",
+        "plaster_dark",
+        "prod_green",
+        "prod_red",
+        "prod_yellow",
+        "screen_bezel",
+        "stone_dark",
+        "stone_warm",
+        "terrazzo"
+      ]
+    },
+    "car_park": {
+      "file": "models/car_park.glb",
+      "tris": 2293,
+      "size": [
+        20.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_sign_green",
+        "concrete",
+        "concrete_floor",
+        "fabric_terracotta",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_charcoal",
+        "paint_line",
+        "paint_stripe",
+        "paint_yellow",
+        "plastic_white",
+        "screen_bezel"
+      ]
+    },
+    "metro_station": {
+      "file": "models/metro_station.glb",
+      "tris": 9659,
+      "size": [
+        48.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "EMIT_sign",
+        "EMIT_strip",
+        "ballast",
+        "ceramic",
+        "concrete",
+        "concrete_dark",
+        "grout",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "plaster_dark",
+        "screen_bezel",
+        "steel_rail",
+        "stone_light",
+        "stone_warm",
+        "tactile_yellow",
+        "tile_accent",
+        "tile_dark"
+      ]
+    },
+    "lobby_segment": {
+      "file": "models/lobby_segment.glb",
+      "tris": 812,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_warm",
+        "metal_black",
+        "oak",
+        "paint_white",
+        "plaster_dark",
+        "stone_dark",
+        "stone_light",
+        "stone_warm"
+      ]
+    },
+    "lobby_entrance": {
+      "file": "models/lobby_entrance.glb",
+      "tris": 1984,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "GLASS_door",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_white",
+        "plaster_dark",
+        "stone_dark",
+        "stone_light",
+        "stone_warm"
+      ]
+    },
+    "sky_lobby_segment": {
+      "file": "models/sky_lobby_segment.glb",
+      "tris": 760,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_warm",
+        "GLASS_window",
+        "metal_black",
+        "metal_brushed",
+        "oak",
+        "paint_white",
+        "plant",
+        "plaster_dark",
+        "stone_dark",
+        "stone_light",
+        "stone_pale"
+      ]
+    },
+    "elevator_shaft": {
+      "file": "models/elevator_shaft.glb",
+      "tris": 1388,
+      "size": [
+        4.0,
+        4.0,
+        8.0
+      ],
+      "materials": [
+        "EMIT_guide",
+        "EMIT_strip",
+        "concrete",
+        "concrete_dark",
+        "metal_brushed",
+        "metal_dark",
+        "steel_rail"
+      ]
+    },
+    "elevator_doors": {
+      "file": "models/elevator_doors.glb",
+      "tris": 590,
+      "size": [
+        2.9,
+        2.6,
+        0.16
+      ],
+      "materials": [
+        "EMIT_indicator",
+        "metal_brushed",
+        "metal_dark",
+        "screen_bezel",
+        "stone_dark"
+      ]
+    },
+    "elevator_cabin": {
+      "file": "models/elevator_cabin.glb",
+      "tris": 1384,
+      "size": [
+        3.2,
+        2.8,
+        3.5
+      ],
+      "materials": [
+        "EMIT_cabin",
+        "GLASS_cabin",
+        "chrome",
+        "metal_brushed",
+        "stone_dark"
+      ]
+    },
+    "elevator_cabin_express": {
+      "file": "models/elevator_cabin_express.glb",
+      "tris": 1504,
+      "size": [
+        3.204,
+        2.8,
+        3.504
+      ],
+      "materials": [
+        "EMIT_cabin",
+        "GLASS_cabin",
+        "gold",
+        "marble",
+        "metal_black",
+        "metal_dark"
+      ]
+    },
+    "stairs": {
+      "file": "models/stairs.glb",
+      "tris": 2184,
+      "size": [
+        4.0,
+        4.0,
+        8.0
+      ],
+      "materials": [
+        "GLASS_rail",
+        "metal_brushed",
+        "metal_dark",
+        "oak",
+        "paint_charcoal",
+        "paint_white",
+        "stone_light"
+      ]
+    },
+    "escalator": {
+      "file": "models/escalator.glb",
+      "tris": 2584,
+      "size": [
+        6.0,
+        4.002,
+        8.0
+      ],
+      "materials": [
+        "EMIT_strip",
+        "GLASS_rail",
+        "metal_brushed",
+        "metal_dark",
+        "paint_charcoal",
+        "paint_white",
+        "paint_yellow",
+        "rubber",
+        "stone_light"
+      ]
+    },
+    "person": {
+      "file": "models/person.glb",
+      "tris": 874,
+      "size": [
+        0.546,
+        1.75,
+        0.36
+      ],
+      "materials": [
+        "TINT_bottom",
+        "TINT_top",
+        "hair",
+        "shoes",
+        "skin"
+      ]
+    },
+    "car": {
+      "file": "models/car.glb",
+      "tris": 2416,
+      "size": [
+        4.64,
+        1.45,
+        2.06
+      ],
+      "materials": [
+        "EMIT_lights",
+        "EMIT_tail",
+        "GLASS_windows",
+        "TINT_paint",
+        "chrome",
+        "metal_dark",
+        "trim_black",
+        "tyre"
+      ]
+    },
+    "metro_train": {
+      "file": "models/metro_train.glb",
+      "tris": 9840,
+      "size": [
+        40.04,
+        3.48,
+        2.998
+      ],
+      "materials": [
+        "EMIT_interior",
+        "EMIT_lights",
+        "EMIT_stripe",
+        "GLASS_windows",
+        "fabric_blue",
+        "metal_brushed",
+        "metal_dark",
+        "rubber",
+        "steel_rail",
+        "train_body",
+        "train_dark",
+        "trim_black"
+      ]
+    },
+    "skyline_a": {
+      "file": "models/skyline_a.glb",
+      "tris": 528,
+      "size": [
+        32.6,
+        172.0,
+        24.8
+      ],
+      "materials": [
+        "EMIT_windows",
+        "facade_blue",
+        "facade_light"
+      ]
+    },
+    "skyline_b": {
+      "file": "models/skyline_b.glb",
+      "tris": 508,
+      "size": [
+        31.0,
+        220.0,
+        31.0
+      ],
+      "materials": [
+        "EMIT_windows",
+        "facade_dark",
+        "facade_light",
+        "metal_brushed"
+      ]
+    },
+    "skyline_c": {
+      "file": "models/skyline_c.glb",
+      "tris": 588,
+      "size": [
+        40.8,
+        132.0,
+        30.8
+      ],
+      "materials": [
+        "EMIT_windows",
+        "facade_light",
+        "facade_stone"
+      ]
+    },
+    "skyline_d": {
+      "file": "models/skyline_d.glb",
+      "tris": 442,
+      "size": [
+        33.0,
+        112.0,
+        23.0
+      ],
+      "materials": [
+        "EMIT_windows",
+        "GLASS_facade",
+        "facade_bronze",
+        "facade_light"
+      ]
+    },
+    "skyline_e": {
+      "file": "models/skyline_e.glb",
+      "tris": 360,
+      "size": [
+        26.0,
+        218.0,
+        26.0
+      ],
+      "materials": [
+        "EMIT_windows",
+        "facade_blue",
+        "facade_light"
+      ]
+    },
+    "skyline_f": {
+      "file": "models/skyline_f.glb",
+      "tris": 502,
+      "size": [
+        38.8,
+        52.0,
+        32.8
+      ],
+      "materials": [
+        "EMIT_windows",
+        "facade_dark",
+        "facade_light",
+        "facade_stone",
+        "metal_dark"
+      ]
+    },
+    "tree": {
+      "file": "models/tree.glb",
+      "tris": 690,
+      "size": [
+        3.899,
+        6.065,
+        3.621
+      ],
+      "materials": [
+        "bark",
+        "leaves",
+        "leaves_dark"
+      ]
+    },
+    "street_lamp": {
+      "file": "models/street_lamp.glb",
+      "tris": 428,
+      "size": [
+        1.8,
+        5.975,
+        0.44
+      ],
+      "materials": [
+        "EMIT_lamp",
+        "metal_brushed",
+        "metal_dark"
+      ]
+    },
+    "bench": {
+      "file": "models/bench.glb",
+      "tris": 728,
+      "size": [
+        1.8,
+        0.86,
+        0.619
+      ],
+      "materials": [
+        "metal_black",
+        "oak"
+      ]
+    },
+    "facade_panel": {
+      "file": "models/facade_panel.glb",
+      "tris": 140,
+      "size": [
+        2.0,
+        4.0,
+        0.15
+      ],
+      "materials": [
+        "GLASS_facade",
+        "facade_light",
+        "facade_spandrel",
+        "metal_brushed"
+      ]
+    },
+    "roof_crown": {
+      "file": "models/roof_crown.glb",
+      "tris": 100,
+      "size": [
+        2.0,
+        1.5,
+        0.5
+      ],
+      "materials": [
+        "EMIT_edge",
+        "facade_dark",
+        "facade_light",
+        "metal_brushed"
+      ]
+    }
+  }
+}
