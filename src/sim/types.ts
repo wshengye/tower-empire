@@ -235,6 +235,46 @@ export interface Article {
   buzz: number;
 }
 
+// ───────────────────────── events ─────────────────────────
+/** A temporary effect from an event: happier tenants, cheaper rent, more visitors, a closed venue… */
+export interface Mod {
+  kind: 'sat' | 'rent' | 'visitors' | 'customers' | 'closed';
+  value: number;
+  until: number;
+  label: string;
+  /** One room, or a group: every home and office, every home, every office, or one floor's tenants. */
+  roomId?: number;
+  scope?: 'tenants' | 'homes' | 'offices' | 'floor';
+  level?: number;
+}
+
+/** An event card waiting for the player's decision (saved, so a reload doesn't skip it). */
+export interface PendingEvent {
+  id: string;
+  t: number;
+  subject?: number;
+  other?: number;
+  /** Money multiplier fixed when the card appeared. */
+  scale: number;
+  text: string;
+  choices: { label: string; hint: string; cost: number }[];
+  focus?: { level: number; x: number };
+  /** Filled in once a choice is made: what happened (or "we'll see"). */
+  result?: { text: string; lines: string[]; later?: boolean };
+}
+
+/** An outcome that plays out later. */
+export interface FollowUp { t: number; id: string; choice: number; outcome: number; subject?: number; other?: number; scale: number }
+
+export interface IncidentState {
+  nextT: number;
+  pending?: PendingEvent;
+  mods: Mod[];
+  followUps: FollowUp[];
+  /** Recent event ids (not repeated for a while). */
+  recent: string[];
+}
+
 /** The mystery shopper's visit in progress (not saved: a reload sends a fresh shopper). */
 export interface CriticVisit {
   pid: number;

@@ -7,6 +7,7 @@ import { durationText } from '../sim/time';
 import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
 import { ArticleView } from './PressView';
+import { EventCard } from './EventView';
 
 function Modal({ children, onClose }: { children: preact.ComponentChildren; onClose?: () => void }) {
   return (
@@ -66,6 +67,14 @@ export function Modals() {
       <Modal onClose={() => g.closeArticle()}>
         <ArticleView a={g.article} />
         <div class="row"><button class="primary" onClick={() => g.closeArticle()}>Back to the tower</button></div>
+      </Modal>
+    );
+  }
+  const ev = g.world.incidents.pending;
+  if (ev && !g.peekEvent) {
+    return (
+      <Modal onClose={ev.result ? () => g.dismissEvent() : undefined}>
+        <EventCard p={ev} />
       </Modal>
     );
   }

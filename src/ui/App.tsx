@@ -116,7 +116,7 @@ function Feed() {
 }
 
 export function App() {
-  const g = useGame(['tool', 'select', 'world']);
+  const g = useGame(['tool', 'select', 'world', 'ui']);
   const [panel, setPanel] = useState<PanelId>(null);
   const mobile = isMobile();
   const toggle = (p: PanelId) => setPanel(panel === p ? null : p);
@@ -181,6 +181,7 @@ export function App() {
       <Toasts />
       <Modals />
       {game.following !== null && <button class="follow-chip" onClick={() => g.follow(null)}><Icon.follow /> Following · tap to stop</button>}
+      {g.world.incidents.pending && g.peekEvent && <button class="peek-chip primary" onClick={() => g.peek(false)}>Paused · back to the decision</button>}
     </div>
   );
 }

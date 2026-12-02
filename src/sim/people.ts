@@ -17,6 +17,7 @@ import { RESIDENT_TRIPS, TRIPS } from '../data/trips';
 import * as cleaning from './cleaning';
 import * as units from './units';
 import * as reviews from './reviews';
+import * as incidents from './incidents';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 import { REVIEWS } from '../data/reviews';
 
@@ -507,7 +508,7 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
     if (free <= 0) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c > maxCost) continue;
-    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall'));
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r);
     cands.push({ room: r, weight, cost: c });
     total += weight;
   }
@@ -750,7 +751,7 @@ export function spawnVisitors(w: World, dt: number) {
   const h = hourOf(w.t);
   const weekend = isWeekend(w.t) ? 1.4 : 1;
   const rep = 0.3 + (w.reputation / 100) * 1.4;
-  const buzz = 1 + w.reviews.buzz; // a recent article brings more visitors (or fewer)
+  const buzz = 1 + w.reviews.buzz + incidents.visitorBoost(w); // a recent article or event brings more visitors (or fewer)
   const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * weekend * buzz;
   w.visitorCarry += (perHour * dt) / HOUR;
   let guard = 0;

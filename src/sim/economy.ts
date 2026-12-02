@@ -14,6 +14,7 @@ import * as business from './business';
 import * as cleaning from './cleaning';
 import * as units from './units';
 import * as reviews from './reviews';
+import * as incidents from './incidents';
 
 const T = BALANCE.TILE_M;
 
@@ -82,6 +83,9 @@ export function fairRent(w: World, r: Room, customers?: number): RentResult {
   const noise = noiseAround(w, r);
   if (noise) parts.push({ label: 'Noisy neighbours', value: -base * noise * L.NOISE_PER_POINT });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: base * L.PER_STAR * (w.stars - 1) });
+  // events: a discount you agreed to, a celebrity paying double…
+  const sub = parts.reduce((t, p) => t + p.value, 0);
+  for (const m of incidents.rentParts(w, r)) parts.push({ label: m.label, value: sub * m.value });
   const total = Math.max(base * 0.4, parts.reduce((t, p) => t + p.value, 0));
   return { total, parts };
 }
@@ -129,6 +133,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
   } else {
     return { total: 100, parts: [] };
   }
+  parts.push(...incidents.satParts(w, r));
   if (r.noAccess) parts.push({ label: 'No route from the street!', value: -40 });
   const total = Math.max(0, Math.min(100, parts.reduce((s, p) => s + p.value, 0)));
   return { total, parts };
@@ -175,7 +180,7 @@ export function hourly(w: World) {
 }
 
 // ───────────────────────── end of day ─────────────────────────
-function vacate(w: World, r: Room, why: string) {
+export function vacate(w: World, r: Room, why: string) {
   const def = ROOMS[r.kind];
   people.evictRoom(w, r);
   r.status = 'vacant';

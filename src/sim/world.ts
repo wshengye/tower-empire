@@ -5,7 +5,7 @@ import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
-import type { Cleaner, CleaningContract, CriticVisit, DayStats, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport } from './types';
+import type { Cleaner, CleaningContract, CriticVisit, DayStats, IncidentState, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport } from './types';
 import { RouteGraph } from './routing';
 import { LiftBank } from './lifts';
 import * as people from './people';
@@ -14,6 +14,7 @@ import * as business from './business';
 import * as cleaning from './cleaning';
 import * as units from './units';
 import * as reviews from './reviews';
+import * as incidents from './incidents';
 
 export interface Check {
   ok: boolean;
@@ -63,6 +64,8 @@ export interface SaveData {
   savedAt: number;
   /** Mystery shopper schedule and past articles (added with reviews; older saves start fresh). */
   reviews?: ReviewState;
+  /** Event cards: the next one, one waiting for a decision, and effects still running. */
+  incidents?: IncidentState;
 }
 
 export class World {
@@ -93,6 +96,8 @@ export class World {
   notices: Notice[] = [];
   /** Mystery shoppers: when the next one comes, the press buzz, and past articles. */
   reviews: ReviewState = { nextT: Infinity, reason: 'surprise', buzz: 0, history: [], nextId: 1 };
+  /** Event cards and their lingering effects. */
+  incidents: IncidentState = { nextT: Infinity, mods: [], followUps: [], recent: [] };
 
   // ── derived / runtime ──
   /** Room occupancy per level: tile → room id (0 = empty). */
@@ -719,7 +724,7 @@ export class World {
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) { economy.hourly(this); reviews.hourly(this); }
+      if (this.lastHour >= 0) { economy.hourly(this); reviews.hourly(this); incidents.hourly(this); }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -762,6 +767,7 @@ export class World {
       persons, staff: [...this.staff.values()].map((x) => ({ ...x })), cleaners: [...this.cleaners.values()].map((x) => ({ ...x })),
       contract: { ...this.contract }, hallDirt: [...this.hallDirt], stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
       reviews: { ...this.reviews, history: this.reviews.history.slice() },
+      incidents: JSON.parse(JSON.stringify(this.incidents)),
     };
   }
 
@@ -790,6 +796,7 @@ export class World {
     w.stats = d.stats ?? [];
     w.ledger = d.ledger ?? emptyLedger();
     w.reviews = d.reviews ? { ...d.reviews, history: d.reviews.history ?? [] } : reviews.freshState(w);
+    w.incidents = d.incidents ? { ...incidents.freshState(w), ...d.incidents } : incidents.freshState(w);
     if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
@@ -830,6 +837,7 @@ export class World {
     w.lastHour = Math.floor(w.t / HOUR);
     w.nextTrainT = w.t;
     w.reviews = reviews.freshState(w);
+    w.incidents = incidents.freshState(w);
     w.notify('info', 'Welcome! Start by painting a Lobby along the ground floor, then add offices above it with a lift or stairs.');
     return w;
   }

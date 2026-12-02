@@ -8,6 +8,7 @@ import { TRANSPORT, type TransportKind } from './data/transport';
 import { World, levelName, type Check, type SaveData } from './sim/world';
 import type { Article } from './sim/types';
 import * as reviews from './sim/reviews';
+import * as incidents from './sim/incidents';
 import { catchUp, type AwayReport } from './sim/offline';
 import * as business from './sim/business';
 import { Renderer, type Quality } from './render/renderer';
@@ -71,6 +72,8 @@ export class Game {
   following: number | null = null;
   /** An article open for reading (the game waits while it's open). */
   article: Article | null = null;
+  /** The event card is tucked away so you can look at the tower (the game stays paused). */
+  peekEvent = false;
   /** The floating marker over the mystery shopper (set by the UI). */
   criticTag: HTMLElement | null = null;
   private criticText = '';
@@ -169,6 +172,7 @@ export class Game {
       if (type === 'construct') { this.saveState = 'dirty'; }
       if (type === 'notice') this.emit('notice');
       if (type === 'article') { this.article = payload as Article; this.emit('ui'); }
+      if (type === 'event') { this.peekEvent = false; this.emit('ui'); }
       this.sound.onWorldEvent(type, payload);
     });
     // frame the tower
@@ -577,7 +581,7 @@ export class Game {
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     const w = this.world;
-    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.article) w.advance(dt * this.speed);
+    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.article && !w.incidents.pending) w.advance(dt * this.speed);
     // keyboard panning
     const k = this.panKeys, r = this.renderer;
     const sp = r.dist * 0.9 * dt;
@@ -593,7 +597,7 @@ export class Game {
     r.clampCamera(w);
     r.render(w);
     this.placeCriticTag();
-    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.gameOver || !!this.article, this.speed);
+    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.gameOver || !!this.article || !!w.incidents.pending, this.speed);
     // UI refresh ~6 Hz
     this.uiTimer += dt;
     if (this.uiTimer > 0.16) { this.uiTimer = 0; this.emit('tick'); }
@@ -630,6 +634,17 @@ export class Game {
   }
 
   closeArticle() { this.article = null; this.emit('ui'); }
+
+  // ───────────────────────── event cards ─────────────────────────
+  chooseEvent(i: number) { incidents.choose(this.world, i); this.emit('ui'); }
+  dismissEvent() { incidents.dismiss(this.world); this.peekEvent = false; this.emit('ui'); }
+  /** Tuck the card away to look at the place it's about (still paused), or bring it back. */
+  peek(on: boolean) {
+    const p = this.world.incidents.pending;
+    this.peekEvent = on && !!p;
+    if (this.peekEvent && p?.focus) this.focusOn(p.focus.level, p.focus.x, p.subject);
+    this.emit('ui');
+  }
 
   describePlacement(): string {
     const p = this.placement;

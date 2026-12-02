@@ -1,0 +1,334 @@
+/**
+ * EVENTS — decision cards that pop up now and then and make you choose.
+ *
+ * When one comes up the game pauses until you pick an option. Options give a hint, not the
+ * exact result: most outcomes involve some luck (`chance`), and some only play out later
+ * (`delayHours`), when a follow-up message tells you how it went.
+ *
+ * Events only use what your tower already has: each one names a `subject` it needs (a tenant
+ * near something noisy, a business you run, a vacant home…) and won't appear without it.
+ * Effects are kept mild on purpose: a bad call costs some money, reputation or happiness for a
+ * few days, or at worst one tenant moving out. Nothing takes away a star.
+ *
+ * MONEY: amounts are written for a small tower earning about $3,000 a day and are scaled to
+ * your tower's actual income when the card appears (at least ×0.4, at most ×30). Set
+ * `exact: true` on a choice to charge exactly its cost instead.
+ *
+ * TEXT: {who} = the tenant (e.g. "the family"), {place} = the room (e.g. "the Café on 3F"),
+ * {other} = the second place involved (e.g. the noisy bar next door), {dirt} = how clean the
+ * subject is ("spotless" … "filthy"). A capital {Who} or {Place} starts a sentence.
+ */
+
+export const EVENTS = {
+  /** Days between events (random in between). */
+  EVERY_DAYS: [3, 6] as [number, number],
+  /** The first event comes no sooner than this many days into a new tower. */
+  FIRST_DAYS: 3,
+  /** Events only pop up between these hours. */
+  HOURS: [9, 19] as [number, number],
+  /** Don't repeat any of the last this-many events. */
+  NO_REPEAT: 5,
+  /** Money is scaled by (your income a day ÷ this). */
+  MONEY_BASE: 3000,
+  MONEY_SCALE: [0.4, 30] as [number, number],
+};
+
+export type Scope =
+  | 'subject' // the room the event is about
+  | 'other' // the second room (e.g. the noisy neighbour)
+  | 'floor' // everyone on the subject's floor
+  | 'tenants' // every home and office
+  | 'homes'
+  | 'offices';
+
+export type Effect =
+  /** Dollars (scaled; negative = a cost). */
+  | { money: number }
+  /** Reputation points (0–100 scale). */
+  | { rep: number }
+  /** Satisfaction points for a while. */
+  | { sat: number; on: Scope; days: number }
+  /** Rent change for a while (−0.15 = 15% off; 1 = double). */
+  | { rent: number; on: Scope; days: number }
+  /** More (or fewer) visitors for a while (0.3 = +30%). */
+  | { visitors: number; days: number }
+  /** More (or fewer) customers choose this venue for a while. */
+  | { customers: number; on: 'subject' | 'other'; days: number }
+  /** The subject venue shuts for this many game hours. */
+  | { closed: number }
+  /** Make a place dirty (0–100), or clean it. */
+  | { dirt: number; on: 'subject' | 'lobby' }
+  | { clean: 'subject' }
+  /** The subject's tenants move out. */
+  | { leave: true }
+  /** One of the subject business's staff quits. */
+  | { quit: true }
+  /** The subject business's whole team gets this pay rise (0.1 = +10%). */
+  | { raise: number }
+  /** Install this upgrade (an id from upgrades.ts) on the subject, free. */
+  | { upgrade: string }
+  /** Lease the (vacant) subject straight away. */
+  | { lease: true };
+
+export interface Outcome {
+  /** Relative chance (outcomes of a choice are weighed against each other). */
+  chance: number;
+  /** Only possible when the subject is this dirty (0–100). */
+  dirtBelow?: number;
+  dirtAtLeast?: number;
+  text: string;
+  effects: Effect[];
+  /** Plays out this many game hours later, with a follow-up message. */
+  delayHours?: number;
+}
+
+export interface Choice {
+  label: string;
+  hint: string;
+  /** Paid when you choose it (scaled, unless `exact`). */
+  cost?: number;
+  exact?: boolean;
+  outcomes: Outcome[];
+}
+
+export type Subject =
+  | 'tower' // no particular room
+  | 'lobby' // the ground-floor lobby
+  | 'noisyNeighbour' // a home or office next to something noisy ({other} is the noise)
+  | 'unhappyTenant' // a home or office whose tenants aren't happy
+  | 'runTeam' // a business you run, with at least 2 staff
+  | 'foodVenue' // a café, restaurant, bar… (dirtier ones come up more)
+  | 'dining' // a restaurant, bar or food court that could host a party
+  | 'vacantHome' // an empty home
+  | 'startupOffice'; // an office rented by a startup
+
+export interface EventDef {
+  id: string;
+  /** Shown as a tag on the card. */
+  kind: 'Tenant drama' | 'Staff drama' | 'City news' | 'Offer';
+  emoji: string;
+  title: string;
+  subject: Subject;
+  /** Only once the tower has at least this much. */
+  min?: { stars?: number; floors?: number; tenants?: number; venues?: number };
+  /** How often it comes up compared with the others. */
+  weight: number;
+  text: string;
+  choices: Choice[];
+}
+
+export const EVENT_DEFS: EventDef[] = [
+  // ───────────── tenant & staff drama ─────────────
+  {
+    id: 'noise', kind: 'Tenant drama', emoji: '🔊', title: 'Noise complaint', subject: 'noisyNeighbour', weight: 3,
+    text: '{Who} renting {place} has had enough of the noise from {other} and wants something done.',
+    choices: [
+      { label: 'Pay for soundproofing', hint: 'Fixes it for good.', cost: 900, exact: true,
+        outcomes: [{ chance: 1, text: 'Soundproofing went in. Peace at last.', effects: [{ upgrade: 'soundproofing' }, { sat: 6, on: 'subject', days: 5 }] }] },
+      { label: 'Ask {other} to keep it down', hint: 'Free, but they may not take it well.',
+        outcomes: [
+          { chance: 0.65, text: '{Other} agreed to turn it down. Everyone is happier.', effects: [{ sat: 8, on: 'subject', days: 5 }] },
+          { chance: 0.35, text: '{Other} didn\'t like being told off, and some regulars stayed away.', effects: [{ sat: 4, on: 'subject', days: 3 }, { customers: -0.25, on: 'other', days: 3 }] },
+        ] },
+      { label: 'Ignore it', hint: 'They\'re already annoyed…',
+        outcomes: [{ chance: 1, text: 'They\'re still fuming about it.', effects: [{ sat: -12, on: 'subject', days: 5 }] }] },
+    ],
+  },
+  {
+    id: 'rentCut', kind: 'Tenant drama', emoji: '🏷️', title: 'Rent too high?', subject: 'unhappyTenant', weight: 3,
+    text: '{Who} renting {place} says the rent is too high for what they get, and will leave unless it comes down.',
+    choices: [
+      { label: 'Cut their rent 15% for two weeks', hint: 'They\'ll stay, and cheer up.',
+        outcomes: [{ chance: 1, text: 'They\'re staying, and seem a lot happier.', effects: [{ rent: -0.15, on: 'subject', days: 14 }, { sat: 12, on: 'subject', days: 14 }] }] },
+      { label: 'Offer a free makeover instead', hint: 'Costs a bit up front; usually works.', cost: 700,
+        outcomes: [
+          { chance: 0.8, text: 'They loved the makeover and stayed.', effects: [{ sat: 15, on: 'subject', days: 14 }] },
+          { chance: 0.2, text: 'They took the makeover… and handed in their notice anyway.', effects: [{ leave: true }], delayHours: 24 },
+        ] },
+      { label: 'Refuse', hint: 'Call their bluff.',
+        outcomes: [
+          { chance: 0.5, text: 'They were bluffing. Grumpy, but staying.', effects: [{ sat: -8, on: 'subject', days: 7 }], delayHours: 12 },
+          { chance: 0.5, text: 'They meant it, and have moved out.', effects: [{ leave: true }], delayHours: 12 },
+        ] },
+    ],
+  },
+  {
+    id: 'raise', kind: 'Staff drama', emoji: '💼', title: 'Staff want a raise', subject: 'runTeam', weight: 2,
+    text: 'The team at {place} say they\'re stretched thin and want a 10% pay rise.',
+    choices: [
+      { label: 'Give them the raise', hint: 'Wages up 10% from now on.',
+        outcomes: [{ chance: 1, text: 'The team is grateful, and it shows in the service.', effects: [{ raise: 0.1 }, { customers: 0.1, on: 'subject', days: 5 }] }] },
+      { label: 'A one-off bonus instead', hint: 'Cheaper, but may not be enough.', cost: 300,
+        outcomes: [
+          { chance: 0.7, text: 'The bonus did the trick, for now.', effects: [] },
+          { chance: 0.3, text: 'They took the bonus, but one of them quit anyway.', effects: [{ quit: true }], delayHours: 24 },
+        ] },
+      { label: 'Say no', hint: 'Risky: they might walk out.',
+        outcomes: [
+          { chance: 0.4, text: 'They grumbled, but got back to work.', effects: [{ customers: -0.1, on: 'subject', days: 3 }] },
+          { chance: 0.35, text: 'One of them quit in protest.', effects: [{ quit: true }] },
+          { chance: 0.25, text: 'The team walked out for the afternoon. The doors stayed shut.', effects: [{ closed: 5 }] },
+        ] },
+    ],
+  },
+  {
+    id: 'foodScare', kind: 'Tenant drama', emoji: '🤢', title: 'Food scare', subject: 'foodVenue', weight: 2,
+    text: 'A customer posted online that they got ill after eating at {place}. It\'s being shared around. (It\'s {dirt} in there right now.)',
+    choices: [
+      { label: 'Close today for a deep clean', hint: 'Lose some trade, protect your name.',
+        outcomes: [{ chance: 1, text: 'The deep clean was done and shared online. People were reassured.', effects: [{ closed: 8 }, { clean: 'subject' }, { rep: 1 }] }] },
+      { label: 'Post a statement and stay open', hint: 'Might blow over. Might not.',
+        outcomes: [
+          { chance: 0.75, dirtBelow: 40, text: 'It blew over within a day.', effects: [], delayHours: 8 },
+          { chance: 0.25, dirtBelow: 40, text: 'The story spread. Customers stayed away and the tower\'s name took a knock.', effects: [{ rep: -4 }, { customers: -0.3, on: 'subject', days: 3 }], delayHours: 8 },
+          { chance: 0.3, dirtAtLeast: 40, text: 'It blew over, luckily.', effects: [], delayHours: 8 },
+          { chance: 0.7, dirtAtLeast: 40, text: 'More customers came forward. The place was dirty, and everyone knows it now.', effects: [{ rep: -6 }, { customers: -0.35, on: 'subject', days: 4 }], delayHours: 8 },
+        ] },
+      { label: 'Offer the customer free meals', hint: 'Costs a little; good press, usually.', cost: 150,
+        outcomes: [
+          { chance: 0.8, text: 'The customer updated their post to praise how you handled it.', effects: [{ rep: 2 }] },
+          { chance: 0.2, text: 'They took the meals and kept the post up anyway.', effects: [{ rep: -2 }] },
+        ] },
+    ],
+  },
+  {
+    id: 'inspection', kind: 'Tenant drama', emoji: '📋', title: 'Health inspector at the door', subject: 'foodVenue', weight: 2,
+    text: 'A health inspector wants a surprise look at {place}. It\'s {dirt} in there right now.',
+    choices: [
+      { label: 'Let them in', hint: 'Fine, if it\'s clean.',
+        outcomes: [
+          { chance: 1, dirtBelow: 30, text: 'Passed with top marks. The certificate is on the wall.', effects: [{ rep: 2 }, { customers: 0.1, on: 'subject', days: 5 }] },
+          { chance: 1, dirtAtLeast: 30, text: 'They found problems: a fine, and closed while it\'s cleaned.', effects: [{ money: -400 }, { closed: 4 }, { clean: 'subject' }] },
+        ] },
+      { label: 'Ask them to come back tomorrow', hint: 'Buys time to clean, if they agree.',
+        outcomes: [
+          { chance: 0.6, text: 'They agreed. It was cleaned overnight and passed in the morning.', effects: [{ clean: 'subject' }] },
+          { chance: 0.4, text: 'They didn\'t like that one bit: a fine for obstruction.', effects: [{ money: -300 }, { rep: -2 }] },
+        ] },
+    ],
+  },
+
+  // ───────────── city & economy ─────────────
+  {
+    id: 'downturn', kind: 'City news', emoji: '📉', title: 'Downturn coming', subject: 'tower', min: { tenants: 8 }, weight: 1.5,
+    text: 'Economists say a downturn is coming. Your tenants are nervous about money.',
+    choices: [
+      { label: 'Give everyone 10% off for a week', hint: 'Less rent, much happier tenants.',
+        outcomes: [{ chance: 1, text: 'Tenants appreciated it, and word got round that you\'re a fair landlord.', effects: [{ rent: -0.1, on: 'tenants', days: 7 }, { sat: 8, on: 'tenants', days: 7 }, { rep: 2 }] }] },
+      { label: 'Hold the rents', hint: 'Keep the money; it might get tense.',
+        outcomes: [
+          { chance: 0.5, text: 'The downturn was mild. Nobody seemed to mind.', effects: [], delayHours: 24 },
+          { chance: 0.5, text: 'The downturn bit, and tenants are feeling the squeeze.', effects: [{ sat: -8, on: 'tenants', days: 7 }], delayHours: 24 },
+        ] },
+    ],
+  },
+  {
+    id: 'tourists', kind: 'City news', emoji: '🧳', title: 'Tourist boom', subject: 'tower', min: { venues: 2 }, weight: 1.5,
+    text: 'A travel show just featured the city. Tourists are pouring in this week.',
+    choices: [
+      { label: 'Advertise to them', hint: 'Pay for more visitors.', cost: 500,
+        outcomes: [{ chance: 1, text: 'The ads worked: the tower is buzzing with tourists.', effects: [{ visitors: 0.45, days: 3 }] }] },
+      { label: 'Let them find you', hint: 'Free; some will come anyway.',
+        outcomes: [{ chance: 1, text: 'A few extra tourists found their way in.', effects: [{ visitors: 0.15, days: 3 }] }] },
+    ],
+  },
+  {
+    id: 'festival', kind: 'City news', emoji: '🎪', title: 'Street festival', subject: 'lobby', min: { venues: 1 }, weight: 1.5,
+    text: 'The city is closing your street for a food festival. Crowds are expected all day.',
+    choices: [
+      { label: 'Sponsor a stall', hint: 'Costs money; brings crowds and goodwill.', cost: 400,
+        outcomes: [{ chance: 1, text: 'Your stall was a hit, and the crowds came inside.', effects: [{ visitors: 0.5, days: 1 }, { rep: 3 }] }] },
+      { label: 'Just let it happen', hint: 'Free. Crowds bring mess.',
+        outcomes: [{ chance: 1, text: 'Festival-goers wandered in, and left the lobby a mess.', effects: [{ visitors: 0.25, days: 1 }, { dirt: 50, on: 'lobby' }] }] },
+    ],
+  },
+  {
+    id: 'rules', kind: 'City news', emoji: '🏛️', title: 'New city rules', subject: 'tower', min: { floors: 6 }, weight: 1,
+    text: 'The city has new accessibility rules (clearer signs, ramps, hearing loops) and towers like yours must comply.',
+    choices: [
+      { label: 'Do the work now', hint: 'Costs money, earns goodwill.', cost: 900,
+        outcomes: [{ chance: 1, text: 'The work is done, and disability groups praised the tower.', effects: [{ rep: 3 }] }] },
+      { label: 'Wait and see', hint: 'An inspector might not check… or might fine you.',
+        outcomes: [
+          { chance: 0.55, text: 'No inspector came. You saved the money, for now.', effects: [], delayHours: 48 },
+          { chance: 0.45, text: 'An inspector came round and fined you for not complying.', effects: [{ money: -1600 }, { rep: -2 }], delayHours: 48 },
+        ] },
+      { label: 'Appeal', hint: 'A coin toss, with legal fees either way.', cost: 250,
+        outcomes: [
+          { chance: 0.5, text: 'Appeal won: your tower was already close enough.', effects: [], delayHours: 24 },
+          { chance: 0.5, text: 'Appeal lost: you had to pay for the work anyway.', effects: [{ money: -900 }], delayHours: 24 },
+        ] },
+    ],
+  },
+
+  // ───────────── offers & gambles ─────────────
+  {
+    id: 'film', kind: 'Offer', emoji: '🎬', title: 'Film crew', subject: 'lobby', weight: 1.5,
+    text: 'A film studio wants to shoot a scene in your lobby. They\'ll pay well.',
+    choices: [
+      { label: 'Say yes', hint: 'Good money; film crews can be messy.',
+        outcomes: [
+          { chance: 0.7, text: 'The shoot went smoothly and the cheque cleared.', effects: [{ money: 1200 }, { rep: 2 }] },
+          { chance: 0.3, text: 'Good money, but they left a mess and blocked the doors for hours.', effects: [{ money: 1200 }, { dirt: 60, on: 'lobby' }, { sat: -5, on: 'tenants', days: 2 }] },
+        ] },
+      { label: 'Say no', hint: 'No risk, no reward.', outcomes: [{ chance: 1, text: 'They found another location.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'celebrity', kind: 'Offer', emoji: '🌟', title: 'A famous tenant', subject: 'vacantHome', weight: 1,
+    text: 'A famous singer wants to rent {place} for two weeks, at double the rent. Their entourage comes too.',
+    choices: [
+      { label: 'Welcome them', hint: 'Double rent. Fans might follow, and so might parties.',
+        outcomes: [
+          { chance: 0.6, text: 'They were charming. Fans flocked to the tower and the papers loved it.', effects: [{ lease: true }, { rent: 1, on: 'subject', days: 14 }, { visitors: 0.15, days: 5 }, { rep: 3 }] },
+          { chance: 0.4, text: 'Double rent, but the late-night parties have the neighbours fuming.', effects: [{ lease: true }, { rent: 1, on: 'subject', days: 14 }, { sat: -8, on: 'floor', days: 5 }] },
+        ] },
+      { label: 'Politely decline', hint: 'Keep things quiet.', outcomes: [{ chance: 1, text: 'They booked a hotel instead.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'billboard', kind: 'Offer', emoji: '🪧', title: 'Giant advert', subject: 'tower', min: { floors: 10 }, weight: 1,
+    text: 'A drinks brand wants to wrap the side of your tower in a giant ad for a week.',
+    choices: [
+      { label: 'Accept', hint: 'Big money; residents may hate it.',
+        outcomes: [{ chance: 1, text: 'The money\'s in. Residents are less than thrilled.', effects: [{ money: 2000 }, { sat: -5, on: 'homes', days: 7 }, { rep: -2 }] }] },
+      { label: 'Ask for something tasteful', hint: 'Less money, if they agree.',
+        outcomes: [
+          { chance: 0.55, text: 'They went for a classy version. Nobody minded.', effects: [{ money: 900 }] },
+          { chance: 0.45, text: 'They weren\'t interested and walked away.', effects: [] },
+        ] },
+      { label: 'Decline', hint: 'Keep the tower ad-free.', outcomes: [{ chance: 1, text: 'The tower stays ad-free.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'startup', kind: 'Offer', emoji: '🚀', title: 'Invest in a startup?', subject: 'startupOffice', weight: 1,
+    text: 'The startup renting {place} is raising money for its app, and offers you a stake.',
+    choices: [
+      { label: 'Invest a lot', hint: 'High risk, high reward.', cost: 1500,
+        outcomes: [
+          { chance: 0.35, text: 'The app took off! Your stake paid out handsomely.', effects: [{ money: 4000 }], delayHours: 72 },
+          { chance: 0.65, text: 'The app flopped, and the money\'s gone.', effects: [], delayHours: 72 },
+        ] },
+      { label: 'Invest a little', hint: 'A small flutter.', cost: 400,
+        outcomes: [
+          { chance: 0.35, text: 'The app took off! A nice return on your stake.', effects: [{ money: 1100 }], delayHours: 72 },
+          { chance: 0.65, text: 'The app flopped. You only lost a little.', effects: [], delayHours: 72 },
+        ] },
+      { label: 'Wish them luck', hint: 'Keep your money.', outcomes: [{ chance: 1, text: 'They thanked you anyway.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'gala', kind: 'Offer', emoji: '🥂', title: 'Charity gala', subject: 'dining', weight: 1,
+    text: 'A charity wants to hold its gala at {place}, and would need the place to itself for a few hours.',
+    choices: [
+      { label: 'Host it for free', hint: 'Closed to the public for a while; great publicity.',
+        outcomes: [
+          { chance: 0.8, text: 'The gala raised a fortune for charity, and the tower got glowing coverage.', effects: [{ closed: 4 }, { rep: 5 }, { visitors: 0.1, days: 3 }] },
+          { chance: 0.2, text: 'A famous guest turned up! Photos of the tower were everywhere.', effects: [{ closed: 4 }, { rep: 8 }, { visitors: 0.25, days: 4 }] },
+        ] },
+      { label: 'Host it, but charge them', hint: 'Money instead of goodwill.',
+        outcomes: [{ chance: 1, text: 'They paid the hire fee. A quiet, profitable evening.', effects: [{ closed: 4 }, { money: 600 }] }] },
+      { label: 'Decline', hint: 'Business as usual.', outcomes: [{ chance: 1, text: 'They found another venue.', effects: [] }] },
+    ],
+  },
+];

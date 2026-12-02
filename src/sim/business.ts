@@ -19,6 +19,7 @@ import type { BizDay, Room, Staff } from './types';
 import type { World } from './world';
 import * as people from './people';
 import * as units from './units';
+import * as incidents from './incidents';
 
 export const emptyDay = (): BizDay => ({ revenue: 0, stock: 0, wages: 0, utilities: 0, served: 0, lost: 0, noSale: 0, sold: {} });
 
@@ -121,7 +122,7 @@ export function staffedNow(w: World, r: Room): boolean {
 
 /** Is this business trading right now? */
 export function isOpenNow(w: World, r: Room, h = hourOf(w.t)): boolean {
-  if (!isVenue(r.kind) || !withinHours(r, h, w.t)) return false;
+  if (!isVenue(r.kind) || !withinHours(r, h, w.t) || incidents.closedNow(w, r)) return false;
   if (isRun(r)) return !r.closed && staffedNow(w, r);
   return r.status !== 'vacant';
 }
