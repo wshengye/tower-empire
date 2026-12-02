@@ -194,6 +194,73 @@ export interface Person {
   fails?: number;
   /** Cleaners: what they're cleaning now (a room id, or a lobby as −(level + 1000)). */
   task?: number;
+  /** The mystery shopper (a visitor; not saved). */
+  critic?: boolean;
+}
+
+// ───────────────────────── reviews ─────────────────────────
+export type ReviewPart = 'access' | 'clean' | 'venues' | 'vibe';
+
+/** Something the mystery shopper noticed. */
+export interface ReviewNote {
+  t: number;
+  part: ReviewPart;
+  /** 0–100 for this moment. */
+  score: number;
+  /** Thought bubble, e.g. "👎 Waited 3 min". */
+  bubble: string;
+  /** A sentence for the article. */
+  line: string;
+  focus?: { level: number; x: number };
+}
+
+/** A printed review. */
+export interface Article {
+  id: number;
+  day: number;
+  paper: string;
+  author: string;
+  headline: string;
+  /** 1–5 in half stars. */
+  stars: number;
+  body: string[];
+  liked: { text: string; focus?: { level: number; x: number } }[];
+  disliked: { text: string; focus?: { level: number; x: number } }[];
+  parts: Partial<Record<ReviewPart, number>>;
+  /** A promotion review: the rank it was for, the score it needed, and whether it passed. */
+  forRank?: number;
+  bar?: number;
+  passed?: boolean;
+  repDelta: number;
+  buzz: number;
+}
+
+/** The mystery shopper's visit in progress (not saved: a reload sends a fresh shopper). */
+export interface CriticVisit {
+  pid: number;
+  start: number;
+  paper: string;
+  author: string;
+  notes: ReviewNote[];
+  /** Venues they got into, and every venue they tried (including ones that turned them away). */
+  visited: number[];
+  tried: number[];
+  forRank?: number;
+  bar?: number;
+}
+
+/** Saved review schedule and press history. */
+export interface ReviewState {
+  /** When the next shopper walks in (sim time). */
+  nextT: number;
+  /** Why they're coming: to decide a promotion, or a surprise visit. */
+  reason: 'promotion' | 'surprise';
+  /** The rank a passed review counts towards (promotion happens once the rest of the checklist is met). */
+  passed?: number;
+  /** Visitor boost from recent articles (0.1 = +10%); fades daily. */
+  buzz: number;
+  history: Article[];
+  nextId: number;
 }
 
 export interface DayStats {
@@ -215,4 +282,8 @@ export interface Notice {
   /** Optional focus target. */
   focus?: { level: number; x: number };
   roomId?: number;
+  /** Tapping it follows this person. */
+  follow?: number;
+  /** Tapping it opens this article. */
+  article?: number;
 }

@@ -1,6 +1,10 @@
 /**
  * STAR RANKS — what you need to reach each rank. Index 0 is unused; rank 6 is "Icon".
  * A requirement with `future: true` belongs to a later milestone and blocks that rank for now.
+ *
+ * `visitorsPerDay` is the average over the last 3 days (weekends bring more).
+ * `review` is the score a mystery shopper must give. Their visit is arranged once every other item
+ * on the list is met; see data/reviews.ts for timings.
  */
 import type { RoomKind } from './rooms';
 
@@ -11,6 +15,9 @@ export interface StarRequirement {
   hasRoom?: RoomKind;
   foodTypes?: number;
   minFloors?: number;
+  visitorsPerDay?: number;
+  /** Mystery shopper score needed (1–5★). */
+  review?: number;
   future?: boolean;
 }
 
@@ -27,41 +34,51 @@ export const STAR_RANKS: StarRank[] = [
     stars: 2, title: 'Rising Tower',
     requirements: [
       { label: 'Population 300', population: 300 },
+      { label: 'Visitors a day 100', visitorsPerDay: 100 },
       { label: 'Average satisfaction 50+', avgSatisfaction: 50 },
+      { label: 'Mystery shopper review 2.5★+', review: 2.5 },
     ],
   },
   {
     stars: 3, title: 'City Landmark',
     requirements: [
       { label: 'Population 1,000', population: 1000 },
+      { label: 'Visitors a day 250', visitorsPerDay: 250 },
       { label: '2 kinds of food venue', foodTypes: 2 },
       { label: 'A car park', hasRoom: 'carPark' },
       { label: 'Average satisfaction 55+', avgSatisfaction: 55 },
+      { label: 'Mystery shopper review 3★+', review: 3 },
     ],
   },
   {
     stars: 4, title: 'Supertall',
     requirements: [
       { label: 'Population 3,000', population: 3000 },
+      { label: 'Visitors a day 700', visitorsPerDay: 700 },
       { label: 'A metro station', hasRoom: 'metro' },
       { label: 'A hotel (Milestone 2)', future: true },
       { label: 'Security HQ (Milestone 3)', future: true },
+      { label: 'Mystery shopper review 3.5★+', review: 3.5 },
     ],
   },
   {
     stars: 5, title: 'Megatall',
     requirements: [
       { label: 'Population 6,000', population: 6000 },
+      { label: 'Visitors a day 1,500', visitorsPerDay: 1500 },
       { label: 'An event venue (Milestone 4)', future: true },
       { label: 'Utility networks (Milestone 3)', future: true },
+      { label: 'Mystery shopper review 4★+', review: 4 },
     ],
   },
   {
     stars: 6, title: 'Icon',
     requirements: [
       { label: 'Population 12,000', population: 12000 },
+      { label: 'Visitors a day 3,000', visitorsPerDay: 3000 },
       { label: '100+ floors', minFloors: 100 },
       { label: 'Twin tower (Milestone 6)', future: true },
+      { label: 'Mystery shopper review 4.5★+', review: 4.5 },
     ],
   },
 ];

@@ -11,13 +11,14 @@ import { Modals } from './Modals';
 import { FinancePanel, OverlayPanel, RanksPanel } from './Panels';
 import { TopBar } from './TopBar';
 import { CleaningPanel } from './CleaningView';
+import { CriticTag, PressPanel } from './PressView';
 import { Icon } from './Icons';
 import { isMobile, useGame } from './hooks';
 
-type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'menu' | 'feed' | null;
+type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'press' | 'menu' | 'feed' | null;
 
 const TITLES: Record<Exclude<PanelId, null>, string> = {
-  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', menu: 'Menu', feed: 'Advisor',
+  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', press: 'Press', menu: 'Menu', feed: 'Advisor',
 };
 
 function ToolLabel() {
@@ -60,6 +61,15 @@ function PlacementTip() {
   return <div class={`tip ${p.check.ok ? '' : 'bad'}`} style={{ left: `${p.px + 16}px`, top: `${p.py + 14}px` }}>{g.describePlacement()}</div>;
 }
 
+/** What tapping a notice does: follow someone, open an article, or show a place. */
+function openNotice(n: Notice) {
+  const g = game;
+  if (n.follow !== undefined && g.world.persons.has(n.follow)) { g.follow(n.follow); g.select({ kind: 'person', id: n.follow }); return; }
+  if (n.article !== undefined) { g.openArticle(n.article); return; }
+  if (n.focus) g.focusOn(n.focus.level, n.focus.x, n.roomId);
+}
+const tappable = (n: Notice) => !!n.focus || n.article !== undefined || (n.follow !== undefined && game.world.persons.has(n.follow));
+
 function Toasts() {
   const g = useGame(['notice', 'ui']);
   const [now, setNow] = useState(Date.now());
@@ -84,7 +94,7 @@ function Toasts() {
     <div class="toasts" aria-live="polite">
       {toast && <div class="toast plain">{toast.text}</div>}
       {visible.map(({ n, count }) => (
-        <button class={`toast ${n.level}`} onClick={() => n.focus && g.focusOn(n.focus.level, n.focus.x, n.roomId)}>{n.text}{count > 1 && <span class="toast-count"> ×{count}</span>}</button>
+        <button class={`toast ${n.level}`} onClick={() => openNotice(n)}>{n.text}{count > 1 && <span class="toast-count"> ×{count}</span>}</button>
       ))}
     </div>
   );
@@ -96,7 +106,7 @@ function Feed() {
     <div class="panel-body feed">
       {g.world.notices.length === 0 && <p class="muted">Nothing yet.</p>}
       {g.world.notices.map((n: Notice) => (
-        <button class={`feed-item ${n.level}`} onClick={() => n.focus && g.focusOn(n.focus.level, n.focus.x, n.roomId)} disabled={!n.focus}>
+        <button class={`feed-item ${n.level}`} onClick={() => openNotice(n)} disabled={!tappable(n)}>
           <span class="when">{clockText(n.t)}</span>
           <span>{n.text}</span>
         </button>
@@ -132,6 +142,7 @@ export function App() {
         {!mobile && btn('finance', <Icon.chart />, 'Finances', () => toggle('finance'), panel === 'finance')}
         {!mobile && btn('cleaning', <Icon.clean />, 'Cleaning', () => toggle('cleaning'), panel === 'cleaning')}
         {!mobile && btn('ranks', <Icon.star />, 'Rank', () => toggle('ranks'), panel === 'ranks')}
+        {!mobile && btn('press', <Icon.news />, 'Press', () => toggle('press'), panel === 'press')}
         {!mobile && btn('feed', <Icon.bell />, 'Advisor', () => toggle('feed'), panel === 'feed')}
         {btn('menu', <Icon.menu />, mobile ? 'More' : 'Menu', () => toggle('menu'), panel === 'menu')}
         {!mobile && (
@@ -147,6 +158,7 @@ export function App() {
                 <button onClick={() => setPanel('finance')}>Finances</button>
                 <button onClick={() => setPanel('cleaning')}>Cleaning</button>
                 <button onClick={() => setPanel('ranks')}>Rank</button>
+                <button onClick={() => setPanel('press')}>Press</button>
                 <button onClick={() => setPanel('feed')}>Advisor</button>
               </div>
             )}
@@ -157,6 +169,7 @@ export function App() {
           {panel === 'finance' && <FinancePanel />}
           {panel === 'cleaning' && <CleaningPanel />}
           {panel === 'ranks' && <RanksPanel />}
+          {panel === 'press' && <PressPanel />}
           {panel === 'menu' && <MenuPanel />}
           {panel === 'feed' && <Feed />}
         </section>
@@ -164,6 +177,7 @@ export function App() {
       <ToolLabel />
       <Inspector />
       <PlacementTip />
+      <CriticTag />
       <Toasts />
       <Modals />
       {game.following !== null && <button class="follow-chip" onClick={() => g.follow(null)}><Icon.follow /> Following · tap to stop</button>}

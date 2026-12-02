@@ -524,12 +524,13 @@ export class TowerView {
   private personColor(p: Person) {
     const stressMode = this.overlay === 'stress';
     const h = p.look;
-    const uniform = p.kind === 'cleaner' ? UNIFORM.cleaner : p.kind === 'staff' && p.work !== undefined ? UNIFORM[this.workKind.get(p.work) ?? ''] : undefined;
+    // the mystery shopper wears a camel trench coat
+    const uniform = p.critic ? '#b5832f' : p.kind === 'cleaner' ? UNIFORM.cleaner : p.kind === 'staff' && p.work !== undefined ? UNIFORM[this.workKind.get(p.work) ?? ''] : undefined;
     return (part: Part, out: THREE.Color) => {
       if (stressMode && (part.name.includes('top') || part.name.includes('bottom'))) { heat(100 - p.stress, out); return; }
       if (part.name.includes('top') && uniform) out.set(uniform);
       else if (part.name.includes('top')) out.set(TOPS[h % TOPS.length]);
-      else if (part.name.includes('bottom')) out.set(BOTTOMS[(h >> 4) % BOTTOMS.length]);
+      else if (part.name.includes('bottom')) out.set(p.critic ? '#23272f' : BOTTOMS[(h >> 4) % BOTTOMS.length]);
       else if (part.name.toLowerCase().includes('skin')) out.set(SKINS[(h >> 8) % SKINS.length]);
       else if (part.name.toLowerCase().includes('hair')) out.set(HAIR[(h >> 12) % HAIR.length]);
       else if (part.name === 'placeholder') out.set(p.kind === 'visitor' ? '#f0c27a' : p.kind === 'resident' ? '#8fd18a' : '#8fb8ff');

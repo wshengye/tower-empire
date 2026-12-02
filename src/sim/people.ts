@@ -16,7 +16,9 @@ import { tenantById, venuesFor, type Amenity } from '../data/tenants';
 import { RESIDENT_TRIPS, TRIPS } from '../data/trips';
 import * as cleaning from './cleaning';
 import * as units from './units';
+import * as reviews from './reviews';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
+import { REVIEWS } from '../data/reviews';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -283,6 +285,7 @@ export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose
 function failTrip(w: World, p: Person, r?: Room) {
   const room = r ?? baseRoom(w, p);
   if (room && p.kind !== 'visitor') room.tripScore += (0 - room.tripScore) * BALANCE.TRIP_EMA;
+  if (p.critic) reviews.onStuck(w, r);
   if (p.kind === 'visitor') { w.ledger.visitorScore += 0; w.ledger.visitorN++; }
 }
 
@@ -291,6 +294,7 @@ function recordTrip(w: World, p: Person, a: Agent) {
   const score = Math.max(0, Math.min(100,
     100 - Math.max(0, a.waited - BALANCE.PATIENCE_S) * BALANCE.TRIP_WAIT_PENALTY
         - Math.max(0, dur - BALANCE.TRIP_LONG_S) * BALANCE.TRIP_LONG_PENALTY));
+  if (p.critic) reviews.onTrip(w, p, a, score);
   if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, score - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return; }
   if (p.kind === 'staff' || p.kind === 'cleaner') return;
   const base = baseRoom(w, p);
@@ -355,11 +359,13 @@ function arrive(w: World, p: Person) {
     if (venueOpen(w, r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity && business.serveCustomer(w, r)) {
       enterRoom(w, p, r);
       r.customersToday++;
+      if (p.critic) reviews.onVenueIn(w, r);
       cleaning.addDirt(w, r, CLEANING.PER_CUSTOMER[r.kind] ?? 0);
       p.stayUntil = w.t + (def.stayMinutes ?? 30) * MIN * w.rng.range(0.7, 1.3);
       w.events.push(p.stayUntil, { pid: p.id, act: 'venueDone' });
     } else {
       // turned away (full or closed): move on from the doorway
+      if (p.critic) reviews.onTurnedAway(w, r, !venueOpen(w, r, hourOf(w.t)) ? 'closed' : (r.inside ?? 0) >= def.capacity ? 'full' : 'busy');
       p.stress = Math.min(100, p.stress + 12);
       p.where = 'outside';
       p.roomId = undefined;
@@ -521,6 +527,7 @@ function goVenue(w: World, p: Person, kinds: RoomKind[], maxCost: number, src?: 
 }
 
 function afterVenue(w: World, p: Person, src?: Source[], exclude?: number) {
+  if (p.critic) { criticNext(w, p, src); return; }
   if (p.kind === 'visitor') {
     if ((p.plan ?? 0) > 0) {
       p.plan = (p.plan ?? 0) - 1;
@@ -674,7 +681,10 @@ export function handleEvent(w: World, ev: SimEvent) {
       break;
     }
     case 'venueDone':
-      if (p.where === 'room' && room && isVenue(room.kind)) afterVenue(w, p);
+      if (p.where === 'room' && room && isVenue(room.kind)) {
+        if (p.critic) reviews.onVenueDone(w, room);
+        afterVenue(w, p);
+      }
       break;
     default:
       if (ev.act.startsWith('trip:')) {
@@ -740,7 +750,8 @@ export function spawnVisitors(w: World, dt: number) {
   const h = hourOf(w.t);
   const weekend = isWeekend(w.t) ? 1.4 : 1;
   const rep = 0.3 + (w.reputation / 100) * 1.4;
-  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * weekend;
+  const buzz = 1 + w.reviews.buzz; // a recent article brings more visitors (or fewer)
+  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * weekend * buzz;
   w.visitorCarry += (perHour * dt) / HOUR;
   let guard = 0;
   while (w.visitorCarry >= 1 && guard++ < 20) {
@@ -778,6 +789,62 @@ function spawnVisitor(w: World) {
   if (!startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue')) {
     removePerson(w, p.id);
   }
+}
+
+// ───────────────────────── mystery shopper ─────────────────────────
+/** Venues a mystery shopper can review: open now, reachable, and the kind visitors come for. */
+export function criticVenues(w: World): Room[] {
+  const h = hourOf(w.t);
+  const kinds = VISITOR_VENUES();
+  return [...w.rooms.values()].filter((r) => kinds.includes(r.kind) && !r.noAccess && venueOpen(w, r, h));
+}
+
+/** Their next stop: a kind of place they haven't tried yet if possible (they explore, so distance hardly matters). */
+function criticStop(w: World, tree: RouteTree): Room | null {
+  const c = w.critic;
+  const tried = new Set(c?.tried ?? []);
+  const kindsSeen = new Set((c?.tried ?? []).map((id) => w.rooms.get(id)?.kind));
+  let total = 0;
+  const cands: { r: Room; wt: number }[] = [];
+  for (const r of criticVenues(w)) {
+    if (tried.has(r.id)) continue;
+    if (tree.costTo(r.level, roomPoint(r, 0)).cost === Infinity) continue;
+    const wt = (kindsSeen.has(r.kind) ? 0.12 : 1) * (0.5 + drawOf(r));
+    cands.push({ r, wt });
+    total += wt;
+  }
+  let pick = w.rng.next() * total;
+  for (const c of cands) { pick -= c.wt; if (pick <= 0) return c.r; }
+  return cands.length ? cands[cands.length - 1].r : null;
+}
+
+/** Send the mystery shopper (w.critic, already set up) in from the street. They come on foot so they see the lobby. */
+export function spawnCritic(w: World): Person | null {
+  const c = w.critic;
+  const sources = streetSources(w);
+  if (!c || !sources.length) return null;
+  const tree = w.graph.search(w, sources);
+  const v = criticStop(w, tree);
+  if (!v) return null;
+  const p = newPerson(w, 'visitor', { mode: 'walk', critic: true });
+  w.ledger.visitors++;
+  c.pid = p.id; c.author = p.name; c.tried.push(v.id);
+  if (!startTrip(w, p, tree, v.level, roomPoint(v, p.id), { kind: 'room', roomId: v.id }, 'toVenue')) { w.persons.delete(p.id); return null; }
+  return p;
+}
+
+function criticNext(w: World, p: Person, src?: Source[]) {
+  const c = w.critic;
+  if (c && c.visited.length < REVIEWS.STOPS && c.tried.length < REVIEWS.STOPS + 2) {
+    const tree = w.graph.search(w, src ?? hereSources(w, p));
+    const v = criticStop(w, tree);
+    if (v) {
+      c.tried.push(v.id);
+      if (p.ag) detachAgent(w, p);
+      if (startTrip(w, p, tree, v.level, roomPoint(v, p.id), { kind: 'room', roomId: v.id }, 'toVenue')) return;
+    }
+  }
+  goExit(w, p, 'leave', false, src);
 }
 
 // ───────────────────────── metro ─────────────────────────

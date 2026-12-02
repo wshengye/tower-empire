@@ -6,13 +6,14 @@ import { AMENITY } from '../data/tenants';
 import { ROOMS, isHall, isHome, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
-import { durationText, isWeekend } from './time';
+import { DAY, durationText, isWeekend } from './time';
 import type { DayStats, Room } from './types';
 import { emptyLedger, levelName, type World } from './world';
 import * as people from './people';
 import * as business from './business';
 import * as cleaning from './cleaning';
 import * as units from './units';
+import * as reviews from './reviews';
 
 const T = BALANCE.TILE_M;
 
@@ -262,6 +263,7 @@ export function endOfDay(w: World, day: number) {
     if (w.funds < 0) w.notify('warn', 'Funds are negative. Upkeep keeps running — fill vacant rooms or cut costs.');
   }
   advisor(w, stat);
+  reviews.endOfDay(w);
   checkStars(w);
   w.stateVersion++;
   w.emit('dayEnd', stat);
@@ -319,11 +321,36 @@ export function reqStatus(w: World, q: StarRequirement): { met: boolean; progres
     for (const r of w.rooms.values()) if (ROOMS[r.kind].category === 'food' && r.status === 'occupied') kinds.add(r.kind);
     return { met: kinds.size >= q.foodTypes, progress: Math.min(1, kinds.size / q.foodTypes), text: `${kinds.size} / ${q.foodTypes}` };
   }
+  if (q.visitorsPerDay !== undefined) {
+    const v = visitorsPerDay(w);
+    return { met: v >= q.visitorsPerDay, progress: Math.min(1, v / q.visitorsPerDay), text: `${v.toLocaleString()} / ${q.visitorsPerDay.toLocaleString()}` };
+  }
+  if (q.review !== undefined) return reviewStatus(w, q.review);
   if (q.minFloors !== undefined) {
     const f = w.floorsAbove;
     return { met: f >= q.minFloors, progress: Math.min(1, f / q.minFloors), text: `${f} / ${q.minFloors}` };
   }
   return { met: true, progress: 1, text: '' };
+}
+
+/** Visitors a day, averaged over the last 3 days. */
+export function visitorsPerDay(w: World): number {
+  const days = w.stats.slice(-3);
+  return days.length ? Math.round(days.reduce((t, d) => t + d.visitors, 0) / days.length) : 0;
+}
+
+/** The mystery shopper item on the checklist: passed, on the way, or waiting for the rest of the list. */
+function reviewStatus(w: World, bar: number): { met: boolean; progress: number; text: string } {
+  const rank = w.stars + 1;
+  const last = reviews.lastFor(w, rank);
+  if (w.reviews.passed === rank) return { met: true, progress: 1, text: `Passed${last ? ` (${last.stars}★)` : ''}` };
+  const progress = last ? Math.min(0.95, last.stars / bar) : 0;
+  if (w.critic?.forRank === rank) return { met: false, progress, text: 'Here now' };
+  if (!reviews.readyForReview(w)) return { met: false, progress, text: last ? `Got ${last.stars}★` : 'After the rest' };
+  if (w.reviews.reason !== 'promotion') return { met: false, progress, text: 'Being arranged' };
+  const days = Math.max(0, (w.reviews.nextT - w.t) / DAY);
+  const when = days < 1 ? 'any time' : `~${Math.ceil(days)} days`;
+  return { met: false, progress, text: last && !last.passed ? `Got ${last.stars}★ · again in ${when}` : `Due in ${when}` };
 }
 
 export function checkStars(w: World) {

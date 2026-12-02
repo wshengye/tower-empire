@@ -6,6 +6,7 @@ import { BALANCE, MAX_FLOORS_BY_STAR } from '../data/balance';
 import { durationText } from '../sim/time';
 import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
+import { ArticleView } from './PressView';
 
 function Modal({ children, onClose }: { children: preact.ComponentChildren; onClose?: () => void }) {
   return (
@@ -57,6 +58,14 @@ export function Modals() {
           {r.movedOut > 0 && <li><span>Tenants who left</span><b class="neg">{r.movedOut}</b></li>}
         </ul>
         <div class="row"><button class="primary" onClick={() => { g.awayReport = null; g.emit(); }}>Back to the tower</button></div>
+      </Modal>
+    );
+  }
+  if (g.article) {
+    return (
+      <Modal onClose={() => g.closeArticle()}>
+        <ArticleView a={g.article} />
+        <div class="row"><button class="primary" onClick={() => g.closeArticle()}>Back to the tower</button></div>
       </Modal>
     );
   }

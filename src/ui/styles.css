@@ -320,3 +320,40 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 .vol-row b { text-align: right; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
 .vol-row input[type="range"] { width: 100%; accent-color: var(--accent-2); height: 28px; }
 .vol-row input:disabled { opacity: 0.4; }
+
+/* mystery shopper marker and thought bubble (positioned by the game every frame) */
+.critic-tag { position: fixed; left: 0; top: 0; pointer-events: none !important; z-index: 3; will-change: transform; }
+.critic-tag > * { position: absolute; left: 0; transform: translate(-50%, -100%); }
+.critic-tag .badge { pointer-events: auto; bottom: 0; padding: 2px 6px; font-size: 16px; line-height: 1.2; border-radius: 12px; background: rgba(20, 26, 36, 0.85); border: 1px solid #d6a54a; }
+.critic-tag .bubble { bottom: 30px; white-space: nowrap; padding: 5px 10px; border-radius: 12px; background: #fdf8ec; color: #1d2330; font-size: 13px; font-weight: 600; box-shadow: var(--shadow); animation: bubble-in 0.25s ease-out; }
+.critic-tag .bubble::after { content: ''; position: absolute; left: 50%; bottom: -5px; margin-left: -5px; border: 5px solid transparent; border-bottom: 0; border-top-color: #fdf8ec; }
+@keyframes bubble-in { from { opacity: 0; transform: translate(-50%, -80%); } }
+.critic-notes { margin: 4px 0; padding-left: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px; }
+.critic-notes li { padding: 2px 8px; border-radius: 10px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); font-size: 12px; }
+
+/* articles */
+.article .masthead { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: 26px; text-align: center; letter-spacing: 0.02em; border-bottom: 3px double var(--line-strong); padding-bottom: 4px; }
+.article .dateline { text-align: center; color: var(--text-2); font-size: 11px; text-transform: uppercase; letter-spacing: 0.12em; margin: 6px 0 12px; }
+.article .headline { font-family: Georgia, 'Times New Roman', serif; font-size: 24px; line-height: 1.2; margin: 0 0 6px; }
+.article .byline { color: var(--text-2); font-size: 13px; margin-bottom: 10px; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.article .stars-big { color: #f5c451; font-size: 18px; letter-spacing: 1px; }
+.article p { color: var(--text); line-height: 1.55; margin: 0 0 10px; }
+.article .verdict { padding: 8px 12px; border-radius: 10px; margin: 8px 0 12px; font-weight: 600; }
+.article .verdict.pass { background: rgba(74, 222, 128, 0.12); color: var(--good); border: 1px solid rgba(74, 222, 128, 0.35); }
+.article .verdict.fail { background: rgba(248, 113, 113, 0.1); color: #ffb4b4; border: 1px solid rgba(248, 113, 113, 0.3); }
+.pros-cons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pros-cons ul { margin: 4px 0; padding-left: 0; list-style: none; color: var(--text-2); font-size: 13px; }
+.pros-cons li { margin: 4px 0; padding-left: 12px; position: relative; line-height: 1.4; }
+.pros-cons li::before { content: '•'; position: absolute; left: 0; top: 0; color: var(--text-2); }
+.pros-cons .link { display: block; width: 100%; text-align: left; padding: 0; font-size: 13px; line-height: 1.4; }
+.part-scores { list-style: none; padding: 0; margin: 4px 0 8px; }
+.part-scores li { display: grid; grid-template-columns: 120px 1fr 30px; gap: 8px; align-items: center; font-size: 13px; margin: 4px 0; }
+.part-scores .req-bar { height: 6px; margin-top: 0; }
+.part-scores b { text-align: right; }
+.callout { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(214, 165, 74, 0.12); border: 1px solid rgba(214, 165, 74, 0.4); margin-bottom: 10px; }
+.press-list { display: flex; flex-direction: column; gap: 6px; }
+.press-item { display: flex; gap: 10px; align-items: flex-start; text-align: left; }
+.press-stars { color: #f5c451; min-width: 64px; display: flex; flex-direction: column; font-size: 14px; }
+.press-stars small { color: var(--text-2); font-size: 11px; }
+.press-text { display: flex; flex-direction: column; gap: 2px; }
+@media (max-width: 760px) { .pros-cons { grid-template-columns: 1fr; } }

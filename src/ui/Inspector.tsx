@@ -262,7 +262,7 @@ function PersonView({ w, p }: { w: World; p: Person }) {
   const work = p.work !== undefined ? w.rooms.get(p.work) : undefined;
   const base = work ?? home;
   const job = p.kind === 'staff' && p.job !== undefined ? w.staff.get(p.job) : undefined;
-  const kind = p.kind === 'staff' ? `${job && work ? (business.role(work, job.role)?.name ?? 'Staff') : 'Staff'} at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}`
+  const kind = p.critic ? `Mystery shopper${w.critic ? ` · ${w.critic.paper}` : ''}` : p.kind === 'staff' ? `${job && work ? (business.role(work, job.role)?.name ?? 'Staff') : 'Staff'} at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}`
     : p.kind === 'cleaner' ? (p.contract ? 'Contract cleaner' : `Cleaner, based at ${work ? levelName(work.level) : '—'}`)
     : p.kind === 'worker' ? `Works at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}` : p.kind === 'resident' ? `Lives at ${home ? `${levelName(home.level)}` : '—'}${p.commuter ? ' · commutes out' : ''}` : 'Visitor';
   const waited = p.ag ? p.ag.waited + (p.ag.phase === 'wait' ? w.t - p.ag.waitSince : 0) : 0;
@@ -279,6 +279,7 @@ function PersonView({ w, p }: { w: World; p: Person }) {
         <div><span>Now</span><b>{personNow(w, p)}</b></div>
         {p.ag && <div><span>This trip</span><b>{durationText(w.t - p.ag.startT)} · waited {Math.round(waited)}s</b></div>}
       </section>
+      {p.critic && w.critic && <CriticNotes w={w} />}
       <section>
         <h4>Calm</h4>
         <Bar value={100 - p.stress} label="calm" />
@@ -288,6 +289,18 @@ function PersonView({ w, p }: { w: World; p: Person }) {
         {base && <button onClick={() => { game.focusOn(base.level, base.x + base.w / 2); game.select({ kind: 'room', id: base.id }); }}>{p.kind === 'worker' ? 'Show office' : work ? 'Show workplace' : 'Show home'}</button>}
       </div>
     </>
+  );
+}
+
+/** What the mystery shopper has noticed so far. */
+function CriticNotes({ w }: { w: World }) {
+  const notes = [...new Set((w.critic?.notes ?? []).filter((n) => n.bubble).map((n) => n.bubble))].slice(-6).reverse();
+  return (
+    <section>
+      <h4>Notes so far</h4>
+      {notes.length ? <ul class="critic-notes">{notes.map((b) => <li>{b}</li>)}</ul> : <p class="muted small">Nothing yet. They're just getting started.</p>}
+      <p class="muted small">They'll write it all up when they leave.</p>
+    </section>
   );
 }
 

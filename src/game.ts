@@ -6,6 +6,8 @@ import { BALANCE } from './data/balance';
 import { ROOMS, isHall, type RoomKind } from './data/rooms';
 import { TRANSPORT, type TransportKind } from './data/transport';
 import { World, levelName, type Check, type SaveData } from './sim/world';
+import type { Article } from './sim/types';
+import * as reviews from './sim/reviews';
 import { catchUp, type AwayReport } from './sim/offline';
 import * as business from './sim/business';
 import { Renderer, type Quality } from './render/renderer';
@@ -67,6 +69,11 @@ export class Game {
   toast: { text: string; t: number } | null = null;
   conflict: Extract<SyncResult, { kind: 'conflict' }> | null = null;
   following: number | null = null;
+  /** An article open for reading (the game waits while it's open). */
+  article: Article | null = null;
+  /** The floating marker over the mystery shopper (set by the UI). */
+  criticTag: HTMLElement | null = null;
+  private criticText = '';
   /** Build-menu switch: new rooms go on the market straight away (saved as a player preference). */
   openOnBuild = localStorage.getItem('tower-empire:open-on-build') !== '0';
   private listeners: Listener[] = [];
@@ -149,6 +156,7 @@ export class Game {
     this.following = null;
     this.placement = null;
     this.awayReport = null;
+    this.article = null;
     this.gameOver = null;
     if (fromSave?.savedAt) {
       const away = (Date.now() - fromSave.savedAt) / 1000;
@@ -160,6 +168,7 @@ export class Game {
       if (type === 'gameOver') { this.gameOver = payload as string; this.speed = 0; this.emit(); }
       if (type === 'construct') { this.saveState = 'dirty'; }
       if (type === 'notice') this.emit('notice');
+      if (type === 'article') { this.article = payload as Article; this.emit('ui'); }
       this.sound.onWorldEvent(type, payload);
     });
     // frame the tower
@@ -568,7 +577,7 @@ export class Game {
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     const w = this.world;
-    if (!this.gameOver && this.speed > 0 && !this.awayReport) w.advance(dt * this.speed);
+    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.article) w.advance(dt * this.speed);
     // keyboard panning
     const k = this.panKeys, r = this.renderer;
     const sp = r.dist * 0.9 * dt;
@@ -583,7 +592,8 @@ export class Game {
     }
     r.clampCamera(w);
     r.render(w);
-    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.gameOver, this.speed);
+    this.placeCriticTag();
+    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.gameOver || !!this.article, this.speed);
     // UI refresh ~6 Hz
     this.uiTimer += dt;
     if (this.uiTimer > 0.16) { this.uiTimer = 0; this.emit('tick'); }
@@ -594,6 +604,32 @@ export class Game {
     if (this.cloudTimer > BALANCE.AUTOSAVE_CLOUD_S) { this.cloudTimer = 0; if (cloud.user) void this.saveNow(true); }
     requestAnimationFrame((t) => this.frame(t));
   }
+
+  /** Keep the mystery shopper's marker and thought bubble over their head. */
+  private placeCriticTag() {
+    const el = this.criticTag;
+    if (!el) return;
+    const w = this.world, c = w.critic;
+    const pos = c && this.renderer.dist < 340 ? this.renderer.tower.personPosition(w, c.pid) : null;
+    if (!pos) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
+    pos.y += 1.3; // just above their head
+    const s = this.renderer.worldToScreen(pos);
+    el.style.display = '';
+    el.style.transform = `translate(${Math.round(s.x)}px, ${Math.round(s.y)}px)`;
+    const text = reviews.bubble(w);
+    if (text !== this.criticText) {
+      this.criticText = text;
+      const b = el.querySelector('.bubble') as HTMLElement | null;
+      if (b) { b.textContent = text; b.style.display = text ? '' : 'none'; }
+    }
+  }
+
+  openArticle(id: number) {
+    this.article = this.world.reviews.history.find((a) => a.id === id) ?? null;
+    this.emit('ui');
+  }
+
+  closeArticle() { this.article = null; this.emit('ui'); }
 
   describePlacement(): string {
     const p = this.placement;

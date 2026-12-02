@@ -5,7 +5,7 @@ import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
-import type { Cleaner, CleaningContract, DayStats, Notice, Person, RentTier, Room, Staff, Strip, Transport } from './types';
+import type { Cleaner, CleaningContract, CriticVisit, DayStats, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport } from './types';
 import { RouteGraph } from './routing';
 import { LiftBank } from './lifts';
 import * as people from './people';
@@ -13,6 +13,7 @@ import * as economy from './economy';
 import * as business from './business';
 import * as cleaning from './cleaning';
 import * as units from './units';
+import * as reviews from './reviews';
 
 export interface Check {
   ok: boolean;
@@ -60,6 +61,8 @@ export interface SaveData {
   stats: DayStats[];
   ledger: Ledger;
   savedAt: number;
+  /** Mystery shopper schedule and past articles (added with reviews; older saves start fresh). */
+  reviews?: ReviewState;
 }
 
 export class World {
@@ -88,6 +91,8 @@ export class World {
   stats: DayStats[] = [];
   ledger: Ledger = emptyLedger();
   notices: Notice[] = [];
+  /** Mystery shoppers: when the next one comes, the press buzz, and past articles. */
+  reviews: ReviewState = { nextT: Infinity, reason: 'surprise', buzz: 0, history: [], nextId: 1 };
 
   // ── derived / runtime ──
   /** Room occupancy per level: tile → room id (0 = empty). */
@@ -115,6 +120,8 @@ export class World {
   cleanClaims = new Map<number, number>();
   /** Build-menu switch: do newly built rooms go on the market straight away? (Set by the game from player prefs.) */
   openOnBuild = true;
+  /** The mystery shopper's visit in progress (runtime). */
+  critic: CriticVisit | null = null;
   private listeners: Listener[] = [];
   private noticeId = 1;
   private lastHour = -1;
@@ -712,7 +719,7 @@ export class World {
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) economy.hourly(this);
+      if (this.lastHour >= 0) { economy.hourly(this); reviews.hourly(this); }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -725,6 +732,7 @@ export class World {
     cleaning.update(this, dt);
     for (const b of this.banks.values()) b.update(dt, this);
     people.updateAgents(this, dt);
+    reviews.update(this);
   }
 
   income(category: string, amount: number) {
@@ -753,6 +761,7 @@ export class World {
       strips, rooms: rooms as Room[], transports: this.transports.size ? [...this.transports.values()].map((t) => ({ ...t, disabledStops: [...t.disabledStops] })) : [],
       persons, staff: [...this.staff.values()].map((x) => ({ ...x })), cleaners: [...this.cleaners.values()].map((x) => ({ ...x })),
       contract: { ...this.contract }, hallDirt: [...this.hallDirt], stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
+      reviews: { ...this.reviews, history: this.reviews.history.slice() },
     };
   }
 
@@ -780,6 +789,7 @@ export class World {
     cleaning.ensureCleanerPeople(w);
     w.stats = d.stats ?? [];
     w.ledger = d.ledger ?? emptyLedger();
+    w.reviews = d.reviews ? { ...d.reviews, history: d.reviews.history ?? [] } : reviews.freshState(w);
     if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
@@ -819,6 +829,7 @@ export class World {
     w.name = name;
     w.lastHour = Math.floor(w.t / HOUR);
     w.nextTrainT = w.t;
+    w.reviews = reviews.freshState(w);
     w.notify('info', 'Welcome! Start by painting a Lobby along the ground floor, then add offices above it with a lift or stairs.');
     return w;
   }

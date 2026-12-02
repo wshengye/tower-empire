@@ -25,6 +25,7 @@ npm run build      # production build in dist/
 | Run a shop, café or restaurant yourself | Inspect it, then Business → Run it yourself. Hire on the Staff tab, set prices on the Menu tab | Same |
 | Renovate a unit | Inspect it, then Upgrades → Show. Quick jobs install any time; big jobs need the unit empty (or your business closed) | Same |
 | Keep the tower clean | Build a Janitor's Room (Build → Services) and hire cleaners there, or book contract cleaners in the Cleaning panel. Views → Cleanliness shows dirty spots | Cleaning is under More |
+| Watch a mystery shopper | When one walks in, tap the notice (or the 🕵️ over their head) to follow them and see what they think. Their article pops up when they leave; reread old ones in the Press tab | Press is under More |
 | Stretch or trim a floor or lobby | Click it, then drag the ◀ ▶ handles at its ends | Tap it, drag a handle, then tap ✓ |
 | Pause, 1×, 2×, 4× | Space, 1, 2, 3 | Top bar |
 | Undo | Ctrl+Z | Undo button |
@@ -76,7 +77,8 @@ All the numbers live in commented data files. Change one, save, and the dev serv
 | [src/data/cleaning.ts](src/data/cleaning.ts) | How fast offices, shops and lobbies get dirty, how fast cleaners clean, what dirt costs in satisfaction and customers, cleaner wages, contract rates and shifts |
 | [src/data/business.ts](src/data/business.ts) | Businesses you run yourself (cafés to cinemas): each menu (cost, fair price, popularity), staff roles (wage, customers served per hour, how many you need; a business with no serving role is self-service), utilities; staff skill, training fees, quitting; how prices change demand |
 | [src/data/transport.ts](src/data/transport.ts) | Stairs, escalators and lifts: speed, capacity, span, cost |
-| [src/data/stars.ts](src/data/stars.ts) | What each star rank needs |
+| [src/data/stars.ts](src/data/stars.ts) | What each star rank needs (population, visitors a day, rooms, and the mystery shopper score) |
+| [src/data/reviews.ts](src/data/reviews.ts) | Mystery shoppers: when they come, what they judge and how much each part counts, what an article does to reputation and visitors, and the headlines and papers |
 | [src/audio/moods.ts](src/audio/moods.ts) | Music and ambience: chords, tempo, instruments and loudness for each time of day, and default volumes |
 | [src/render/roomlife.ts](src/render/roomlife.ts) | How people move inside rooms (`LIFE`), and when residents sleep (`SLEEP`) |
 | [src/audioBridge.ts](src/audioBridge.ts) | Which tower events make a sound, how far away you can hear them, and how many play per second (`HEAR`) |
