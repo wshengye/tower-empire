@@ -1,7 +1,7 @@
 /**
  * Money, satisfaction, leasing, reputation, star ranks and the advisor.
  */
-import { BALANCE, RENT_TIERS } from '../data/balance';
+import { BALANCE, RENT_LOCATION, RENT_TIERS } from '../data/balance';
 import { ROOMS, isHall, isVenue, type RoomKind } from '../data/rooms';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
@@ -9,6 +9,7 @@ import { durationText } from './time';
 import type { DayStats, Room } from './types';
 import { emptyLedger, levelName, type World } from './world';
 import * as people from './people';
+import * as business from './business';
 
 const T = BALANCE.TILE_M;
 
@@ -36,6 +37,7 @@ export function refreshAmenities(w: World) {
   const food: Room[] = [], shops: Room[] = [];
   for (const r of w.rooms.values()) {
     if (r.status === 'vacant' || r.noAccess) continue;
+    if (business.isRun(r) && (r.closed || business.staffingProblem(w, r))) continue;
     if (r.kind === 'cafe' || r.kind === 'restaurant' || r.kind === 'foodCourt') food.push(r);
     if (r.kind === 'shop') shops.push(r);
   }
@@ -73,11 +75,45 @@ function noiseAround(w: World, r: Room): number {
   return Math.min(25, n * sens);
 }
 
+// ───────────────────────── fair rent ─────────────────────────
+export interface RentResult { total: number; parts: SatPart[] }
+
+/** Location effects on a home's or office's rent, as shares of the base rent. Tunables in data/balance.ts (RENT_LOCATION). */
+export function fairRent(w: World, r: Room, customers?: number): RentResult {
+  const def = ROOMS[r.kind];
+  if (isVenue(r.kind)) return business.venueFairRent(w, r, customers);
+  const base = def.rent;
+  const parts: SatPart[] = [{ label: 'Base rent', value: base }];
+  if (!isTenantRoom(r.kind) || !base) return { total: base, parts };
+  const L = RENT_LOCATION;
+  const up = Math.max(0, r.level);
+  if (r.kind === 'apartment') {
+    if (up) parts.push({ label: `Height & view (${levelName(r.level)})`, value: base * Math.min(L.VIEW_MAX, up * L.VIEW_PER_FLOOR) });
+  } else if (up) parts.push({ label: `Prestige address (${levelName(r.level)})`, value: base * Math.min(L.ADDRESS_MAX, up * L.ADDRESS_PER_FLOOR) });
+  const am = w.amenity.get(r.level);
+  if (r.kind === 'office') {
+    const ok = !!am && am.food < 90;
+    parts.push({ label: ok ? 'Food nearby for lunch' : 'No food within reach', value: base * (ok ? L.AMENITY : -L.AMENITY) });
+  } else {
+    let n = 0;
+    if (am && am.shop < 120) n++;
+    if (am && am.food < 120) n++;
+    if (n) parts.push({ label: 'Shops & food in the tower', value: base * L.AMENITY * 0.5 * n });
+  }
+  const noise = noiseAround(w, r);
+  if (noise) parts.push({ label: 'Noisy neighbours', value: -base * noise * L.NOISE_PER_POINT });
+  if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: base * L.PER_STAR * (w.stars - 1) });
+  const total = Math.max(base * 0.4, parts.reduce((t, p) => t + p.value, 0));
+  return { total, parts };
+}
+
 export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
   const def = ROOMS[r.kind];
   const parts: SatPart[] = [];
   const tier = RENT_TIERS[r.tier];
-  if (isVenue(r.kind)) {
+  if (business.isRun(r)) {
+    return business.runSat(w, r);
+  } else if (isVenue(r.kind)) {
     const target = def.targetCustomers ?? 30;
     const cust = r.customersYesterday || r.customersToday;
     const health = 20 + 80 * Math.min(1.25, cust / target);
@@ -142,6 +178,8 @@ export function hourly(w: World) {
     w.stateVersion++;
     w.notify('good', movedIn === 1 ? 'A new tenant moved in.' : `${movedIn} new tenants moved in.`);
   }
+  // businesses you run: customers react to prices and service within the hour
+  for (const r of w.rooms.values()) if (business.isRun(r)) r.sat = computeSat(w, r).total;
   // people relax a bit when they are inside
   for (const p of w.persons.values()) if (p.where === 'room') p.stress *= 0.6;
   checkStars(w);
@@ -166,10 +204,15 @@ export function endOfDay(w: World, day: number) {
   for (const r of w.rooms.values()) {
     const def = ROOMS[r.kind];
     cost('Upkeep', def.upkeep);
-    if (r.status === 'vacant') continue;
-    if (def.rent) add('Rent', def.rent * RENT_TIERS[r.tier].income);
-    if (isVenue(r.kind)) add('Sales share', r.salesToday * (def.salesShare ?? 0));
+    if (r.status === 'vacant' || business.isRun(r)) continue;
+    if (def.rent) add('Rent', fairRent(w, r, r.customersToday).total * RENT_TIERS[r.tier].income);
   }
+  // businesses you run: today's takings and costs (severance and training were paid when they happened)
+  const biz = business.endOfDay(w);
+  if (biz.revenue) add('Business sales', biz.revenue);
+  if (biz.wages) cost('Wages', biz.wages);
+  if (biz.stock) cost('Stock', biz.stock);
+  if (biz.utilities) cost('Utilities & supplies', biz.utilities);
   for (const tr of w.transports.values()) {
     const def = TRANSPORT[tr.kind];
     cost('Transport upkeep', def.upkeep * (def.isLift ? tr.cars : 1));
@@ -186,6 +229,7 @@ export function endOfDay(w: World, day: number) {
     if (isVenue(r.kind)) { r.customersYesterday = r.customersToday; r.salesYesterday = r.salesToday; }
     const s = computeSat(w, r);
     r.sat = s.total;
+    if (business.isRun(r)) { r.customersToday = 0; r.salesToday = 0; continue; }
     if (isTenantRoom(r.kind)) { satSum += r.sat; satN++; }
     if (r.sat < BALANCE.MOVE_OUT_BELOW) r.lowDays++; else r.lowDays = 0;
     if (r.lowDays >= BALANCE.MOVE_OUT_DAYS) {

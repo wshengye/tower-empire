@@ -8,6 +8,41 @@ export interface Strip { x0: number; x1: number }
 
 export type RoomStatus = 'vacant' | 'occupied' | 'leaving';
 
+/** A business unit is either leased to a tenant (rent) or run by the player (revenue − expenses). */
+export type BizMode = 'lease' | 'run';
+
+/** One trading day of a business the player runs. */
+export interface BizDay {
+  revenue: number;
+  /** Ingredients and stock for what was sold. */
+  stock: number;
+  wages: number;
+  /** Utilities plus supplies (packaging, card fees). */
+  utilities: number;
+  /** Customers served, turned away for lack of staff, and served but bought nothing (too pricey). */
+  served: number;
+  lost: number;
+  noSale: number;
+  sold: Record<string, number>;
+}
+
+/** An employee of a business the player runs. */
+export interface Staff {
+  id: number;
+  name: string;
+  roomId: number;
+  role: string;
+  /** 1..5 */
+  skill: number;
+  /** Dollars per game hour. */
+  wage: number;
+  /** The wage they're content with: what they asked for when hired, or the going rate after training. Paid less, they may quit. */
+  wants?: number;
+  hiredDay: number;
+  /** Away on a training course until this sim time. */
+  trainingUntil?: number;
+}
+
 export interface Room {
   id: number;
   kind: RoomKind;
@@ -29,12 +64,20 @@ export interface Room {
   customersYesterday: number;
   salesYesterday: number;
   builtDay: number;
-  /** Player has taken this room off the market: it won't lease until reopened. */
+  /** Player has taken this room off the market: it won't lease until reopened. For a business you run: closed until reopened. */
   closed?: boolean;
+  /** Business units: leased (default) or run by the player. */
+  mode?: BizMode;
+  /** Businesses you run: your price for each menu item (missing = the fair price). */
+  prices?: Record<string, number>;
+  biz?: BizDay;
+  bizY?: BizDay;
   // runtime (not saved)
   inside?: number;
   noAccess?: boolean;
   parked?: number;
+  /** Businesses you run: customers that can be served right now (refills with staff on duty). */
+  serveTokens?: number;
 }
 
 export interface Transport {

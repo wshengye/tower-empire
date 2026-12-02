@@ -28,17 +28,17 @@ export const BALANCE = {
   SPEEDS: [0, 1, 2, 4] as const,
 
   // ───────────── Money ─────────────
-  START_FUNDS: 2_000_000,
+  START_FUNDS: 150_000,
   /** Cost of each new floor tile above ground (charged when a room or floor needs it). */
-  SLAB_COST: 1_000,
+  SLAB_COST: 100,
   /** Cost of each new basement tile (digging is expensive). */
-  DIG_COST: 4_000,
+  DIG_COST: 400,
   /** Share of the build cost refunded when you demolish something. */
   DEMOLISH_REFUND: 0.5,
   /** Moving an empty room costs this share of its build price (plus any new floor tiles it needs). */
   MOVE_COST_SHARE: 0.1,
   /** If funds stay below this for BANKRUPT_DAYS in a row, it is game over. */
-  BANKRUPT_LIMIT: -500_000,
+  BANKRUPT_LIMIT: -20_000,
   BANKRUPT_DAYS: 7,
 
   // ───────────── People movement ─────────────
@@ -104,13 +104,39 @@ export const BALANCE = {
   SAVE_SLOTS: 3,
 } as const;
 
-/** Rent tiers you can set per room: income multiplier and satisfaction effect. */
+/**
+ * Rent levels you can set per room, applied to its fair rent (worked out from size, height,
+ * amenities, noise and tower prestige): income multiplier, satisfaction effect, and how much
+ * faster or slower a vacant room finds a tenant.
+ */
 export const RENT_TIERS = [
-  { name: 'Low', income: 0.7, sat: 15, lease: 1.6 },
+  { name: 'Low', income: 0.8, sat: 15, lease: 1.6 },
   { name: 'Standard', income: 1.0, sat: 0, lease: 1.0 },
-  { name: 'High', income: 1.3, sat: -10, lease: 0.7 },
-  { name: 'Premium', income: 1.6, sat: -25, lease: 0.45 },
+  { name: 'High', income: 1.2, sat: -10, lease: 0.7 },
+  { name: 'Premium', income: 1.4, sat: -25, lease: 0.45 },
 ] as const;
+
+/**
+ * What moves a home's or office's fair rent (each a share of its base rent in rooms.ts).
+ * Shops and restaurants you lease out are priced by footfall instead (rentPerCustomer in rooms.ts).
+ */
+export const RENT_LOCATION = {
+  /** Apartments: +1.5% per floor up, at most +45%. */
+  VIEW_PER_FLOOR: 0.015,
+  VIEW_MAX: 0.45,
+  /** Offices: +0.8% per floor up, at most +25%. */
+  ADDRESS_PER_FLOOR: 0.008,
+  ADDRESS_MAX: 0.25,
+  /** Offices: ±10% for food within lunch reach. Homes: +5% each for shops and for food in reach. */
+  AMENITY: 0.1,
+  /** −1.5% per point of neighbour noise (noise is capped at 25 points). */
+  NOISE_PER_POINT: 0.015,
+  /** +4% per star rank above ★1. */
+  PER_STAR: 0.04,
+};
+
+/** Old saves (before real prices) had every amount about this many times bigger. */
+export const OLD_MONEY_SCALE = 25;
 
 /** Max floors above ground for each star rank (index = stars). */
 export const MAX_FLOORS_BY_STAR = [0, 20, 40, 60, 100, 120, 160];

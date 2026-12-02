@@ -177,15 +177,16 @@ export function personPose(r: Room, pid: number, home: Anchor, t: number): Pose 
   }
 }
 
-/** Shop and restaurant staff, drawn while a leased venue is open. */
-export function staffPoses(r: Room, t: number): { pose: Pose; seed: number }[] {
-  if (!isVenue(r.kind) || r.status === 'vacant') return [];
-  const def = ROOMS[r.kind];
-  const h = hourOf(t);
-  if (!def.hours || h < def.hours[0] || h >= def.hours[1]) return [];
+/**
+ * Shop and restaurant staff, drawn while a venue is open. For a business you run, pass how many
+ * employees are on duty: only that many staff spots are filled.
+ */
+export function staffPoses(r: Room, t: number, open: boolean, onDuty?: number): { pose: Pose; seed: number }[] {
+  if (!isVenue(r.kind) || r.status === 'vacant' || !open) return [];
   const l = lists(r.kind);
   if (!l) return [];
-  return l.staff.map((a, k) => {
+  const spots = onDuty === undefined ? l.staff : l.staff.slice(0, onDuty);
+  return spots.map((a, k) => {
     // staff behind a counter shuffle along it; a waiter between tables only shifts their weight
     const seed = r.id * 31 + k;
     const reach = !a.tag || a.tag === 'counter' || a.tag === 'bar' || a.tag === 'till' ? 0.5 : 0.12;

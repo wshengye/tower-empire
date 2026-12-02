@@ -11,6 +11,7 @@ import type { SimEvent, World } from './world';
 import type { LiftBank } from './lifts';
 import type { RouteTree, Source } from './routing';
 import { randomName } from './names';
+import * as business from './business';
 
 const T = BALANCE.TILE_M;
 const FOOD: RoomKind[] = ['cafe', 'restaurant', 'foodCourt'];
@@ -52,10 +53,9 @@ function metroStation(w: World): Room | undefined {
   return undefined;
 }
 
-export function venueOpen(r: Room, h: number): boolean {
-  const def = ROOMS[r.kind];
-  if (!isVenue(r.kind) || r.status === 'vacant' || !def.hours) return false;
-  return h >= def.hours[0] && h < def.hours[1];
+/** Is this shop, café or restaurant trading at hour h? (A business you run also needs its staff.) */
+export function venueOpen(w: World, r: Room, h: number): boolean {
+  return business.isOpenNow(w, r, h);
 }
 
 export function assignMode(w: World): ArrivalMode {
@@ -331,10 +331,9 @@ function arrive(w: World, p: Person) {
   recordTrip(w, p, a);
   if (a.purpose === 'toVenue') {
     const def = ROOMS[r.kind];
-    if (venueOpen(r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity) {
+    if (venueOpen(w, r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity && business.serveCustomer(w, r)) {
       enterRoom(w, p, r);
       r.customersToday++;
-      r.salesToday += def.spend ?? 0;
       p.stayUntil = w.t + (def.stayMinutes ?? 30) * MIN * w.rng.range(0.7, 1.3);
       w.events.push(p.stayUntil, { pid: p.id, act: 'venueDone' });
     } else {
@@ -474,13 +473,13 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
   let total = 0;
   const cands: { room: Room; weight: number; cost: number }[] = [];
   for (const r of w.rooms.values()) {
-    if (!kinds.includes(r.kind) || r.id === exclude || !venueOpen(r, h)) continue;
+    if (!kinds.includes(r.kind) || r.id === exclude || !venueOpen(w, r, h)) continue;
     const def = ROOMS[r.kind];
     const free = def.capacity - (r.inside ?? 0);
     if (free <= 0) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c > maxCost) continue;
-    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100);
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r);
     cands.push({ room: r, weight, cost: c });
     total += weight;
   }
@@ -637,7 +636,7 @@ export function spawnVisitors(w: World, dt: number) {
     let draw = 0, metro = false, car = false;
     for (const r of w.rooms.values()) {
       if (r.noAccess) continue;
-      if (venueOpen(r, h)) draw += ROOMS[r.kind].draw;
+      if (venueOpen(w, r, h)) draw += ROOMS[r.kind].draw;
       if (r.kind === 'metro') metro = true;
       if (r.kind === 'carPark') car = true;
     }

@@ -1,26 +1,19 @@
-import { BALANCE, RENT_TIERS } from '../data/balance';
+import { BALANCE } from '../data/balance';
 import { ROOMS, isHall, isVenue } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, MIN } from '../sim/time';
 import { isAsleepHour } from '../render/roomfx';
-import type { Person, RentTier, Room, Transport } from '../sim/types';
+import type { Person, Room, Transport } from '../sim/types';
 import { levelName, type World } from '../sim/world';
 import { audio } from '../audio';
 import { game } from '../game';
 import { Icon } from './Icons';
 import { money, useGame } from './hooks';
+import { Bar } from './Meter';
+import { BusinessSection, RentSection, RunTabs } from './BusinessView';
+import * as business from '../sim/business';
 
-function Bar({ value, label }: { value: number; label?: string }) {
-  const v = Math.max(0, Math.min(100, value));
-  const hue = v < 35 ? 'bad' : v < 60 ? 'mid' : 'good';
-  return (
-    <div class="meter" role="meter" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
-      <div class={`fill ${hue}`} style={{ width: `${v}%` }} />
-      <span>{Math.round(v)}</span>
-    </div>
-  );
-}
 
 function RoomView({ w, r }: { w: World; r: Room }) {
   const def = ROOMS[r.kind];
@@ -28,10 +21,14 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const venue = isVenue(r.kind);
   const tenant = r.kind === 'office' || r.kind === 'apartment';
   const h = hourOf(w.t);
-  const trading = venue && !!def.hours && h >= def.hours[0] && h < def.hours[1];
+  const run = business.isRun(r);
+  const inHours = venue && business.withinHours(r, h);
+  const problem = run ? business.staffingProblem(w, r) : null;
   const status = r.noAccess && !isHall(r.kind) ? { t: 'No access', c: 'bad' }
     : r.status === 'vacant' ? (r.closed ? { t: 'Not leasing', c: 'mid' } : { t: 'For lease', c: 'mid' })
-    : venue ? (trading ? { t: 'Open', c: 'good' } : { t: 'Closed for the night', c: 'mid' })
+    : run && r.closed ? { t: 'Closed by you', c: 'mid' }
+    : run && problem ? { t: 'Short-staffed', c: 'bad' }
+    : venue ? (inHours ? { t: 'Open', c: 'good' } : { t: 'Closed for the night', c: 'mid' })
     : { t: r.kind === 'carPark' || r.kind === 'metro' || isHall(r.kind) ? 'Operating' : 'Occupied', c: 'good' };
   const train = r.kind === 'metro' ? w.trains.get(r.id) : undefined;
   const inside = r.inside ?? 0;
@@ -50,7 +47,9 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         <span class={`pill ${status.c}`}>{status.t}</span>
       </div>
       {r.noAccess && !isHall(r.kind) && <div class="callout bad">No route from the street. Connect this floor to the lobby with stairs or a lift.</div>}
-      {(tenant || venue) && (
+      <BusinessSection w={w} r={r} />
+      {run && <RunTabs w={w} r={r} />}
+      {(tenant || venue) && !run && (
         <section>
           <h4>{venue ? 'Business health' : 'Satisfaction'}</h4>
           <Bar value={r.status === 'vacant' ? sat.total : r.sat} label="satisfaction" />
@@ -69,10 +68,11 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         {venue && def.hours && <div><span>Hours</span><b>{String(def.hours[0]).padStart(2, '0')}:00–{def.hours[1]}:00</b></div>}
         {r.kind === 'carPark' && <div><span>Cars parked</span><b>{r.parked ?? 0} / {def.capacity}</b></div>}
         {r.kind === 'metro' && train && <div><span>Waiting to arrive</span><b>{train.queue.length} people</b></div>}
-        {def.rent > 0 && <div><span>Income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}
+        {def.rent > 0 && !run && <div><span>Rent income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}
+        {run && <div><span>Profit yesterday</span><b class={business.profitOf(r.bizY) < 0 ? 'neg' : ''}>{r.bizY ? money(business.profitOf(r.bizY)) : '—'}</b></div>}
         <div><span>Upkeep</span><b>{money(def.upkeep)}/day</b></div>
       </section>
-      {w.canToggleOpen(r) && r.status === 'vacant' && (
+      {w.canToggleOpen(r) && r.status === 'vacant' && !run && (
         <section>
           <h4>Market</h4>
           <div class="seg">
@@ -82,16 +82,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
           <p class="small muted">{r.closed ? 'No tenant will move in until you open it.' : 'Tenants can move in whenever they like the place.'}</p>
         </section>
       )}
-      {def.rent > 0 && (
-        <section>
-          <h4>Rent</h4>
-          <div class="seg">
-            {RENT_TIERS.map((t, i) => (
-              <button class={r.tier === i ? 'on' : ''} onClick={() => w.setTier(r.id, i as RentTier)} title={`Income ×${t.income}, satisfaction ${t.sat >= 0 ? '+' : ''}${t.sat}`}>{t.name}</button>
-            ))}
-          </div>
-        </section>
-      )}
+      {def.rent > 0 && !run && <RentSection w={w} r={r} />}
       <div class="insp-actions">
         {!isHall(r.kind) && (
           <button onClick={() => game.startMove(r.id)} disabled={!!moveBlock} title={moveBlock ?? `Move for ${money(w.moveCost(r))} plus any new floor`}>
@@ -286,7 +277,7 @@ export function Inspector() {
   // on phones the sheet would cover the floor and its ✓ bar while a resize waits for confirmation
   if (g.pendingConfirm && g.placement?.resize) return null;
   let body: preact.JSX.Element | null = null;
-  if (sel.kind === 'room') { const r = w.rooms.get(sel.id); if (r) body = <RoomView w={w} r={r} />; }
+  if (sel.kind === 'room') { const r = w.rooms.get(sel.id); if (r) body = <RoomView key={r.id} w={w} r={r} />; }
   if (sel.kind === 'transport') { const t = w.transports.get(sel.id); if (t) body = <TransportView w={w} tr={t} />; }
   if (sel.kind === 'person') { const p = w.persons.get(sel.id); if (p) body = <PersonView w={w} p={p} />; }
   if (sel.kind === 'strip') body = <StripView w={w} level={sel.level} />;

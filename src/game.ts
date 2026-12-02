@@ -7,6 +7,7 @@ import { ROOMS, isHall, type RoomKind } from './data/rooms';
 import { TRANSPORT, type TransportKind } from './data/transport';
 import { World, levelName, type Check, type SaveData } from './sim/world';
 import { catchUp, type AwayReport } from './sim/offline';
+import * as business from './sim/business';
 import { Renderer, type Quality } from './render/renderer';
 import type { Overlay } from './render/tower';
 import { cloud } from './save/cloud';
@@ -232,7 +233,12 @@ export class Game {
 
   /** Open or close an empty room for rent. */
   setRoomOpen(id: number, open: boolean) {
-    if (this.world.setRoomOpen(id, open)) { audio.play(open ? 'open' : 'close'); this.showToast(open ? 'Open for rent — tenants can move in.' : 'Taken off the market.'); }
+    const r = this.world.rooms.get(id);
+    const run = !!r && business.isRun(r);
+    if (this.world.setRoomOpen(id, open)) {
+      audio.play(open ? 'open' : 'close');
+      this.showToast(run ? (open ? 'Open for business.' : 'Closed until you reopen it.') : open ? 'Open for rent — tenants can move in.' : 'Taken off the market.');
+    }
   }
 
   /** Pick up an empty room to move it. */

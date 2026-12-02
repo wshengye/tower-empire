@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { STAR_RANKS } from '../data/stars';
 import { ROOMS, ROOM_ORDER } from '../data/rooms';
 import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
-import { MAX_FLOORS_BY_STAR } from '../data/balance';
+import { BALANCE, MAX_FLOORS_BY_STAR } from '../data/balance';
 import { durationText } from '../sim/time';
 import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
@@ -82,7 +82,7 @@ export function Modals() {
     return (
       <Modal>
         <h2>Tower Empire</h2>
-        <p>You've bought an empty lot in the heart of the city and $2,000,000 to spend. Build a vertical city, keep thousands of people moving, and climb to ★5.</p>
+        <p>You've bought an empty lot in the heart of the city and {money(BALANCE.START_FUNDS, false)} to spend. Build a vertical city, keep thousands of people moving, and climb to ★5.</p>
         <ol class="steps">
           <li><b>Paint a lobby</b> along the ground floor. People arrive from both ends.</li>
           <li><b>Add offices and apartments</b> above it.</li>

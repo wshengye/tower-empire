@@ -3,11 +3,13 @@
  * worked out in bulk rather than simulating every person.
  */
 import { BALANCE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall, isVenue } from '../data/rooms';
+import { ROOMS, isHall } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { DAY, HOUR } from './time';
 import type { World } from './world';
 import * as people from './people';
+import * as economy from './economy';
+import * as business from './business';
 
 export interface AwayReport {
   realSeconds: number;
@@ -26,8 +28,13 @@ export function catchUp(w: World, realSeconds: number): AwayReport | null {
     const def = ROOMS[r.kind];
     expenses += def.upkeep * days;
     if (r.status === 'vacant') continue;
-    income += def.rent * RENT_TIERS[r.tier].income * days;
-    if (isVenue(r.kind)) income += r.salesYesterday * (def.salesShare ?? 0) * days;
+    if (business.isRun(r)) {
+      // a business you run keeps trading roughly like yesterday
+      const y = r.bizY;
+      if (y) { income += y.revenue * days; expenses += (y.stock + y.wages + y.utilities) * days; }
+      continue;
+    }
+    if (def.rent) income += economy.fairRent(w, r).total * RENT_TIERS[r.tier].income * days;
   }
   for (const tr of w.transports.values()) {
     const def = TRANSPORT[tr.kind];
@@ -39,7 +46,7 @@ export function catchUp(w: World, realSeconds: number): AwayReport | null {
   // tenants come and go
   const hours = days * 24;
   for (const r of [...w.rooms.values()]) {
-    if (isHall(r.kind) || r.kind === 'carPark' || r.kind === 'metro' || r.noAccess) continue;
+    if (isHall(r.kind) || r.kind === 'carPark' || r.kind === 'metro' || r.noAccess || business.isRun(r)) continue;
     if (r.status === 'occupied' && r.sat < BALANCE.MOVE_OUT_BELOW && w.rng.chance(Math.min(0.9, days * 0.35))) {
       people.evictRoom(w, r);
       r.status = 'vacant'; r.occupants = []; r.lowDays = 0;

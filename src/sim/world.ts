@@ -1,14 +1,15 @@
-import { BALANCE, MAX_FLOORS_BY_STAR, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall, isVenue, type RoomKind } from '../data/rooms';
+import { BALANCE, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
+import { ROOMS, isHall, type RoomKind } from '../data/rooms';
 import { TRANSPORT, type TransportKind } from '../data/transport';
 import { MinHeap } from './heap';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
-import type { DayStats, Notice, Person, RentTier, Room, Strip, Transport } from './types';
+import type { DayStats, Notice, Person, RentTier, Room, Staff, Strip, Transport } from './types';
 import { RouteGraph } from './routing';
 import { LiftBank } from './lifts';
 import * as people from './people';
 import * as economy from './economy';
+import * as business from './business';
 
 export interface Check {
   ok: boolean;
@@ -32,7 +33,8 @@ type Listener = (type: string, payload?: unknown) => void;
 
 export const emptyLedger = (): Ledger => ({ income: {}, expenses: {}, visitors: 0, visitorScore: 0, visitorN: 0, waitSum: 0, waitN: 0 });
 
-export const SAVE_VERSION = 1;
+/** 2: real-world prices (old saves are scaled down), businesses you run, staff. */
+export const SAVE_VERSION = 2;
 
 export interface SaveData {
   v: number;
@@ -48,6 +50,7 @@ export interface SaveData {
   rooms: Room[];
   transports: Transport[];
   persons: Person[];
+  staff?: Staff[];
   stats: DayStats[];
   ledger: Ledger;
   savedAt: number;
@@ -68,6 +71,8 @@ export class World {
   rooms = new Map<number, Room>();
   transports = new Map<number, Transport>();
   persons = new Map<number, Person>();
+  /** Employees of the businesses you run. */
+  staff = new Map<number, Staff>();
   stats: DayStats[] = [];
   ledger: Ledger = emptyLedger();
   notices: Notice[] = [];
@@ -365,6 +370,10 @@ export class World {
   }
 
   private spend(amount: number, category: string) {
+    this.charge(amount, category);
+  }
+  /** Pay for something now, and book it in today's expenses. */
+  charge(amount: number, category: string) {
     this.funds -= amount;
     this.ledger.expenses[category] = (this.ledger.expenses[category] ?? 0) + amount;
   }
@@ -525,11 +534,11 @@ export class World {
     if (r) { r.tier = tier; this.stateVersion++; this.emit('changed'); }
   }
 
-  /** Put a room on the market or take it off. A leased room can't be closed. */
+  /** Put a room on the market or take it off (a leased room can't be closed). A business you run: open or shut it. */
   setRoomOpen(id: number, open: boolean): boolean {
     const r = this.rooms.get(id);
     if (!r || !this.canToggleOpen(r)) return false;
-    if (!open && r.status !== 'vacant') return false;
+    if (!open && r.status !== 'vacant' && !business.isRun(r)) return false;
     if (open) delete r.closed; else r.closed = true;
     this.stateVersion++;
     this.emit('changed');
@@ -596,6 +605,7 @@ export class World {
       }
     }
     people.evictRoom(this, r);
+    for (const s of business.staffOf(this, id)) business.fire(this, s.id);
     const g = this.grid.get(r.level)!;
     for (let i = r.x; i < r.x + r.w; i++) g[i] = 0;
     this.rooms.delete(id);
@@ -693,6 +703,7 @@ export class World {
     }
     people.spawnVisitors(this, dt);
     people.updateMetro(this, dt);
+    business.update(this, dt);
     for (const b of this.banks.values()) b.update(dt, this);
     people.updateAgents(this, dt);
   }
@@ -706,8 +717,8 @@ export class World {
     const strips: [number, number, number][] = [];
     for (const [l, s] of this.strips) strips.push([l, s.x0, s.x1]);
     const rooms = [...this.rooms.values()].map((r) => {
-      const { inside, noAccess, parked, ...rest } = r;
-      void inside; void noAccess; void parked;
+      const { inside, noAccess, parked, serveTokens, ...rest } = r;
+      void inside; void noAccess; void parked; void serveTokens;
       return { ...rest, occupants: [...r.occupants] };
     });
     const persons: Person[] = [];
@@ -721,7 +732,7 @@ export class World {
       v: SAVE_VERSION, name: this.name, t: this.t, funds: this.funds, stars: this.stars, reputation: this.reputation,
       rng: this.rng.state, nextId: this.nextId, bankruptDays: this.bankruptDays,
       strips, rooms: rooms as Room[], transports: this.transports.size ? [...this.transports.values()].map((t) => ({ ...t, disabledStops: [...t.disabledStops] })) : [],
-      persons, stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
+      persons, staff: [...this.staff.values()].map((x) => ({ ...x })), stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
     };
   }
 
@@ -740,12 +751,26 @@ export class World {
     for (const t of d.transports) w.transports.set(t.id, t);
     w.rebuildTransportGrid();
     for (const p of d.persons) w.persons.set(p.id, { ...p, where: p.where === 'moving' ? 'outside' : p.where });
+    for (const s of d.staff ?? []) if (w.rooms.has(s.roomId)) w.staff.set(s.id, { ...s });
     w.stats = d.stats ?? [];
     w.ledger = d.ledger ?? emptyLedger();
+    if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
     w.resync();
     return w;
+  }
+
+  /** Version-1 saves used inflated prices: scale every amount down to real-world money. */
+  private migrateMoney() {
+    const k = OLD_MONEY_SCALE;
+    this.funds /= k;
+    const scale = (o: Record<string, number>) => { for (const key of Object.keys(o)) o[key] /= k; };
+    for (const s of this.stats) { s.income /= k; s.expenses /= k; scale(s.breakdown); }
+    scale(this.ledger.income); scale(this.ledger.expenses);
+    for (const r of this.rooms.values()) { r.salesToday /= k; r.salesYesterday /= k; r.mode = 'lease'; }
+    for (const t of this.transports.values()) t.builtCost = this.transportCost(t.kind, t.bottom, t.top, t.cars);
+    this.notify('info', 'Prices are now real-world: rents, wages and build costs were rescaled, and your funds with them. You can now run your own shops and restaurants.');
   }
 
   /** Put everyone where their schedule says they should be, and plan the rest of today. */
@@ -773,12 +798,10 @@ export class World {
 
   // helpers used by UI
   tierIncome(r: Room) { return RENT_TIERS[r.tier].income; }
+  /** Rent a leased unit pays per day at its rent level (0 if empty, or a business you run). */
   roomIncomePerDay(r: Room): number {
-    const def = ROOMS[r.kind];
-    if (r.status === 'vacant') return 0;
-    let v = def.rent * this.tierIncome(r);
-    if (isVenue(r.kind)) v += r.salesYesterday * (def.salesShare ?? 0);
-    return v;
+    if (r.status === 'vacant' || business.isRun(r) || !ROOMS[r.kind].rent) return 0;
+    return economy.fairRent(this, r).total * this.tierIncome(r);
   }
   dayLength() { return DAY; }
 }

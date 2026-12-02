@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { World } from './world';
+import { BALANCE } from '../data/balance';
 import { DAY, at } from './time';
 import { RouteGraph } from './routing';
 
@@ -163,7 +164,7 @@ describe('moving and opening rooms', () => {
     expect(w.roomAt(1, 0)).toBeUndefined(); // old spot is now bare floor
     expect(w.hasSlab(1, 0)).toBe(true);
     expect(w.roomAt(1, 8)?.id).toBe(r.id);
-    expect(funds - w.funds).toBe(w.moveCost(r) + 6 * 1000); // fee + 6 new floor tiles
+    expect(funds - w.funds).toBe(w.moveCost(r) + 6 * BALANCE.SLAB_COST); // fee + 6 new floor tiles
     ok(w.checkMove(r.id, 1, 3)); // may overlap its own old spot
     expect(w.undo()).toBe(true);
     expect(r.x).toBe(0);

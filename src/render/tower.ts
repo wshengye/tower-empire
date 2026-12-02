@@ -9,6 +9,7 @@ import { TRANSPORT } from '../data/transport';
 import { hash } from '../sim/rng';
 import { roomPoint } from '../sim/people';
 import { computeSat } from '../sim/economy';
+import * as business from '../sim/business';
 import type { Person, Room } from '../sim/types';
 import type { World } from '../sim/world';
 import { glow, loadModel, patchEmissive, type Model, type Part } from './assets';
@@ -353,7 +354,7 @@ export class TowerView {
     const moods: { r: Room; mood: RoomMood }[] = [];
     for (const r of w.rooms.values()) {
       const def = ROOMS[r.kind];
-      const mood = roomMood(r, h);
+      const mood = roomMood(r, h, isVenue(r.kind) && r.status !== 'vacant' ? business.isOpenNow(w, r, h) : undefined);
       if (!isHall(r.kind)) moods.push({ r, mood });
       let asset = def.asset;
       if (isHall(r.kind)) {
@@ -616,7 +617,9 @@ export class TowerView {
             seen.add(pid);
           });
         }
-        for (const s of staffPoses(r, w.t)) putPose(this.staffPerson(s.seed), s.pose);
+        const run = business.isRun(r);
+        const duty = run ? business.staffOf(w, r.id).filter((s) => business.onDuty(w, s)).length : undefined;
+        for (const s of staffPoses(r, w.t, business.isOpenNow(w, r), duty)) putPose(this.staffPerson(s.seed), s.pose);
       }
     }
     for (const pid of this.roomPos.keys()) if (!seen.has(pid)) this.roomPos.delete(pid);

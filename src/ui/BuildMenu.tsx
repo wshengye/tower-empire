@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { ROOMS, ROOM_ORDER, type RoomCategory } from '../data/rooms';
 import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
 import { BALANCE } from '../data/balance';
+import { BUSINESS } from '../data/business';
 import { money, useGame } from './hooks';
 
 type Tab = 'transport' | RoomCategory | 'floor';
@@ -63,9 +64,9 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
             <div class="card-title">{d.name}</div>
             <div class="card-meta">
               {locked ? `🔒 ★${d.unlockStar}` : `${money(d.cost)}${d.paint ? '/tile' : ''} · ${d.tiles * BALANCE.TILE_M} m`}
-              {!locked && d.rent > 0 && <> · rent {money(d.rent)}/d</>}
+              {!locked && d.rent > 0 && <> · rent {money(d.rent)}{d.rentPerCustomer ? '+' : ''}/d</>}
             </div>
-            <div class="card-blurb">{d.blurb}</div>
+            <div class="card-blurb">{d.blurb}{BUSINESS[k] ? ' Lease it out or run it yourself.' : ''}</div>
           </div>
         </button>,
       );
