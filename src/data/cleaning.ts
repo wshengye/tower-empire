@@ -1,0 +1,62 @@
+/**
+ * CLEANING — how fast places get dirty and how fast cleaners clean them.
+ *
+ * Dirt runs from 0 (spotless) to 100 (filthy). Homes are cleaned by their residents, so only
+ * offices, shops, cafés, restaurants, lobbies, car parks and the metro collect dirt.
+ * Dirty places put people off: see NOTICE_FROM and the *_PENALTY values.
+ */
+import type { RoomKind } from './rooms';
+
+export interface Shift { id: 'night' | 'early' | 'late'; name: string; from: number; to: number }
+
+export const CLEANING = {
+  /** Dirt each customer leaves behind, by business type. A busy café gets about 60 dirtier a day. */
+  PER_CUSTOMER: { cafe: 0.8, restaurant: 0.6, shop: 0.4, foodCourt: 0.3 } as Partial<Record<RoomKind, number>>,
+  /** Offices: dirt per worker for each hour they're at their desk (6 workers × 9 h ≈ 50 a day). */
+  PER_WORKER_HOUR: 0.9,
+  /** Ground-floor lobby: dirt per person walking in or out, for a 30-tile lobby. Smaller lobbies get dirty faster. */
+  LOBBY_PER_PERSON: 0.12,
+  /** Places that get dirty on their own, per day. */
+  PER_DAY: { carPark: 25, metro: 30, skyLobby: 12 } as Partial<Record<RoomKind, number>>,
+
+  /** How fast a cleaner works: dirt removed per game minute in a 4-tile room (a 12-tile room takes 3× as long). */
+  RATE_PER_MIN: 2.5,
+  /** Cleaners only bother with places dirtier than this. */
+  MIN_DIRT: 12,
+  /** People start to notice dirt above this level. */
+  NOTICE_FROM: 25,
+  /** Satisfaction lost per point of dirt above NOTICE_FROM (offices, businesses), and for a grubby lobby (everyone). */
+  ROOM_PENALTY: 0.35,
+  LOBBY_PENALTY: 0.15,
+  /** Customers avoid dirty places: at 100 dirt, half as many choose it. */
+  FOOTFALL_LOSS: 0.5,
+
+  /** In-house cleaners (need a Janitor's Room): wage per hour on shift, and how many one room can hold. */
+  WAGE: 16,
+  PER_ROOM: 4,
+  /** Letting a cleaner go costs this many hours of their wage. */
+  SEVERANCE_HOURS: 8,
+  /** Contract cleaners: charged per cleaner for every hour of their shift. */
+  CONTRACT_RATE: 28,
+  CONTRACT_MAX: 12,
+  /** Shifts (24h clock). Night shifts clean while offices and shops are empty. */
+  SHIFTS: [
+    { id: 'night', name: 'Night 22–06', from: 22, to: 6 },
+    { id: 'early', name: 'Early 06–14', from: 6, to: 14 },
+    { id: 'late', name: 'Late 14–22', from: 14, to: 22 },
+  ] as Shift[],
+};
+
+/** Does this room collect dirt? */
+export function getsDirty(k: RoomKind): boolean {
+  return k === 'office' || k === 'lobby' || k in CLEANING.PER_CUSTOMER || k in CLEANING.PER_DAY;
+}
+
+export function shiftDef(id: Shift['id']): Shift {
+  return CLEANING.SHIFTS.find((s) => s.id === id) ?? CLEANING.SHIFTS[0];
+}
+
+/** Is hour h inside the shift (shifts can wrap past midnight)? */
+export function inShift(s: Shift, h: number): boolean {
+  return s.from < s.to ? h >= s.from && h < s.to : h >= s.from || h < s.to;
+}

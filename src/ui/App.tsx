@@ -10,13 +10,14 @@ import { MenuPanel } from './Menu';
 import { Modals } from './Modals';
 import { FinancePanel, OverlayPanel, RanksPanel } from './Panels';
 import { TopBar } from './TopBar';
+import { CleaningPanel } from './CleaningView';
 import { Icon } from './Icons';
 import { isMobile, useGame } from './hooks';
 
-type PanelId = 'build' | 'overlays' | 'finance' | 'ranks' | 'menu' | 'feed' | null;
+type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'menu' | 'feed' | null;
 
 const TITLES: Record<Exclude<PanelId, null>, string> = {
-  build: 'Build', overlays: 'Views', finance: 'Finances', ranks: 'Star rank', menu: 'Menu', feed: 'Advisor',
+  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', menu: 'Menu', feed: 'Advisor',
 };
 
 function ToolLabel() {
@@ -129,6 +130,7 @@ export function App() {
         {btn('demolish', <Icon.demolish />, 'Demolish', () => { g.setTool(tool === 'demolish' ? { kind: 'inspect' } : { kind: 'demolish' }); setPanel(null); }, tool === 'demolish')}
         {btn('overlays', <Icon.layers />, 'Views', () => toggle('overlays'), panel === 'overlays' || g.overlay !== 'none')}
         {!mobile && btn('finance', <Icon.chart />, 'Finances', () => toggle('finance'), panel === 'finance')}
+        {!mobile && btn('cleaning', <Icon.clean />, 'Cleaning', () => toggle('cleaning'), panel === 'cleaning')}
         {!mobile && btn('ranks', <Icon.star />, 'Rank', () => toggle('ranks'), panel === 'ranks')}
         {!mobile && btn('feed', <Icon.bell />, 'Advisor', () => toggle('feed'), panel === 'feed')}
         {btn('menu', <Icon.menu />, mobile ? 'More' : 'Menu', () => toggle('menu'), panel === 'menu')}
@@ -143,6 +145,7 @@ export function App() {
             {mobile && panel === 'menu' && (
               <div class="mini-tabs">
                 <button onClick={() => setPanel('finance')}>Finances</button>
+                <button onClick={() => setPanel('cleaning')}>Cleaning</button>
                 <button onClick={() => setPanel('ranks')}>Rank</button>
                 <button onClick={() => setPanel('feed')}>Advisor</button>
               </div>
@@ -152,6 +155,7 @@ export function App() {
           {panel === 'build' && <BuildMenu onPicked={closeOnMobile} />}
           {panel === 'overlays' && <OverlayPanel onPicked={closeOnMobile} />}
           {panel === 'finance' && <FinancePanel />}
+          {panel === 'cleaning' && <CleaningPanel />}
           {panel === 'ranks' && <RanksPanel />}
           {panel === 'menu' && <MenuPanel />}
           {panel === 'feed' && <Feed />}

@@ -1,0 +1,127 @@
+/**
+ * Cleaning in the UI: a room's cleanliness, the Janitor's Room (hire in-house cleaners and pick
+ * their shifts), and the Cleaning panel (how clean the tower is, contract cleaners by the hour).
+ */
+import { CLEANING, getsDirty, shiftDef } from '../data/cleaning';
+import { isHall } from '../data/rooms';
+import * as cleaning from '../sim/cleaning';
+import type { Room, ShiftId } from '../sim/types';
+import { levelName, type World } from '../sim/world';
+import { audio } from '../audio';
+import { game } from '../game';
+import { money, useGame } from './hooks';
+import { Bar } from './Meter';
+import { cents } from './BusinessView';
+
+function cleanWord(d: number): string {
+  return d < 10 ? 'Spotless' : d < CLEANING.NOTICE_FROM ? 'Clean' : d < 50 ? 'Needs a clean' : d < 75 ? 'Dirty' : 'Filthy';
+}
+
+/** Cleanliness of one room (or the lobby on this floor). */
+export function CleanSection({ w, r }: { w: World; r: Room }) {
+  if (!getsDirty(r.kind)) return null;
+  const d = cleaning.dirtOf(w, r);
+  const who = [...w.cleanerPids].map((pid) => w.persons.get(pid)).find((p) => p?.task !== undefined && (p.task === r.id || (isHall(r.kind) && p.task === cleaning.lobbyKey(r.level))));
+  return (
+    <section>
+      <h4>Cleanliness · {cleanWord(d)}</h4>
+      <Bar value={100 - d} label="cleanliness" />
+      <p class="small muted">
+        {who ? `${who.contract ? 'A contract cleaner' : who.name} is ${who.where === 'room' ? 'cleaning it now' : 'on the way'}.`
+          : d >= CLEANING.NOTICE_FROM ? 'People are starting to notice. Hire cleaners from a Janitor\'s Room, or book contract cleaners in the Cleaning panel.'
+          : isHall(r.kind) ? 'Lobbies get dirty with foot traffic.' : 'Gets dirty with use. Cleaners come by when it needs it.'}
+      </p>
+    </section>
+  );
+}
+
+const ShiftPick = ({ value, onPick, label }: { value: ShiftId; onPick: (s: ShiftId) => void; label: string }) => (
+  <div class="seg shifts" role="group" aria-label={label}>
+    {CLEANING.SHIFTS.map((s) => <button class={value === s.id ? 'on' : ''} aria-pressed={value === s.id} onClick={() => onPick(s.id)}>{s.name}</button>)}
+  </div>
+);
+
+/** A Janitor's Room: its in-house cleaners. */
+export function JanitorSection({ w, r }: { w: World; r: Room }) {
+  const team = cleaning.cleanersOf(w, r.id);
+  const hire = (shift: ShiftId) => {
+    const c = cleaning.hireCleaner(w, r.id, shift);
+    if (typeof c === 'string') { game.showToast(c); return; }
+    audio.play('moveIn');
+    game.showToast(`${c.name} joined as a cleaner (${shiftDef(shift).name}).`);
+  };
+  return (
+    <section>
+      <div class="role-head"><h4>Cleaners</h4><span class="small muted">{team.length} / {CLEANING.PER_ROOM}</span></div>
+      <p class="small muted">In-house cleaners cost {cents(CLEANING.WAGE)}/h on shift, against {cents(CLEANING.CONTRACT_RATE)}/h for contract cleaners. Night shifts clean while offices and shops are empty.</p>
+      {team.map((c) => {
+        const p = c.personId !== undefined ? w.persons.get(c.personId) : undefined;
+        const doing = p ? cleaning.activity(w, p) ?? (p.where === 'outside' ? 'Off shift' : p.where === 'room' && p.roomId === r.id ? 'Waiting for work' : 'On the way') : 'Off shift';
+        return (
+          <div class="staff">
+            <div class="staff-top"><b>{c.name}</b><span class="small muted" style={{ marginLeft: 'auto' }}>{doing}</span></div>
+            <ShiftPick value={c.shift} label={`${c.name}'s shift`} onPick={(s) => cleaning.setShift(w, c.id, s)} />
+            <div class="staff-row">
+              <span class="small muted">{cents(c.wage)}/h · {money(c.wage * 8)} a shift</span>
+              <button class="danger" style={{ marginLeft: 'auto' }} onClick={() => { cleaning.fireCleaner(w, c.id); game.showToast(`${c.name} was let go (${money(c.wage * CLEANING.SEVERANCE_HOURS)} severance).`); }}>
+                Let go ({money(c.wage * CLEANING.SEVERANCE_HOURS)})
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      {team.length < CLEANING.PER_ROOM && (
+        <div class="row">
+          <span class="small muted">Hire for:</span>
+          {CLEANING.SHIFTS.map((s) => <button onClick={() => hire(s.id)}>+ {s.name.split(' ')[0]}</button>)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** The Cleaning panel: how clean the tower is, who cleans it, and contract cleaners. */
+export function CleaningPanel() {
+  const g = useGame(['tick']);
+  const w = g.world;
+  const avg = cleaning.averageDirt(w);
+  const places = cleaning.dirtyPlaces(w).slice(0, 6);
+  const inHouse = [...w.cleaners.values()];
+  const rooms = [...w.rooms.values()].filter((r) => r.kind === 'janitor');
+  const byShift = CLEANING.SHIFTS.map((s) => ({ s, n: inHouse.filter((c) => c.shift === s.id).length }));
+  const c = w.contract;
+  const perDay = inHouse.reduce((t, x) => t + x.wage * 8, 0) + c.count * CLEANING.CONTRACT_RATE * 8;
+  return (
+    <div class="panel-body">
+      <section>
+        <h4>Tower cleanliness · {cleanWord(avg)}</h4>
+        <Bar value={100 - avg} label="tower cleanliness" />
+        {places.length > 0 ? (
+          <ul class="breakdown">
+            {places.map((p) => (
+              <li><button class="link" onClick={() => game.focusOn(p.level, p.x)}>{p.label}, {levelName(p.level)}</button><b class={p.dirt >= CLEANING.NOTICE_FROM ? 'neg' : ''}>{cleanWord(p.dirt)}</b></li>
+            ))}
+          </ul>
+        ) : <p class="small muted">Nothing needs cleaning yet.</p>}
+      </section>
+      <section>
+        <h4>In-house cleaners</h4>
+        {rooms.length ? (
+          <p class="small">{inHouse.length} cleaner{inHouse.length === 1 ? '' : 's'} in {rooms.length} Janitor's Room{rooms.length === 1 ? '' : 's'}{inHouse.length ? `: ${byShift.filter((x) => x.n).map((x) => `${x.n} ${x.s.name.split(' ')[0].toLowerCase()}`).join(', ')}` : ''}. Hire more by selecting a Janitor's Room.</p>
+        ) : <p class="small muted">Build a Janitor's Room (Build → Services) to hire your own cleaners at {cents(CLEANING.WAGE)}/h.</p>}
+      </section>
+      <section>
+        <h4>Contract cleaners</h4>
+        <p class="small muted">Booked from an agency at {cents(CLEANING.CONTRACT_RATE)}/h each for every hour of their shift.</p>
+        <div class="stepper">
+          <button onClick={() => cleaning.setContract(w, c.count - 1)} disabled={c.count <= 0} aria-label="Fewer contract cleaners">−</button>
+          <b>{c.count}</b>
+          <button onClick={() => cleaning.setContract(w, c.count + 1)} disabled={c.count >= CLEANING.CONTRACT_MAX} aria-label="More contract cleaners">+</button>
+          <span class="muted">{c.count ? `${money(c.count * CLEANING.CONTRACT_RATE * 8)} a day` : 'none booked'}</span>
+        </div>
+        <ShiftPick value={c.shift} label="Contract shift" onPick={(s) => cleaning.setContract(w, c.count, s)} />
+      </section>
+      <p class="small muted">Cleaning costs about {money(perDay)} a day. Dirty offices and shops lose tenants and customers; a grubby lobby puts everyone off.</p>
+    </div>
+  );
+}

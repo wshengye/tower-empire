@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHall, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isHall, isOperated, isVenue, type RoomKind } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { hash } from '../sim/rng';
 import { roomPoint } from '../sim/people';
@@ -16,14 +16,16 @@ import { glow, loadModel, patchEmissive, type Model, type Part } from './assets'
 import { cityGlow } from './environment';
 import { InstancedModel } from './instanced';
 import { HOUR, hourOf } from '../sim/time';
-import { homePool, personPose, setAnchors, spillPool, staffPoses, hasLife, type Anchor, type Pose } from './roomlife';
+import { cleanerPose, homePool, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, type Anchor, type Pose } from './roomlife';
+import { DirtFx } from './dirtfx';
+import * as cleaning from '../sim/cleaning';
 import { RoomFx, roomMood, type RoomMood } from './roomfx';
 import { BuildFx } from './buildfx';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
 
-export type Overlay = 'none' | 'satisfaction' | 'stress' | 'traffic' | 'noise';
+export type Overlay = 'none' | 'satisfaction' | 'stress' | 'traffic' | 'noise' | 'dirt';
 
 export interface View { cx: number; cy: number; halfW: number; halfH: number; dist: number; quality: 'low' | 'medium' | 'high' }
 
@@ -31,6 +33,8 @@ const TOPS = ['#2d3e57', '#e8e4dc', '#7b2d3a', '#2f6b5e', '#d9a441', '#3b4f9a', 
 const BOTTOMS = ['#22262e', '#3a4255', '#5a5146', '#1b2a3d', '#6e6e72', '#2e2a26', '#4b3b2f', '#8a8478'];
 const SKINS = ['#f1d3bd', '#e0b593', '#c99572', '#a8714f', '#7d5038', '#5a3a28'];
 const HAIR = ['#1c1714', '#3b2a1e', '#6b4a2f', '#a07a4c', '#d8c091', '#8c8c8c', '#2a1a12'];
+/** Work clothes: staff of businesses you run (by business), and cleaners. */
+const UNIFORM: Record<string, string> = { cafe: '#2f5d50', restaurant: '#1d1f24', shop: '#e8e4dc', foodCourt: '#b23a32', cleaner: '#2a9d8f' };
 const CAR_PAINT = ['#e9ecef', '#1b1f24', '#7d8793', '#9c1f2b', '#1f4b7a', '#2e5e4e', '#c9a227', '#5b5f66'];
 
 const tmpM = new THREE.Matrix4();
@@ -61,6 +65,8 @@ export class TowerView {
   private person?: InstancedModel;
   private car?: InstancedModel;
   private train?: InstancedModel;
+  private cart?: InstancedModel;
+  private dirt: DirtFx;
   private facade?: THREE.Mesh;
   private facadeMat: THREE.MeshStandardMaterial;
   private overlayMesh: THREE.InstancedMesh;
@@ -98,6 +104,7 @@ export class TowerView {
     parent.add(this.group);
     this.group.add(this.structure);
     this.fx = new RoomFx(this.group);
+    this.dirt = new DirtFx(this.group);
     this.build = new BuildFx(this.group);
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#0d1b24', emissive: '#6fb9d8', emissiveIntensity: 0.4, roughness: 0.3 });
     patchEmissive(this.trimMat);
@@ -180,7 +187,7 @@ export class TowerView {
       this.models.set(m.name, m);
       this.rooms.set(m.name, new InstancedModel(m, this.group, 32, { receiveShadow: true }));
     });
-    const [crown, shaft, doors, cabin, cabinX, stairs, esc, person, car, train] = await Promise.all([
+    const [crown, shaft, doors, cabin, cabinX, stairs, esc, person, car, train, cart] = await Promise.all([
       loadModel('roof_crown', { size: [T, 1.5, 0.6], color: '#4b5563' }),
       loadModel('elevator_shaft', { size: [4, F, D], color: '#2b3038' }),
       loadModel('elevator_doors', { size: [4, 2.6, 0.3], color: '#9aa4ae' }),
@@ -191,9 +198,10 @@ export class TowerView {
       loadModel('person', { size: [0.5, 1.75, 0.3], color: '#d0d4da' }),
       loadModel('car', { size: [4.6, 1.45, 1.9], color: '#9aa3ad' }),
       loadModel('metro_train', { size: [40, 3.6, 3], color: '#d8dde3' }),
+      loadModel('cleaning_cart', { size: [0.9, 1.1, 0.5], color: '#3a8fb7' }),
     ]);
     // placeholder fixes: cabins/people/cars use bottom-centre origins
-    for (const m of [cabin, cabinX, person, car, train, crown]) {
+    for (const m of [cabin, cabinX, person, car, train, crown, cart]) {
       if (m.placeholder) for (const p of m.parts) p.geometry.translate(-m.size.x / 2, 0, m.size.z / 2);
     }
     if (doors.placeholder) for (const p of doors.parts) p.geometry.translate(0, 0, D - 1.2);
@@ -208,6 +216,7 @@ export class TowerView {
     for (const mesh of this.person.meshes) this.patchWalk(mesh.material as THREE.MeshStandardMaterial);
     this.car = new InstancedModel(car, this.group, 32);
     this.train = new InstancedModel(train, this.group, 2);
+    this.cart = new InstancedModel(cart, this.group, 16, { castShadow: true });
     this.version = -1;
   }
 
@@ -426,6 +435,7 @@ export class TowerView {
     this.updatePeople(w, view);
     this.updateVehicles(w);
     this.updateOverlay(w);
+    this.dirt.update(w, dt, view.dist < 260 && this.overlay === 'none');
     this.updateSelection(w);
     this.fx.update(dt, this.personAnim.getElapsed(), view.dist < 200);
     this.build.updateGuide(w, this.buildMode);
@@ -501,12 +511,17 @@ export class TowerView {
     return p;
   }
 
+  /** Room kind by id, refreshed each frame for staff uniforms. */
+  private workKind = new Map<number, string>();
+
   private personColor(p: Person) {
     const stressMode = this.overlay === 'stress';
     const h = p.look;
+    const uniform = p.kind === 'cleaner' ? UNIFORM.cleaner : p.kind === 'staff' && p.work !== undefined ? UNIFORM[this.workKind.get(p.work) ?? ''] : undefined;
     return (part: Part, out: THREE.Color) => {
       if (stressMode && (part.name.includes('top') || part.name.includes('bottom'))) { heat(100 - p.stress, out); return; }
-      if (part.name.includes('top')) out.set(TOPS[h % TOPS.length]);
+      if (part.name.includes('top') && uniform) out.set(uniform);
+      else if (part.name.includes('top')) out.set(TOPS[h % TOPS.length]);
       else if (part.name.includes('bottom')) out.set(BOTTOMS[(h >> 4) % BOTTOMS.length]);
       else if (part.name.toLowerCase().includes('skin')) out.set(SKINS[(h >> 8) % SKINS.length]);
       else if (part.name.toLowerCase().includes('hair')) out.set(HAIR[(h >> 12) % HAIR.length]);
@@ -517,10 +532,20 @@ export class TowerView {
 
   private updatePeople(w: World, view: View) {
     const im = this.person!;
-    im.begin();
+    const cart = this.cart!;
+    im.begin(); cart.begin();
     const show = view.dist < 340;
-    im.visible = show;
-    if (!show) { im.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
+    im.visible = show; cart.visible = show;
+    if (!show) { im.end(); cart.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
+    this.workKind.clear();
+    for (const r of w.rooms.values()) if (business.isRun(r)) this.workKind.set(r.id, r.kind);
+    /** A cleaner's trolley, beside or ahead of them. */
+    const putCart = (x: number, y: number, z: number, facing: number) => {
+      if (!visible(x, y)) return;
+      tmpQ.setFromAxisAngle(UP, facing >= 0 ? 0 : Math.PI);
+      tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.set(1, 1, 1));
+      cart.add(tmpM, (p, out) => { if (p.role === 'tint' || p.name === 'placeholder') out.set('#3a8fb7'); else out.setRGB(1, 1, 1); });
+    };
     const t = this.personAnim.getElapsed();
     const x0 = view.cx - view.halfW - 4, x1 = view.cx + view.halfW + 4;
     const y0 = view.cy - view.halfH - 6, y1 = view.cy + view.halfH + 6;
@@ -563,6 +588,7 @@ export class TowerView {
       if (!p || !a) continue;
       if (a.phase === 'walk') {
         place(p, a.x, a.level * F, 1 + a.lane * 0.45, a.facing, true);
+        if (p.kind === 'cleaner') putCart(a.x + a.facing * 0.85, a.level * F, 1 + a.lane * 0.45, a.facing);
       } else if (a.phase === 'stairs') {
         const f = Math.min(1, (a.sT ?? 0) / (a.sDur ?? 1));
         const x = (a.sFromX ?? a.x) + ((a.sToX ?? a.x) - (a.sFromX ?? a.x)) * f;
@@ -578,8 +604,11 @@ export class TowerView {
     seen.clear();
     if (view.dist < 260) {
       const byRoom = new Map<number, number[]>();
+      const staffIn = new Map<number, Person[]>();
       for (const p of w.persons.values()) {
         if (p.where !== 'room' || p.roomId === undefined) continue;
+        if (p.kind === 'cleaner') continue; // drawn below, with their trolley
+        if (p.kind === 'staff') { let s = staffIn.get(p.roomId); if (!s) { s = []; staffIn.set(p.roomId, s); } s.push(p); continue; }
         let a = byRoom.get(p.roomId);
         if (!a) { a = []; byRoom.set(p.roomId, a); }
         a.push(p.id);
@@ -617,14 +646,36 @@ export class TowerView {
             seen.add(pid);
           });
         }
-        const run = business.isRun(r);
-        const duty = run ? business.staffOf(w, r.id).filter((s) => business.onDuty(w, s)).length : undefined;
-        for (const s of staffPoses(r, w.t, business.isOpenNow(w, r), duty)) putPose(this.staffPerson(s.seed), s.pose);
+        if (business.isRun(r)) {
+          // your own staff, at the counter while they're in (they commute, so they arrive before opening)
+          const team = (staffIn.get(r.id) ?? []).sort((a, b) => a.id - b.id);
+          staffPoses(r, w.t, true, team.length).forEach((s, k) => putPose(team[k], s.pose));
+        } else for (const s of staffPoses(r, w.t, business.isOpenNow(w, r))) putPose(this.staffPerson(s.seed), s.pose);
+      }
+      // cleaners: mopping the place they're cleaning, or waiting in the janitor's room
+      let rest = 0;
+      for (const pid of w.cleanerPids) {
+        const p = w.persons.get(pid);
+        if (!p || p.where !== 'room' || p.roomId === undefined) continue;
+        const r = w.rooms.get(p.roomId);
+        if (!r) continue;
+        if (r.kind === 'janitor') {
+          const pose = restPose(r, rest++);
+          if (pose && visible(pose.x, pose.y)) putPose(p, pose);
+          continue;
+        }
+        let xa = r.x * T, xb = (r.x + r.w) * T;
+        if (isHall(r.kind)) { const st = w.strips.get(r.level); if (st) { xa = st.x0 * T; xb = st.x1 * T; } }
+        const { pose, facing } = cleanerPose(p.id, w.t, r.level, xa, xb);
+        if (!visible(pose.x, pose.y)) continue;
+        putPose(p, pose);
+        putCart(pose.x + facing * 0.85, pose.y, pose.z, facing);
+        seen.add(pid);
       }
     }
     for (const pid of this.roomPos.keys()) if (!seen.has(pid)) this.roomPos.delete(pid);
     this.visiblePeople = im.size;
-    im.end();
+    im.end(); cart.end();
   }
 
   private updateVehicles(w: World) {
@@ -667,7 +718,7 @@ export class TowerView {
     };
     if (this.overlay === 'satisfaction' || this.overlay === 'noise') {
       for (const r of w.rooms.values()) {
-        if (isHall(r.kind) || r.kind === 'carPark' || r.kind === 'metro') continue;
+        if (isOperated(r.kind)) continue;
         if (r.status === 'vacant') { col.setRGB(0.35, 0.38, 0.45); }
         else if (this.overlay === 'satisfaction') heat(r.sat, col);
         else {
@@ -675,6 +726,19 @@ export class TowerView {
           heat(100 + noise * 4, col);
         }
         put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + ROOM_H - 0.05, 0.03, col);
+      }
+    } else if (this.overlay === 'dirt') {
+      for (const r of w.rooms.values()) {
+        if (r.kind === 'apartment' || r.kind === 'janitor' || isHall(r.kind)) continue;
+        heat(100 - cleaning.dirtOf(w, r), col);
+        put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + ROOM_H - 0.05, 0.03, col);
+      }
+      for (const [level, d] of w.hallDirt) {
+        heat(100 - d, col);
+        for (let x = (w.strips.get(level)?.x0 ?? 0); x < (w.strips.get(level)?.x1 ?? 0); x++) {
+          const r = w.roomAt(level, x);
+          if (r && isHall(r.kind) && !w.transportAt(level, x)) put(x * T + 0.02, (x + 1) * T - 0.02, level * F + 0.05, level * F + 0.9, 0.03, col);
+        }
       }
     } else if (this.overlay === 'traffic') {
       for (const b of w.banks.values()) {

@@ -195,3 +195,29 @@ export function staffPoses(r: Room, t: number, open: boolean, onDuty?: number): 
     return { pose: still(r, b), seed };
   });
 }
+
+/**
+ * A cleaner at work: pushes their cart slowly along the front of the room (or a lobby span
+ * x0..x1 in metres), stopping now and then to scrub a spot.
+ */
+export function cleanerPose(pid: number, t: number, level: number, x0: number, x1: number): { pose: Pose; facing: 1 | -1 } {
+  const span = Math.max(0.5, x1 - x0 - 1.6);
+  const speed = 0.45;
+  const P = (span / speed) * 2 + 8; // there and back, with two 4-second stops
+  const s = (t + hash(pid) * P) % P;
+  const leg = span / speed;
+  let f: number, facing: 1 | -1 = 1, moving = true;
+  if (s < 4) { f = 0; moving = false; }
+  else if (s < 4 + leg) { f = (s - 4) / leg; }
+  else if (s < 8 + leg) { f = 1; moving = false; facing = -1; }
+  else { f = 1 - (s - 8 - leg) / leg; facing = -1; }
+  const z = -1.4 - hash(pid * 5) * 1.6;
+  return { pose: { x: x0 + 0.8 + f * span, y: level * F, z, yaw: moving ? (facing > 0 ? Math.PI / 2 : -Math.PI / 2) : 0, sit: false, moving, busy: moving ? 0 : 0.5 }, facing };
+}
+
+/** Someone resting at their base (a cleaner in the janitor's room): the k-th spot of the room's anchors. */
+export function restPose(r: Room, k: number): Pose | null {
+  const l = lists(r.kind);
+  if (!l || !l.all.length) return null;
+  return still(r, l.all[k % l.all.length]);
+}

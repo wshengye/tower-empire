@@ -12,6 +12,8 @@ import type { LiftBank } from './lifts';
 import type { RouteTree, Source } from './routing';
 import { randomName } from './names';
 import * as business from './business';
+import * as cleaning from './cleaning';
+import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 
 const T = BALANCE.TILE_M;
 const FOOD: RoomKind[] = ['cafe', 'restaurant', 'foodCourt'];
@@ -157,13 +159,13 @@ export function evictRoom(w: World, r: Room) {
 }
 
 function baseRoom(w: World, p: Person): Room | undefined {
-  if (p.kind === 'worker' && p.work !== undefined) return w.rooms.get(p.work);
+  if ((p.kind === 'worker' || p.kind === 'staff' || p.kind === 'cleaner') && p.work !== undefined) return w.rooms.get(p.work);
   if (p.kind === 'resident' && p.home !== undefined) return w.rooms.get(p.home);
   return undefined;
 }
 
 // ───────────────────────── trips ─────────────────────────
-function enterRoom(w: World, p: Person, r: Room) {
+export function enterRoom(w: World, p: Person, r: Room) {
   p.where = 'room';
   p.roomId = r.id;
   r.inside = (r.inside ?? 0) + 1;
@@ -194,7 +196,7 @@ function startTrip(w: World, p: Person, tree: RouteTree, level: number, x: numbe
 }
 
 /** Trip from wherever the person is to a room. */
-function goTo(w: World, p: Person, r: Room, purpose: Purpose): boolean {
+export function goTo(w: World, p: Person, r: Room, purpose: Purpose): boolean {
   if (p.ag) detachAgent(w, p);
   const tree = w.graph.search(w, hereSources(w, p));
   if (startTrip(w, p, tree, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, purpose)) return true;
@@ -248,7 +250,7 @@ export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose
       return true;
     }
   }
-  if (!sources) sources = streetSources(w);
+  if (!sources) { sources = streetSources(w); cleaning.lobbyTraffic(w); }
   if (!sources.length) { failTrip(w, p, r); return false; }
   const tree = w.graph.search(w, sources);
   if (startTrip(w, p, tree, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, purpose)) return true;
@@ -272,7 +274,8 @@ function recordTrip(w: World, p: Person, a: Agent) {
   const score = Math.max(0, Math.min(100,
     100 - Math.max(0, a.waited - BALANCE.PATIENCE_S) * BALANCE.TRIP_WAIT_PENALTY
         - Math.max(0, dur - BALANCE.TRIP_LONG_S) * BALANCE.TRIP_LONG_PENALTY));
-  if (p.kind === 'visitor') { w.ledger.visitorScore += score; w.ledger.visitorN++; return; }
+  if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, score - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return; }
+  if (p.kind === 'staff' || p.kind === 'cleaner') return;
   const base = baseRoom(w, p);
   if (base) base.tripScore += (score - base.tripScore) * BALANCE.TRIP_EMA;
 }
@@ -322,6 +325,7 @@ function arrive(w: World, p: Person) {
       return;
     }
     recordTrip(w, p, a);
+    if (dest.via === 'walk') cleaning.lobbyTraffic(w);
     finishExit(w, p);
     return;
   }
@@ -334,6 +338,7 @@ function arrive(w: World, p: Person) {
     if (venueOpen(w, r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity && business.serveCustomer(w, r)) {
       enterRoom(w, p, r);
       r.customersToday++;
+      cleaning.addDirt(w, r, CLEANING.PER_CUSTOMER[r.kind] ?? 0);
       p.stayUntil = w.t + (def.stayMinutes ?? 30) * MIN * w.rng.range(0.7, 1.3);
       w.events.push(p.stayUntil, { pid: p.id, act: 'venueDone' });
     } else {
@@ -362,7 +367,7 @@ export function finishExit(w: World, p: Person) {
     if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
     p.parkedAt = undefined;
   }
-  if (p.kind === 'visitor') w.persons.delete(p.id);
+  if (p.kind === 'visitor' || p.contract) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); }
   else if (p.pending && !p.pending.startsWith('metro')) p.pending = undefined;
 }
 
@@ -479,7 +484,7 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
     if (free <= 0) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c > maxCost) continue;
-    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r);
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r);
     cands.push({ room: r, weight, cost: c });
     total += weight;
   }
@@ -534,6 +539,32 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
     push(w, arr, p.id, 'arrive', fromT);
     if (r.chance(0.75)) push(w, lunch, p.id, 'lunch', fromT);
     push(w, leave, p.id, 'leave', fromT);
+  } else if (p.kind === 'staff') {
+    // staff of a business you run: in before opening, out after closing, every day it trades
+    const room = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+    const job = p.job !== undefined ? w.staff.get(p.job) : undefined;
+    const hrs = room ? ROOMS[room.kind].hours : undefined;
+    if (!room || !hrs || !job || room.closed) return;
+    const open = at(day, hrs[0]);
+    if (job.trainingUntil && job.trainingUntil > open) return;
+    let arr = open - r.range(0.3, 0.7) * HOUR;
+    const leave = at(day, hrs[1]) + r.range(0.05, 0.25) * HOUR;
+    if (newcomer && fromT > arr && fromT < leave - HOUR / 2) arr = fromT + r.range(0.02, 0.15) * HOUR;
+    push(w, arr, p.id, 'arrive', fromT);
+    push(w, leave, p.id, 'leave', fromT);
+  } else if (p.kind === 'cleaner') {
+    // in-house cleaners: to the janitor's room at the start of the shift, home at the end
+    const c = p.job !== undefined ? w.cleaners.get(p.job) : undefined;
+    if (!c) return;
+    const sh = shiftDef(c.shift);
+    const wraps = sh.from > sh.to;
+    // hired mid-shift: come in now (and leave when this shift ends)
+    if (newcomer && inShift(sh, hourOf(fromT))) {
+      push(w, fromT + r.range(0.02, 0.15) * HOUR, p.id, 'arrive', fromT);
+      if (wraps && hourOf(fromT) < sh.to) push(w, at(day, sh.to), p.id, 'leave', fromT);
+    }
+    push(w, at(day, sh.from) - r.range(0.05, 0.2) * HOUR, p.id, 'arrive', fromT);
+    push(w, wraps ? at(day + 1, sh.to) : at(day, sh.to), p.id, 'leave', fromT);
   } else if (p.kind === 'resident') {
     if (!weekend && p.commuter) {
       push(w, at(day, r.normal(7.9, 0.35)), p.id, 'out', fromT);
@@ -563,6 +594,15 @@ export function placeBySchedule(w: World, p: Person) {
   } else if (p.kind === 'resident') {
     const r = p.home !== undefined ? w.rooms.get(p.home) : undefined;
     if (r && !(p.commuter && !weekend && h >= 8.2 && h < 18.3)) enterRoom(w, p, r);
+  } else if (p.kind === 'staff') {
+    const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+    const job = p.job !== undefined ? w.staff.get(p.job) : undefined;
+    const hrs = r ? ROOMS[r.kind].hours : undefined;
+    if (r && hrs && job && !r.noAccess && !r.closed && !(job.trainingUntil && job.trainingUntil > w.t) && h >= hrs[0] - 0.3 && h < hrs[1]) enterRoom(w, p, r);
+  } else if (p.kind === 'cleaner') {
+    const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+    const c = p.job !== undefined ? w.cleaners.get(p.job) : undefined;
+    if (r && c && !r.noAccess && inShift(shiftDef(c.shift), h)) enterRoom(w, p, r);
   }
 }
 

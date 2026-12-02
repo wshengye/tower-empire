@@ -41,7 +41,26 @@ export interface Staff {
   hiredDay: number;
   /** Away on a training course until this sim time. */
   trainingUntil?: number;
+  /** The person who commutes in to do this job. */
+  personId?: number;
 }
+
+export type ShiftId = 'night' | 'early' | 'late';
+
+/** An in-house cleaner, based in a Janitor's Room. */
+export interface Cleaner {
+  id: number;
+  name: string;
+  /** Janitor's Room they're based in. */
+  roomId: number;
+  shift: ShiftId;
+  wage: number;
+  hiredDay: number;
+  personId?: number;
+}
+
+/** Contract cleaners booked from an agency, paid by the hour. */
+export interface CleaningContract { count: number; shift: ShiftId }
 
 export interface Room {
   id: number;
@@ -78,6 +97,8 @@ export interface Room {
   parked?: number;
   /** Businesses you run: customers that can be served right now (refills with staff on duty). */
   serveTokens?: number;
+  /** 0 (spotless) … 100 (filthy). Lobbies keep theirs per floor in World.hallDirt. */
+  dirt?: number;
 }
 
 export interface Transport {
@@ -96,7 +117,8 @@ export interface Transport {
   builtCost: number;
 }
 
-export type PersonKind = 'worker' | 'resident' | 'visitor';
+/** Staff work in a business you run; cleaners clean (in-house or on contract). */
+export type PersonKind = 'worker' | 'resident' | 'visitor' | 'staff' | 'cleaner';
 export type ArrivalMode = 'walk' | 'car' | 'metro';
 
 export type Leg =
@@ -104,7 +126,7 @@ export type Leg =
   | { t: 'lift'; tr: number; from: number; to: number }
   | { t: 'stair'; tr: number; from: number; to: number };
 
-export type Purpose = 'arrive' | 'home' | 'leave' | 'toVenue' | 'fromVenue' | 'moveIn';
+export type Purpose = 'arrive' | 'home' | 'leave' | 'toVenue' | 'fromVenue' | 'moveIn' | 'clean';
 
 export type Dest =
   | { kind: 'room'; roomId: number }
@@ -152,6 +174,10 @@ export interface Person {
   roomId?: number;
   /** Car park where this person's car is parked. */
   parkedAt?: number;
+  /** Staff: their Staff id. In-house cleaners: their Cleaner id. */
+  job?: number;
+  /** Contract cleaners (not saved; they come and go with their shift). */
+  contract?: boolean;
   // runtime
   ag?: Agent;
   /** Venue visit ends at this time. */
@@ -161,6 +187,8 @@ export interface Person {
   /** Visitors: venues still to visit. */
   plan?: number;
   fails?: number;
+  /** Cleaners: what they're cleaning now (a room id, or a lobby as −(level + 1000)). */
+  task?: number;
 }
 
 export interface DayStats {

@@ -140,6 +140,7 @@ const OVERLAYS: { id: Overlay; label: string; desc: string }[] = [
   { id: 'stress', label: 'Stress', desc: 'People coloured by stress from waiting.' },
   { id: 'traffic', label: 'Traffic', desc: 'Lift queues and how full venues are.' },
   { id: 'noise', label: 'Noise', desc: 'How much noise reaches offices and homes.' },
+  { id: 'dirt', label: 'Cleanliness', desc: 'Green = clean, red = filthy. Homes are kept clean by their residents.' },
 ];
 
 export function OverlayPanel({ onPicked }: { onPicked: () => void }) {

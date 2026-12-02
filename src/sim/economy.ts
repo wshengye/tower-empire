@@ -2,7 +2,7 @@
  * Money, satisfaction, leasing, reputation, star ranks and the advisor.
  */
 import { BALANCE, RENT_LOCATION, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isHall, isOperated, isVenue, type RoomKind } from '../data/rooms';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
 import { durationText } from './time';
@@ -10,6 +10,7 @@ import type { DayStats, Room } from './types';
 import { emptyLedger, levelName, type World } from './world';
 import * as people from './people';
 import * as business from './business';
+import * as cleaning from './cleaning';
 
 const T = BALANCE.TILE_M;
 
@@ -17,7 +18,7 @@ export interface SatPart { label: string; value: number }
 export interface SatResult { total: number; parts: SatPart[] }
 
 const isTenantRoom = (k: RoomKind) => k === 'office' || k === 'apartment';
-const operated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro';
+const operated = isOperated;
 
 // ───────────────────────── access & amenities ─────────────────────────
 export function refreshAccess(w: World) {
@@ -119,12 +120,18 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     const health = 20 + 80 * Math.min(1.25, cust / target);
     parts.push({ label: `Customers (${cust} / ${target} wanted)`, value: Math.round(health) });
     if (tier.sat) parts.push({ label: `Rent: ${tier.name}`, value: Math.round(tier.sat * 0.5) });
+    const dirty = cleaning.roomPenalty(r.dirt ?? 0);
+    if (dirty) parts.push({ label: 'Dirty', value: -dirty });
   } else if (isTenantRoom(r.kind)) {
     parts.push({ label: 'Base', value: BALANCE.SAT_BASE });
     const trip = assumeTrip ?? r.tripScore;
     parts.push({ label: 'Commute & lift waits', value: Math.round((trip - 70) * BALANCE.SAT_COMMUTE_WEIGHT) });
     const noise = noiseAround(w, r);
     if (noise) parts.push({ label: 'Noisy neighbours', value: -Math.round(noise) });
+    const dirty = r.kind === 'office' ? cleaning.roomPenalty(r.dirt ?? 0) : 0;
+    if (dirty) parts.push({ label: 'Dirty office', value: -dirty });
+    const lobby = cleaning.lobbyPenalty(w);
+    if (lobby) parts.push({ label: 'Grubby lobby', value: -lobby });
     if (r.kind === 'apartment') parts.push({ label: 'Height & view', value: Math.round(Math.min(15, Math.max(0, r.level) * 0.5)) });
     else parts.push({ label: 'Prestige address', value: Math.round(Math.min(8, Math.max(0, r.level) * 0.25)) });
     const am = w.amenity.get(r.level);
@@ -180,6 +187,7 @@ export function hourly(w: World) {
   }
   // businesses you run: customers react to prices and service within the hour
   for (const r of w.rooms.values()) if (business.isRun(r)) r.sat = computeSat(w, r).total;
+  cleaning.hourly(w);
   // people relax a bit when they are inside
   for (const p of w.persons.values()) if (p.where === 'room') p.stress *= 0.6;
   checkStars(w);
@@ -289,6 +297,11 @@ function advisor(w: World, stat: DayStats) {
   if (worst && worst.wait > 35) {
     const tr = w.transports.get(worst.id)!;
     w.notify('warn', `Lift at ${levelName(tr.bottom)}–${levelName(tr.top)} averages ${durationText(worst.wait)} waits. Add cars, another lift, or a sky lobby.`, { focus: { level: tr.bottom, x: tr.x + tr.w / 2 } });
+  }
+  const dirt = cleaning.averageDirt(w);
+  if (dirt > 35) {
+    const worst = cleaning.dirtyPlaces(w)[0];
+    w.notify('warn', `The tower is getting dirty${worst ? ` (worst: ${worst.label}, ${levelName(worst.level)})` : ''}. ${w.cleaners.size || w.contract.count ? 'Add more cleaners' : 'Build a Janitor\'s Room and hire cleaners, or book contract cleaners'} in the Cleaning panel.`, worst ? { focus: { level: worst.level, x: worst.x } } : {});
   }
   const unhappy = [...w.rooms.values()].filter((r) => r.status === 'occupied' && !operated(r.kind) && r.sat < 40).sort((a, b) => a.sat - b.sat);
   if (unhappy.length) {

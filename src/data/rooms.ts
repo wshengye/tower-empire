@@ -17,9 +17,10 @@ export type RoomKind =
   | 'shop'
   | 'foodCourt'
   | 'carPark'
-  | 'metro';
+  | 'metro'
+  | 'janitor';
 
-export type RoomCategory = 'core' | 'work' | 'living' | 'food' | 'retail' | 'transit';
+export type RoomCategory = 'core' | 'work' | 'living' | 'food' | 'retail' | 'transit' | 'services';
 
 /** Where a room may be built. */
 export type FloorRule =
@@ -121,6 +122,11 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'transit', asset: 'car_park', tiles: 10, unlockStar: 2, floorRule: 'basement',
     cost: 6_000, upkeep: 8, rent: 0, capacity: 40, spend: 6, noise: 4, noiseSensitivity: 0, draw: 1.5, color: '#6b7a8f',
   },
+  janitor: {
+    kind: 'janitor', name: "Janitor's Room", blurb: 'Base for up to 4 in-house cleaners, cheaper than hiring contract cleaners by the hour. Hire them here and pick their shifts.',
+    category: 'services', asset: 'janitor', tiles: 2, unlockStar: 1, floorRule: 'commercial',
+    cost: 1_500, upkeep: 3, rent: 0, capacity: 4, noise: 1, noiseSensitivity: 0, draw: 0, color: '#4f9d9a',
+  },
   metro: {
     kind: 'metro', name: 'Metro Station', blurb: 'A train every 20 minutes delivers crowds. Big boost to visitors, and big rush-hour surges.',
     category: 'transit', asset: 'metro_station', tiles: 24, unlockStar: 3, floorRule: 'basement',
@@ -129,8 +135,10 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
 };
 
 export const ROOM_ORDER: RoomKind[] = [
-  'lobby', 'office', 'apartment', 'cafe', 'restaurant', 'shop', 'foodCourt', 'skyLobby', 'carPark', 'metro',
+  'lobby', 'office', 'apartment', 'cafe', 'restaurant', 'shop', 'foodCourt', 'skyLobby', 'carPark', 'metro', 'janitor',
 ];
 
 export const isVenue = (k: RoomKind) => k === 'cafe' || k === 'restaurant' || k === 'shop' || k === 'foodCourt';
 export const isHall = (k: RoomKind) => k === 'lobby' || k === 'skyLobby';
+/** Rooms the tower runs itself (no tenants, never for lease). */
+export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor';

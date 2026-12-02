@@ -1,15 +1,16 @@
 import { BALANCE, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall, type RoomKind } from '../data/rooms';
+import { ROOMS, isHall, isOperated, type RoomKind } from '../data/rooms';
 import { TRANSPORT, type TransportKind } from '../data/transport';
 import { MinHeap } from './heap';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
-import type { DayStats, Notice, Person, RentTier, Room, Staff, Strip, Transport } from './types';
+import type { Cleaner, CleaningContract, DayStats, Notice, Person, RentTier, Room, Staff, Strip, Transport } from './types';
 import { RouteGraph } from './routing';
 import { LiftBank } from './lifts';
 import * as people from './people';
 import * as economy from './economy';
 import * as business from './business';
+import * as cleaning from './cleaning';
 
 export interface Check {
   ok: boolean;
@@ -51,6 +52,9 @@ export interface SaveData {
   transports: Transport[];
   persons: Person[];
   staff?: Staff[];
+  cleaners?: Cleaner[];
+  contract?: CleaningContract;
+  hallDirt?: [number, number][];
   stats: DayStats[];
   ledger: Ledger;
   savedAt: number;
@@ -73,6 +77,12 @@ export class World {
   persons = new Map<number, Person>();
   /** Employees of the businesses you run. */
   staff = new Map<number, Staff>();
+  /** In-house cleaners (based in Janitor's Rooms). */
+  cleaners = new Map<number, Cleaner>();
+  /** Contract cleaners booked by the hour. */
+  contract: CleaningContract = { count: 0, shift: 'night' };
+  /** Lobby and sky-lobby dirt, per floor. */
+  hallDirt = new Map<number, number>();
   stats: DayStats[] = [];
   ledger: Ledger = emptyLedger();
   notices: Notice[] = [];
@@ -98,6 +108,9 @@ export class World {
   /** Food/shop reachability cache per level (sim seconds to nearest). */
   amenity = new Map<number, { food: number; shop: number }>();
   lastUndo: { kind: 'room' | 'rooms' | 'transport' | 'move'; ids: number[]; cost: number; t: number; from?: { level: number; x: number } } | null = null;
+  /** Cleaners at work now, and which place each is cleaning (runtime). */
+  cleanerPids = new Set<number>();
+  cleanClaims = new Map<number, number>();
   /** Build-menu switch: do newly built rooms go on the market straight away? (Set by the game from player prefs.) */
   openOnBuild = true;
   private listeners: Listener[] = [];
@@ -215,8 +228,9 @@ export class World {
   /** Why this room can't be moved right now, or null if it can. */
   moveBlocker(r: Room): string | null {
     if (isHall(r.kind)) return 'Lobbies change size from their ends instead';
-    const operated = r.kind === 'carPark' || r.kind === 'metro';
+    const operated = isOperated(r.kind);
     if (r.occupants.length || (!operated && r.status !== 'vacant')) return 'Only empty rooms can be moved';
+    if (r.kind === 'janitor' && [...this.cleanerPids].some((pid) => this.persons.get(pid)?.roomId === r.id)) return 'Wait until the cleaners have left';
     if ((r.inside ?? 0) > 0 || (r.parked ?? 0) > 0) return 'Wait until everyone has left';
     if (r.kind === 'metro' && (this.trains.get(r.id)?.queue.length ?? 0) > 0) return 'Wait until the platform is empty';
     return null;
@@ -232,7 +246,7 @@ export class World {
   }
 
   /** Can this room be opened or closed for rent? Only rooms that take tenants. */
-  canToggleOpen(r: Room): boolean { return !isHall(r.kind) && r.kind !== 'carPark' && r.kind !== 'metro'; }
+  canToggleOpen(r: Room): boolean { return !isOperated(r.kind); }
 
   /**
    * Resize a floor by dragging one end to tile `edge` (left: new x0, right: new x1).
@@ -383,7 +397,7 @@ export class World {
     const sc = this.slabCheck(level, x, x + def.tiles);
     this.addSlab(level, x, x + def.tiles);
     this.spend(def.cost + sc.cost, 'Construction');
-    const operated = isHall(kind) || kind === 'carPark' || kind === 'metro';
+    const operated = isOperated(kind);
     const room: Room = {
       id: this.nextId++, kind, level, x, w: def.tiles, tier: 1,
       status: operated ? 'occupied' : 'vacant', sat: 70, lowDays: 0, tripScore: 80, occupants: [],
@@ -540,6 +554,7 @@ export class World {
     if (!r || !this.canToggleOpen(r)) return false;
     if (!open && r.status !== 'vacant' && !business.isRun(r)) return false;
     if (open) delete r.closed; else r.closed = true;
+    if (business.isRun(r)) { if (open) business.callStaffIn(this, r); else business.sendStaffHome(this, r); }
     this.stateVersion++;
     this.emit('changed');
     return true;
@@ -606,6 +621,7 @@ export class World {
     }
     people.evictRoom(this, r);
     for (const s of business.staffOf(this, id)) business.fire(this, s.id);
+    for (const c of cleaning.cleanersOf(this, id)) cleaning.fireCleaner(this, c.id);
     const g = this.grid.get(r.level)!;
     for (let i = r.x; i < r.x + r.w; i++) g[i] = 0;
     this.rooms.delete(id);
@@ -704,6 +720,7 @@ export class World {
     people.spawnVisitors(this, dt);
     people.updateMetro(this, dt);
     business.update(this, dt);
+    cleaning.update(this, dt);
     for (const b of this.banks.values()) b.update(dt, this);
     people.updateAgents(this, dt);
   }
@@ -723,16 +740,17 @@ export class World {
     });
     const persons: Person[] = [];
     for (const p of this.persons.values()) {
-      if (p.kind === 'visitor') continue;
-      const { ag, stayUntil, pending, plan, fails, ...rest } = p;
-      void ag; void stayUntil; void pending; void plan; void fails;
+      if (p.kind === 'visitor' || p.contract) continue;
+      const { ag, stayUntil, pending, plan, fails, task, ...rest } = p;
+      void ag; void stayUntil; void pending; void plan; void fails; void task;
       persons.push(rest as Person);
     }
     return {
       v: SAVE_VERSION, name: this.name, t: this.t, funds: this.funds, stars: this.stars, reputation: this.reputation,
       rng: this.rng.state, nextId: this.nextId, bankruptDays: this.bankruptDays,
       strips, rooms: rooms as Room[], transports: this.transports.size ? [...this.transports.values()].map((t) => ({ ...t, disabledStops: [...t.disabledStops] })) : [],
-      persons, staff: [...this.staff.values()].map((x) => ({ ...x })), stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
+      persons, staff: [...this.staff.values()].map((x) => ({ ...x })), cleaners: [...this.cleaners.values()].map((x) => ({ ...x })),
+      contract: { ...this.contract }, hallDirt: [...this.hallDirt], stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
     };
   }
 
@@ -752,6 +770,11 @@ export class World {
     w.rebuildTransportGrid();
     for (const p of d.persons) w.persons.set(p.id, { ...p, where: p.where === 'moving' ? 'outside' : p.where });
     for (const s of d.staff ?? []) if (w.rooms.has(s.roomId)) w.staff.set(s.id, { ...s });
+    for (const c of d.cleaners ?? []) if (w.rooms.has(c.roomId)) w.cleaners.set(c.id, { ...c });
+    if (d.contract) w.contract = { ...d.contract };
+    for (const [l, v] of d.hallDirt ?? []) w.hallDirt.set(l, v);
+    business.ensureStaffPeople(w);
+    cleaning.ensureCleanerPeople(w);
     w.stats = d.stats ?? [];
     w.ledger = d.ledger ?? emptyLedger();
     if ((d.v ?? 1) < 2) w.migrateMoney();
@@ -784,6 +807,7 @@ export class World {
     }
     people.planDay(this, dayOf(this.t), this.t);
     this.nextTrainT = this.t;
+    cleaning.resync(this);
   }
 
   /** Fresh tower. */

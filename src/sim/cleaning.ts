@@ -1,0 +1,372 @@
+/**
+ * Dirt and cleaning.
+ *
+ * Offices get dirty while people work in them, businesses with every customer, the ground-floor
+ * lobby with foot traffic, and car parks, the metro and sky lobbies on their own. Dirty places
+ * put tenants, customers and visitors off (see economy.ts and people.ts).
+ *
+ * Cleaners are real people: they commute in for their shift, pick the dirtiest place nearby,
+ * ride the lifts to it, clean it, then move on. In-house cleaners work from a Janitor's Room and
+ * are paid a wage; contract cleaners are booked by the hour and come and go with their shift.
+ * Tunables are in data/cleaning.ts.
+ */
+import { BALANCE } from '../data/balance';
+import { CLEANING, getsDirty, inShift, shiftDef } from '../data/cleaning';
+import { ROOMS, isHall } from '../data/rooms';
+import { randomName } from './names';
+import { Rng } from './rng';
+import { MIN, dayOf, hourOf } from './time';
+import type { Cleaner, Person, Room, ShiftId } from './types';
+import type { World } from './world';
+import * as people from './people';
+
+const T = BALANCE.TILE_M;
+/** Cleaning task key for a floor's lobby. Rooms use their id. */
+export const lobbyKey = (level: number) => -(level + 1000);
+const keyLevel = (key: number) => -key - 1000;
+/** How often an idle cleaner looks for work (sim seconds). */
+const LOOK_EVERY = 4 * MIN;
+
+const clamp = (v: number) => Math.max(0, Math.min(100, v));
+
+// ───────────────────────── dirt ─────────────────────────
+export function dirtOf(w: World, r: Room): number {
+  if (!getsDirty(r.kind)) return 0;
+  return isHall(r.kind) ? w.hallDirt.get(r.level) ?? 0 : r.dirt ?? 0;
+}
+
+export function addDirt(w: World, r: Room, v: number) {
+  if (!v || !getsDirty(r.kind)) return;
+  if (isHall(r.kind)) w.hallDirt.set(r.level, clamp((w.hallDirt.get(r.level) ?? 0) + v));
+  else r.dirt = clamp((r.dirt ?? 0) + v);
+}
+
+/** Someone walked through the ground-floor lobby. */
+export function lobbyTraffic(w: World) {
+  const s = w.strips.get(0);
+  if (!s) return;
+  const tiles = Math.max(10, s.x1 - s.x0);
+  w.hallDirt.set(0, clamp((w.hallDirt.get(0) ?? 0) + CLEANING.LOBBY_PER_PERSON * (30 / tiles)));
+}
+
+/** Satisfaction lost to a dirty room. */
+export function roomPenalty(dirt: number): number {
+  return Math.round(Math.max(0, dirt - CLEANING.NOTICE_FROM) * CLEANING.ROOM_PENALTY);
+}
+
+/** Satisfaction everyone loses to a grubby ground-floor lobby. */
+export function lobbyPenalty(w: World): number {
+  return Math.round(Math.max(0, (w.hallDirt.get(0) ?? 0) - CLEANING.NOTICE_FROM) * CLEANING.LOBBY_PENALTY);
+}
+
+/** Customers avoid dirty places. */
+export function footfallFactor(r: Room): number {
+  return 1 - CLEANING.FOOTFALL_LOSS * ((r.dirt ?? 0) / 100);
+}
+
+/** Size of a cleaning job in "4-tile rooms" (bigger rooms take longer). */
+function jobSize(w: World, key: number): number {
+  if (key < 0) {
+    const s = w.strips.get(keyLevel(key));
+    return s ? Math.max(1, (s.x1 - s.x0) / 3 / 4) : 1;
+  }
+  const r = w.rooms.get(key);
+  return r ? Math.max(0.5, r.w / 4) : 1;
+}
+
+function jobDirt(w: World, key: number): number {
+  if (key < 0) return w.hallDirt.get(keyLevel(key)) ?? 0;
+  return w.rooms.get(key)?.dirt ?? 0;
+}
+
+function setJobDirt(w: World, key: number, v: number) {
+  if (key < 0) w.hallDirt.set(keyLevel(key), clamp(v));
+  else { const r = w.rooms.get(key); if (r) r.dirt = clamp(v); }
+}
+
+/** The room a cleaner walks to for a job: the room itself, or the middle of a floor's lobby. */
+function jobRoom(w: World, key: number): Room | undefined {
+  if (key >= 0) return w.rooms.get(key);
+  const level = keyLevel(key);
+  const s = w.strips.get(level);
+  if (!s) return undefined;
+  const mid = Math.floor((s.x0 + s.x1) / 2);
+  for (let d = 0; d < s.x1 - s.x0; d++) {
+    for (const x of [mid - d, mid + d]) {
+      const r = w.roomAt(level, x);
+      if (r && isHall(r.kind) && !w.transportAt(level, x)) return r;
+    }
+  }
+  return undefined;
+}
+
+/** Every place that needs cleaning, dirtiest first. */
+export function dirtyPlaces(w: World): { key: number; dirt: number; label: string; level: number; x: number }[] {
+  const out: { key: number; dirt: number; label: string; level: number; x: number }[] = [];
+  for (const r of w.rooms.values()) {
+    if (isHall(r.kind) || !getsDirty(r.kind) || (r.dirt ?? 0) < 1) continue;
+    out.push({ key: r.id, dirt: r.dirt ?? 0, label: ROOMS[r.kind].name, level: r.level, x: r.x + r.w / 2 });
+  }
+  for (const [level, d] of w.hallDirt) {
+    const s = w.strips.get(level);
+    if (!s || d < 1) continue;
+    out.push({ key: lobbyKey(level), dirt: d, label: level === 0 ? 'Lobby' : 'Sky Lobby', level, x: (s.x0 + s.x1) / 2 });
+  }
+  return out.sort((a, b) => b.dirt - a.dirt);
+}
+
+/** Average dirt over every place that collects it, weighted by size. */
+export function averageDirt(w: World): number {
+  let sum = 0, n = 0;
+  for (const p of dirtyPlaces(w)) { const k = jobSize(w, p.key); sum += p.dirt * k; n += k; }
+  for (const r of w.rooms.values()) if (!isHall(r.kind) && getsDirty(r.kind) && (r.dirt ?? 0) < 1) n += r.w / 4;
+  return n ? sum / n : 0;
+}
+
+// ───────────────────────── hourly ─────────────────────────
+/** Dirt that builds up over the hour, and the cleaning bill for it. */
+export function hourly(w: World) {
+  const hEnded = (Math.floor(hourOf(w.t)) + 23) % 24;
+  const halls = new Set<number>();
+  for (const r of w.rooms.values()) {
+    if (r.kind === 'office') addDirt(w, r, (r.inside ?? 0) * CLEANING.PER_WORKER_HOUR);
+    const perDay = CLEANING.PER_DAY[r.kind];
+    if (!perDay) continue;
+    if (isHall(r.kind)) { if (halls.has(r.level)) continue; halls.add(r.level); }
+    addDirt(w, r, perDay / 24);
+  }
+  // wages for in-house cleaners on shift during the hour that just ended; contract cleaners by the hour
+  for (const c of w.cleaners.values()) if (inShift(shiftDef(c.shift), hEnded + 0.5)) w.charge(c.wage, 'Cleaning wages');
+  if (w.contract.count > 0 && inShift(shiftDef(w.contract.shift), hEnded + 0.5)) w.charge(w.contract.count * CLEANING.CONTRACT_RATE, 'Cleaning contract');
+  // contract cleaners arrive at the start of their shift and go home at the end
+  const h = Math.floor(hourOf(w.t));
+  const sh = shiftDef(w.contract.shift);
+  if (h === sh.from) callContractCleaners(w);
+  if (h === sh.to) sendContractHome(w);
+}
+
+// ───────────────────────── cleaners at work ─────────────────────────
+function release(w: World, p: Person) {
+  if (p.task !== undefined && w.cleanClaims.get(p.task) === p.id) w.cleanClaims.delete(p.task);
+  p.task = undefined;
+}
+
+/** Pick the most worthwhile job: dirty, big, and not too far. */
+function pickJob(w: World, p: Person, from: { level: number; x: number }[]): number | null {
+  const cands: number[] = [];
+  for (const r of w.rooms.values()) {
+    if (isHall(r.kind) || r.noAccess || !getsDirty(r.kind) || (r.dirt ?? 0) < CLEANING.MIN_DIRT) continue;
+    if (w.cleanClaims.has(r.id)) continue;
+    cands.push(r.id);
+  }
+  for (const [level, d] of w.hallDirt) {
+    if (d < CLEANING.MIN_DIRT || w.cleanClaims.has(lobbyKey(level))) continue;
+    cands.push(lobbyKey(level));
+  }
+  if (!cands.length) return null;
+  const tree = w.graph.search(w, from.map((f) => ({ ...f, cost: 0 })));
+  let best: number | null = null, bs = 0;
+  for (const key of cands) {
+    const r = jobRoom(w, key);
+    if (!r) continue;
+    const c = tree.costTo(r.level, (r.x + r.w / 2) * T).cost;
+    if (c === Infinity) continue;
+    const score = jobDirt(w, key) * Math.sqrt(jobSize(w, key)) / (1 + c / 60);
+    if (score > bs) { bs = score; best = key; }
+  }
+  void p;
+  return best;
+}
+
+function where(w: World, p: Person): { level: number; x: number }[] {
+  if (p.where === 'room' && p.roomId !== undefined) {
+    const r = w.rooms.get(p.roomId);
+    if (r) return [{ level: r.level, x: (r.x + r.w / 2) * T }];
+  }
+  return people.streetSources(w).map((s) => ({ level: s.level, x: s.x }));
+}
+
+function onShift(w: World, p: Person): boolean {
+  const h = hourOf(w.t);
+  if (p.contract) return inShift(shiftDef(w.contract.shift), h);
+  const c = p.job !== undefined ? w.cleaners.get(p.job) : undefined;
+  return !!c && inShift(shiftDef(c.shift), h);
+}
+
+/** Send a cleaner to their next job, or back to base if there's nothing to do. */
+function nextJob(w: World, p: Person) {
+  release(w, p);
+  const key = pickJob(w, p, where(w, p));
+  if (key !== null) {
+    const r = jobRoom(w, key)!;
+    w.cleanClaims.set(key, p.id);
+    p.task = key;
+    if (p.where === 'room' && p.roomId === r.id) return; // already there
+    if (p.where === 'outside') people.arriveFromOutside(w, p, r, 'clean');
+    else people.goTo(w, p, r, 'clean');
+    return;
+  }
+  // nothing dirty: in-house cleaners wait in the janitor's room, contract cleaners wherever they are
+  const base = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+  if (base && !(p.where === 'room' && p.roomId === base.id)) {
+    if (p.where === 'outside') people.arriveFromOutside(w, p, base, 'arrive');
+    else people.goTo(w, p, base, 'arrive');
+  } else if (!base && p.where === 'outside') {
+    const lobby = jobRoom(w, lobbyKey(0));
+    if (lobby) people.arriveFromOutside(w, p, lobby, 'clean');
+  }
+  p.stayUntil = w.t + LOOK_EVERY;
+}
+
+/** Per sim step: cleaners clean the place they're in, then look for the next one. */
+export function update(w: World, dt: number) {
+  if (!w.cleanerPids.size) return;
+  for (const pid of [...w.cleanerPids]) {
+    const p = w.persons.get(pid);
+    if (!p) { w.cleanerPids.delete(pid); continue; }
+    if (p.where === 'moving') {
+      if (p.ag?.purpose === 'leave') release(w, p);
+      continue;
+    }
+    if (!onShift(w, p) || p.pending) { if (p.task !== undefined) release(w, p); continue; }
+    if (p.where === 'outside') {
+      // contract cleaners (or anyone who got bounced outside) come back in to work
+      if (p.contract && (p.stayUntil ?? 0) <= w.t) nextJob(w, p);
+      continue;
+    }
+    if (p.task !== undefined) {
+      const r = jobRoom(w, p.task);
+      if (!r) { release(w, p); continue; }
+      if (p.roomId !== r.id) continue;
+      const left = jobDirt(w, p.task) - CLEANING.RATE_PER_MIN * (dt / MIN) / jobSize(w, p.task);
+      setJobDirt(w, p.task, left);
+      if (left <= 1) { setJobDirt(w, p.task, 0); nextJob(w, p); }
+      continue;
+    }
+    if ((p.stayUntil ?? 0) <= w.t) nextJob(w, p);
+  }
+}
+
+// ───────────────────────── in-house cleaners ─────────────────────────
+export function cleanersOf(w: World, roomId: number): Cleaner[] {
+  const out: Cleaner[] = [];
+  for (const c of w.cleaners.values()) if (c.roomId === roomId) out.push(c);
+  return out.sort((a, b) => a.id - b.id);
+}
+
+function addPerson(w: World, c: Cleaner, newcomer: boolean): Person {
+  const p = people.newPerson(w, 'cleaner', { work: c.roomId, job: c.id, mode: 'walk', name: c.name });
+  c.personId = p.id;
+  w.cleanerPids.add(p.id);
+  people.planPerson(w, p, dayOf(w.t), w.t, newcomer);
+  return p;
+}
+
+/** A job applicant for a Janitor's Room (fresh names each day). */
+export function applicant(w: World, roomId: number): string {
+  const rng = new Rng((roomId * 7919 + dayOf(w.t) * 15485863 + cleanersOf(w, roomId).length * 31) >>> 0);
+  return randomName(rng);
+}
+
+export function hireCleaner(w: World, roomId: number, shift: ShiftId): Cleaner | string {
+  const r = w.rooms.get(roomId);
+  if (!r || r.kind !== 'janitor') return 'Hire cleaners from a Janitor\'s Room';
+  if (cleanersOf(w, roomId).length >= CLEANING.PER_ROOM) return `A Janitor's Room holds at most ${CLEANING.PER_ROOM} cleaners`;
+  const c: Cleaner = { id: w.nextId++, name: applicant(w, roomId), roomId, shift, wage: CLEANING.WAGE, hiredDay: dayOf(w.t) };
+  w.cleaners.set(c.id, c);
+  addPerson(w, c, true);
+  w.stateVersion++;
+  w.emit('changed');
+  return c;
+}
+
+export function fireCleaner(w: World, id: number, payOff = true) {
+  const c = w.cleaners.get(id);
+  if (!c) return;
+  if (payOff) w.charge(c.wage * CLEANING.SEVERANCE_HOURS, 'Cleaning wages');
+  if (c.personId !== undefined) {
+    const p = w.persons.get(c.personId);
+    if (p) release(w, p);
+    people.removePerson(w, c.personId);
+    w.cleanerPids.delete(c.personId);
+  }
+  w.cleaners.delete(id);
+  w.stateVersion++;
+  w.emit('changed');
+}
+
+/** Change a cleaner's shift: they finish what they're doing and follow the new hours from now on. */
+export function setShift(w: World, id: number, shift: ShiftId) {
+  const c = w.cleaners.get(id);
+  if (!c || c.shift === shift) return;
+  c.shift = shift;
+  if (c.personId !== undefined) {
+    const p = w.persons.get(c.personId);
+    if (p) {
+      release(w, p);
+      if (p.where !== 'outside' && !inShift(shiftDef(shift), hourOf(w.t))) people.goExit(w, p, 'leave');
+      people.planPerson(w, p, dayOf(w.t), w.t, true);
+    }
+  }
+  w.emit('changed');
+}
+
+/** Saves from before cleaners commuted, or after loading: make sure every cleaner has a person. */
+export function ensureCleanerPeople(w: World) {
+  for (const c of w.cleaners.values()) {
+    const p = c.personId !== undefined ? w.persons.get(c.personId) : undefined;
+    if (!p) addPerson(w, c, false);
+  }
+}
+
+// ───────────────────────── contract cleaners ─────────────────────────
+export function setContract(w: World, count: number, shift = w.contract.shift) {
+  const prevShift = w.contract.shift;
+  w.contract = { count: Math.max(0, Math.min(CLEANING.CONTRACT_MAX, Math.round(count))), shift };
+  const now = inShift(shiftDef(shift), hourOf(w.t));
+  if (prevShift !== shift || !now) sendContractHome(w);
+  if (now) callContractCleaners(w);
+  w.emit('changed');
+}
+
+function contractPeople(w: World): Person[] {
+  const out: Person[] = [];
+  for (const pid of w.cleanerPids) { const p = w.persons.get(pid); if (p?.contract) out.push(p); }
+  return out;
+}
+
+/** Bring the booked number of contract cleaners in (or send extras home). */
+export function callContractCleaners(w: World) {
+  const here = contractPeople(w).filter((p) => !(p.ag?.purpose === 'leave'));
+  for (let i = here.length; i < w.contract.count; i++) {
+    const p = people.newPerson(w, 'cleaner', { contract: true, mode: 'walk' });
+    w.cleanerPids.add(p.id);
+    p.stayUntil = w.t + i * 0.4 * MIN; // they don't all walk in at once
+  }
+  for (const p of here.slice(w.contract.count)) { release(w, p); people.goExit(w, p, 'leave'); }
+}
+
+function sendContractHome(w: World) {
+  for (const p of contractPeople(w)) {
+    release(w, p);
+    if (p.where === 'outside' && !p.ag) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); }
+    else people.goExit(w, p, 'leave');
+  }
+}
+
+/** After loading or catching up: rebuild who's cleaning, and bring contract cleaners back if mid-shift. */
+export function resync(w: World) {
+  w.cleanClaims.clear();
+  w.cleanerPids.clear();
+  for (const p of w.persons.values()) if (p.kind === 'cleaner') { p.task = undefined; w.cleanerPids.add(p.id); }
+  if (w.contract.count > 0 && inShift(shiftDef(w.contract.shift), hourOf(w.t))) callContractCleaners(w);
+}
+
+/** What a cleaner is up to, for the inspector. */
+export function activity(w: World, p: Person): string | null {
+  if (p.task === undefined) return null;
+  const r = jobRoom(w, p.task);
+  if (!r) return null;
+  const name = p.task < 0 ? (keyLevel(p.task) === 0 ? 'the lobby' : 'the sky lobby') : ROOMS[r.kind].name.toLowerCase();
+  return p.where === 'room' && p.roomId === r.id ? `Cleaning ${name}` : `On the way to clean ${name}`;
+}

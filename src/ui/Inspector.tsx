@@ -1,5 +1,5 @@
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHall, isVenue } from '../data/rooms';
+import { ROOMS, isHall, isOperated, isVenue } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, MIN } from '../sim/time';
@@ -13,6 +13,9 @@ import { money, useGame } from './hooks';
 import { Bar } from './Meter';
 import { BusinessSection, RentSection, RunTabs } from './BusinessView';
 import * as business from '../sim/business';
+import * as cleaning from '../sim/cleaning';
+import { CleanSection, JanitorSection } from './CleaningView';
+import { CLEANING } from '../data/cleaning';
 
 
 function RoomView({ w, r }: { w: World; r: Room }) {
@@ -28,8 +31,9 @@ function RoomView({ w, r }: { w: World; r: Room }) {
     : r.status === 'vacant' ? (r.closed ? { t: 'Not leasing', c: 'mid' } : { t: 'For lease', c: 'mid' })
     : run && r.closed ? { t: 'Closed by you', c: 'mid' }
     : run && problem ? { t: 'Short-staffed', c: 'bad' }
+    : run && inHours && !business.isOpenNow(w, r, h) ? { t: 'Waiting for staff', c: 'mid' }
     : venue ? (inHours ? { t: 'Open', c: 'good' } : { t: 'Closed for the night', c: 'mid' })
-    : { t: r.kind === 'carPark' || r.kind === 'metro' || isHall(r.kind) ? 'Operating' : 'Occupied', c: 'good' };
+    : { t: isOperated(r.kind) ? 'Operating' : 'Occupied', c: 'good' };
   const train = r.kind === 'metro' ? w.trains.get(r.id) : undefined;
   const inside = r.inside ?? 0;
   const now = r.status === 'vacant' ? null
@@ -59,6 +63,8 @@ function RoomView({ w, r }: { w: World; r: Room }) {
           {r.lowDays > 0 && <div class="callout warn">Unhappy for {r.lowDays} day{r.lowDays > 1 ? 's' : ''}. Leaves after {BALANCE.MOVE_OUT_DAYS}.</div>}
         </section>
       )}
+      {r.kind === 'janitor' && <JanitorSection w={w} r={r} />}
+      {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
         {now && <div><span>Right now</span><b>{now}</b></div>}
         {r.kind === 'office' && <div><span>Workers</span><b>{r.occupants.length} · {r.inside ?? 0} in now</b></div>}
@@ -103,9 +109,10 @@ function StripView({ w, level }: { w: World; level: number }) {
   if (!s) return null;
   const tiles = s.x1 - s.x0;
   let empty = 0, halls = 0;
+  let hallRoom: Room | undefined;
   for (let x = s.x0; x < s.x1; x++) {
     const r = w.roomAt(level, x);
-    if (r && isHall(r.kind)) halls++;
+    if (r && isHall(r.kind)) { halls++; hallRoom ??= r; }
     else if (!r && !w.transportAt(level, x)) empty++;
   }
   const title = level === 0 ? 'Lobby' : halls && halls === tiles ? 'Sky Lobby' : level < 0 ? 'Basement floor' : 'Floor';
@@ -125,6 +132,7 @@ function StripView({ w, level }: { w: World; level: number }) {
       </div>
       <p class="small muted">Drag the ◀ ▶ handles at either end to stretch it. Pull them in to trim empty tiles for a {Math.round(BALANCE.DEMOLISH_REFUND * 100)}% refund.</p>
       <section class="facts">
+        {hallRoom && <div><span>Cleanliness</span><b class={cleaning.dirtOf(w, hallRoom) >= CLEANING.NOTICE_FROM ? 'neg' : ''}>{Math.round(100 - cleaning.dirtOf(w, hallRoom))} / 100</b></div>}
         <div><span>Empty tiles</span><b>{empty}</b></div>
         {halls > 0 && <div><span>Lobby tiles</span><b>{halls}</b></div>}
         <div><span>New floor</span><b>{money(tileCost)}/tile{level === 0 ? ` + ${money(ROOMS.lobby.cost)} lobby` : ''}</b></div>
@@ -242,7 +250,10 @@ function PersonView({ w, p }: { w: World; p: Person }) {
   const home = p.home !== undefined ? w.rooms.get(p.home) : undefined;
   const work = p.work !== undefined ? w.rooms.get(p.work) : undefined;
   const base = work ?? home;
-  const kind = p.kind === 'worker' ? `Works at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}` : p.kind === 'resident' ? `Lives at ${home ? `${levelName(home.level)}` : '—'}${p.commuter ? ' · commutes out' : ''}` : 'Visitor';
+  const job = p.kind === 'staff' && p.job !== undefined ? w.staff.get(p.job) : undefined;
+  const kind = p.kind === 'staff' ? `${job && work ? (business.role(work, job.role)?.name ?? 'Staff') : 'Staff'} at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}`
+    : p.kind === 'cleaner' ? (p.contract ? 'Contract cleaner' : `Cleaner, based at ${work ? levelName(work.level) : '—'}`)
+    : p.kind === 'worker' ? `Works at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}` : p.kind === 'resident' ? `Lives at ${home ? `${levelName(home.level)}` : '—'}${p.commuter ? ' · commutes out' : ''}` : 'Visitor';
   const waited = p.ag ? p.ag.waited + (p.ag.phase === 'wait' ? w.t - p.ag.waitSince : 0) : 0;
   return (
     <>
@@ -254,7 +265,7 @@ function PersonView({ w, p }: { w: World; p: Person }) {
         <span class="pill">{p.mode === 'car' ? '🚗 Drives' : p.mode === 'metro' ? '🚇 Metro' : '🚶 Walks'}</span>
       </div>
       <section class="facts">
-        <div><span>Now</span><b>{activity(w, p)}</b></div>
+        <div><span>Now</span><b>{personNow(w, p)}</b></div>
         {p.ag && <div><span>This trip</span><b>{durationText(w.t - p.ag.startT)} · waited {Math.round(waited)}s</b></div>}
       </section>
       <section>
@@ -263,10 +274,15 @@ function PersonView({ w, p }: { w: World; p: Person }) {
       </section>
       <div class="insp-actions">
         <button onClick={() => game.follow(game.following === p.id ? null : p.id)} class={game.following === p.id ? 'on' : ''}><Icon.follow /> {game.following === p.id ? 'Following' : 'Follow'}</button>
-        {base && <button onClick={() => { game.focusOn(base.level, base.x + base.w / 2); game.select({ kind: 'room', id: base.id }); }}>{work ? 'Show office' : 'Show home'}</button>}
+        {base && <button onClick={() => { game.focusOn(base.level, base.x + base.w / 2); game.select({ kind: 'room', id: base.id }); }}>{p.kind === 'worker' ? 'Show office' : work ? 'Show workplace' : 'Show home'}</button>}
       </div>
     </>
   );
+}
+
+function personNow(w: World, p: Person): string {
+  if (p.kind === 'cleaner') { const a = cleaning.activity(w, p); if (a) return a; }
+  return activity(w, p);
 }
 
 export function Inspector() {
@@ -284,7 +300,7 @@ export function Inspector() {
   if (!body) return null;
   void MIN;
   return (
-    <aside class="inspector panel" aria-label="Inspector">
+    <aside class={`inspector panel ${sel.kind === 'strip' ? 'compact' : ''}`} aria-label="Inspector">
       <button class="x" onClick={() => g.select(null)} aria-label="Close"><Icon.close /></button>
       {body}
     </aside>

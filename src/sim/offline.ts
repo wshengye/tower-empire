@@ -3,8 +3,9 @@
  * worked out in bulk rather than simulating every person.
  */
 import { BALANCE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall } from '../data/rooms';
+import { ROOMS, isOperated } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
+import { CLEANING } from '../data/cleaning';
 import { DAY, HOUR } from './time';
 import type { World } from './world';
 import * as people from './people';
@@ -40,13 +41,16 @@ export function catchUp(w: World, realSeconds: number): AwayReport | null {
     const def = TRANSPORT[tr.kind];
     expenses += def.upkeep * (def.isLift ? tr.cars : 1) * days;
   }
+  // cleaners keep working their shifts
+  for (const c of w.cleaners.values()) expenses += c.wage * 8 * days;
+  expenses += w.contract.count * CLEANING.CONTRACT_RATE * 8 * days;
   const last = w.stats[w.stats.length - 1];
   if (last) income += ((last.breakdown['Parking'] ?? 0) + (last.breakdown['Metro tickets'] ?? 0)) * days;
 
   // tenants come and go
   const hours = days * 24;
   for (const r of [...w.rooms.values()]) {
-    if (isHall(r.kind) || r.kind === 'carPark' || r.kind === 'metro' || r.noAccess || business.isRun(r)) continue;
+    if (isOperated(r.kind) || r.noAccess || business.isRun(r)) continue;
     if (r.status === 'occupied' && r.sat < BALANCE.MOVE_OUT_BELOW && w.rng.chance(Math.min(0.9, days * 0.35))) {
       people.evictRoom(w, r);
       r.status = 'vacant'; r.occupants = []; r.lowDays = 0;

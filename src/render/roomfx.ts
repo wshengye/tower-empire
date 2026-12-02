@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHall, isVenue } from '../data/rooms';
+import { ROOMS, isOperated, isVenue } from '../data/rooms';
 import { hash } from '../sim/rng';
 import type { Room } from '../sim/types';
 import { SLEEP } from './roomlife';
@@ -35,7 +35,7 @@ export function isAsleepHour(h: number) { return h >= SLEEP.from || h < SLEEP.to
  * `trading` overrides the opening-hours check for shops (a business you run shuts when it is short-staffed).
  */
 export function roomMood(r: Room, h: number, trading?: boolean): RoomMood {
-  if (isHall(r.kind) || r.kind === 'carPark' || r.kind === 'metro') return ALWAYS_ON;
+  if (isOperated(r.kind)) return ALWAYS_ON;
   const venue = isVenue(r.kind);
   if (r.status === 'vacant') return { light: 0.03, sleeping: false, sign: r.closed ? 'unlisted' : 'lease', shutter: venue && r.closed ? 1 : 0 };
   const inside = r.inside ?? 0;

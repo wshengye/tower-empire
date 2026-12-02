@@ -33,9 +33,45 @@ export function staffOf(w: World, roomId: number): Staff[] {
   return out.sort((a, b) => a.id - b.id);
 }
 
-/** At work (not away on a course). */
+/** At work: in the building, at their post (not on the way, and not away on a course). */
 export function onDuty(w: World, s: Staff): boolean {
-  return !s.trainingUntil || s.trainingUntil <= w.t;
+  if (s.trainingUntil && s.trainingUntil > w.t) return false;
+  const p = s.personId !== undefined ? w.persons.get(s.personId) : undefined;
+  return !!p && p.where === 'room' && p.roomId === s.roomId;
+}
+
+/** Hired but not in yet (commuting, or the shop hasn't opened). */
+export function onTheWay(w: World, s: Staff): boolean {
+  const p = s.personId !== undefined ? w.persons.get(s.personId) : undefined;
+  return !!p && p.where === 'moving' && p.ag?.dest.kind === 'room' && p.ag.dest.roomId === s.roomId;
+}
+
+function addPerson(w: World, s: Staff, newcomer: boolean) {
+  const p = people.newPerson(w, 'staff', { work: s.roomId, job: s.id, name: s.name });
+  s.personId = p.id;
+  people.planPerson(w, p, dayOf(w.t), w.t, newcomer);
+}
+
+/** Saves from before staff commuted: give every employee a person. */
+export function ensureStaffPeople(w: World) {
+  for (const s of w.staff.values()) if (s.personId === undefined || !w.persons.has(s.personId)) addPerson(w, s, false);
+}
+
+/** The business reopened (or a course ended): staff who should be at work head in. */
+export function callStaffIn(w: World, r: Room) {
+  if (!withinHours(r, hourOf(w.t)) || r.closed) return;
+  for (const s of staffOf(w, r.id)) {
+    const p = s.personId !== undefined ? w.persons.get(s.personId) : undefined;
+    if (p && p.where === 'outside' && !p.pending && !(s.trainingUntil && s.trainingUntil > w.t)) people.arriveFromOutside(w, p, r, 'arrive');
+  }
+}
+
+/** The business closed: staff go home. */
+export function sendStaffHome(w: World, r: Room) {
+  for (const s of staffOf(w, r.id)) {
+    const p = s.personId !== undefined ? w.persons.get(s.personId) : undefined;
+    if (p && p.where !== 'outside') people.goExit(w, p, 'leave');
+  }
 }
 
 export function role(r: Room, id: string): RoleDef | undefined {
@@ -57,11 +93,13 @@ export function withinHours(r: Room, h: number): boolean {
   return !!hrs && h >= hrs[0] && h < hrs[1];
 }
 
-/** Why a business you run can't open (missing staff), or null if it can. */
+const away = (w: World, s: Staff) => !!s.trainingUntil && s.trainingUntil > w.t;
+
+/** Why a business you run can't open: not enough staff hired (or too many away on courses). Null if it's staffed. */
 export function staffingProblem(w: World, r: Room): string | null {
   const def = bizDef(r);
   if (!def) return null;
-  const team = staffOf(w, r.id).filter((s) => onDuty(w, s));
+  const team = staffOf(w, r.id).filter((s) => !away(w, s));
   for (const rd of def.roles) {
     const n = team.filter((s) => s.role === rd.id).length;
     if (n < rd.min) return rd.min - n === 1 ? `Needs a ${rd.name.toLowerCase()}` : `Needs ${rd.min - n} more ${rd.name.toLowerCase()}s`;
@@ -69,10 +107,18 @@ export function staffingProblem(w: World, r: Room): string | null {
   return null;
 }
 
+/** Enough staff at their posts right now to trade? (They commute in, so they may still be on the way.) */
+export function staffedNow(w: World, r: Room): boolean {
+  const def = bizDef(r);
+  if (!def) return true;
+  const team = staffOf(w, r.id).filter((s) => onDuty(w, s));
+  return def.roles.every((rd) => team.filter((s) => s.role === rd.id).length >= rd.min);
+}
+
 /** Is this business trading right now? */
 export function isOpenNow(w: World, r: Room, h = hourOf(w.t)): boolean {
   if (!isVenue(r.kind) || !withinHours(r, h)) return false;
-  if (isRun(r)) return !r.closed && !staffingProblem(w, r);
+  if (isRun(r)) return !r.closed && staffedNow(w, r);
   return r.status !== 'vacant';
 }
 
@@ -188,8 +234,8 @@ export function update(w: World, dt: number) {
     const hrs = ROOMS[r.kind].hours!;
     if (!withinHours(r, h) || r.closed) { r.serveTokens = 0; continue; }
     const d = (r.biz ??= emptyDay());
-    for (const s of staffOf(w, r.id)) d.wages += s.wage * frac;
-    if (staffingProblem(w, r)) { r.serveTokens = 0; continue; }
+    for (const s of staffOf(w, r.id)) if (!away(w, s)) d.wages += s.wage * frac;
+    if (!staffedNow(w, r)) { r.serveTokens = 0; continue; }
     d.utilities += (def.utilities / (hrs[1] - hrs[0])) * frac;
     const cap = capacityPerHour(w, r);
     r.serveTokens = Math.min(Math.max(2, cap * 0.5), (r.serveTokens ?? 0) + cap * frac);
@@ -220,6 +266,7 @@ export function hire(w: World, r: Room, roleId: string, c: Candidate): Staff | s
   if (staffOf(w, r.id).some((s) => s.name === c.name)) return `${c.name} already works here`;
   const s: Staff = { id: w.nextId++, name: c.name, roomId: r.id, role: roleId, skill: c.skill, wage: c.wage, wants: c.wage, hiredDay: dayOf(w.t) };
   w.staff.set(s.id, s);
+  addPerson(w, s, true);
   w.stateVersion++;
   w.emit('changed');
   return s;
@@ -229,6 +276,7 @@ export function fire(w: World, staffId: number, payOff = true): boolean {
   const s = w.staff.get(staffId);
   if (!s) return false;
   if (payOff) w.charge(s.wage * STAFF.SEVERANCE_HOURS, 'Wages');
+  if (s.personId !== undefined) people.removePerson(w, s.personId);
   w.staff.delete(staffId);
   w.stateVersion++;
   w.emit('changed');
@@ -246,6 +294,8 @@ export function train(w: World, staffId: number): string | null {
   if (cost > w.funds) return 'Not enough funds';
   w.charge(cost, 'Training');
   s.trainingUntil = w.t + STAFF.TRAIN_DAYS * DAY;
+  const p = s.personId !== undefined ? w.persons.get(s.personId) : undefined;
+  if (p && p.where !== 'outside') people.goExit(w, p, 'leave');
   w.stateVersion++;
   w.emit('changed');
   return null;
@@ -318,7 +368,7 @@ export function endOfDay(w: World): DayTotals {
   }
   for (const s of [...w.staff.values()]) {
     const r = w.rooms.get(s.roomId);
-    if (!r || !isRun(r)) { w.staff.delete(s.id); continue; }
+    if (!r || !isRun(r)) { if (s.personId !== undefined) people.removePerson(w, s.personId); w.staff.delete(s.id); continue; }
     if (s.trainingUntil && s.trainingUntil <= w.t + 1) {
       s.trainingUntil = undefined;
       s.skill = Math.min(5, s.skill + 1);
@@ -329,6 +379,7 @@ export function endOfDay(w: World): DayTotals {
     const fair = wantedWage(r, s);
     const short = (fair - s.wage) / fair;
     if (short > 0.005 && w.rng.chance(Math.min(0.6, short * STAFF.QUIT_PER_UNDERPAY))) {
+      if (s.personId !== undefined) people.removePerson(w, s.personId);
       w.staff.delete(s.id);
       w.notify('warn', `${s.name} quit the ${ROOMS[r.kind].name.toLowerCase()} on ${r.level === 0 ? 'the ground floor' : `${r.level}F`}: underpaid (wanted ${money(fair)}/h).`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
     }

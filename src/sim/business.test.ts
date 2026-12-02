@@ -9,6 +9,8 @@ import type { Room } from './types';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
 function run(w: World, seconds: number) { for (let t = 0; t < seconds; t += 2) w.advance(2); }
+/** Run until cond() holds (or give up after `max` sim seconds). */
+function runUntil(w: World, cond: () => boolean, max: number = DAY) { for (let t = 0; t < max && !cond(); t += 2) w.advance(2); return cond(); }
 
 /** Offices and homes on 1F–4F, a café on 5F, all reachable by lift. */
 function cafeTower(): { w: World; cafe: Room } {
@@ -38,14 +40,21 @@ describe('running a business', () => {
     expect(cafe.status).toBe('occupied');
     expect(business.staffingProblem(w, cafe)).toBe('Needs a barista');
     expect(business.isOpenNow(w, cafe, 12)).toBe(false);
-    hireOne(w, cafe, 'barista');
+    const b = hireOne(w, cafe, 'barista');
+    expect(business.staffingProblem(w, cafe)).toBeNull();
+    // the barista commutes in: the café opens once they're behind the counter
+    expect(business.onDuty(w, b)).toBe(false);
+    expect(runUntil(w, () => business.onDuty(w, b), DAY / 8)).toBe(true);
     expect(business.isOpenNow(w, cafe, 12)).toBe(true);
     expect(business.isOpenNow(w, cafe, 22)).toBe(false); // after hours
+    // they go home after closing and come back the next morning
+    expect(runUntil(w, () => w.persons.get(b.personId!)!.where === 'outside', DAY)).toBe(true);
     run(w, DAY * 3);
     const y = cafe.bizY!;
     expect(y.served).toBeGreaterThan(10);
     expect(y.revenue).toBeGreaterThan(0);
     expect(y.wages).toBeCloseTo(business.fairWage(business.role(cafe, 'barista')!, 3) * 13, 0); // 07:00–20:00
+    expect(w.persons.get(b.personId!)!.kind).toBe('staff');
     // the day's books land in the ledger and finances
     const last = w.stats.at(-1)!;
     expect(last.breakdown['Business sales']).toBeCloseTo(y.revenue, 4);
@@ -64,8 +73,10 @@ describe('running a business', () => {
     cafe.serveTokens = 0;
     expect(business.serveCustomer(w, cafe)).toBe(false);
     expect(cafe.biz!.lost).toBe(1);
+    const pid = s.personId!;
     business.fire(w, s.id);
     expect(w.staff.size).toBe(0);
+    expect(w.persons.has(pid)).toBe(false);
     expect(w.ledger.expenses['Wages']).toBeCloseTo(s.wage * STAFF.SEVERANCE_HOURS, 6);
   });
 
@@ -91,6 +102,7 @@ describe('running a business', () => {
     business.startRunning(w, cafe);
     const a = hireOne(w, cafe, 'barista', 2);
     const b = hireOne(w, cafe, 'barista', 3);
+    runUntil(w, () => business.onDuty(w, a), DAY / 8);
     const funds = w.funds;
     expect(business.train(w, a.id)).toBeNull();
     expect(funds - w.funds).toBe(STAFF.TRAIN_COST[2]);
@@ -98,7 +110,7 @@ describe('running a business', () => {
     business.setWage(w, b.id, b.wage * 0.4); // 60% underpaid
     run(w, DAY * 2.2);
     expect(w.staff.get(a.id)?.skill).toBe(3);
-    expect(business.onDuty(w, w.staff.get(a.id)!)).toBe(true);
+    expect(runUntil(w, () => business.onDuty(w, w.staff.get(a.id)!), DAY)).toBe(true);
     expect(w.staff.has(b.id)).toBe(false); // 60% short → quits within two days at most (p ≥ 0.6/day)… almost always
   });
 
@@ -131,11 +143,19 @@ describe('saves', () => {
     business.startRunning(w, cafe);
     hireOne(w, cafe, 'barista', 4);
     business.setPrice(w, cafe, 'latte', 5.5);
-    const w2 = World.fromSave(JSON.parse(JSON.stringify(w.toSave())));
+    const d = JSON.parse(JSON.stringify(w.toSave())) as SaveData;
+    const w2 = World.fromSave(JSON.parse(JSON.stringify(d)));
     const c2 = w2.rooms.get(cafe.id)!;
     expect(business.isRun(c2)).toBe(true);
     expect(c2.prices!.latte).toBe(5.5);
-    expect([...w2.staff.values()][0].skill).toBe(4);
+    const s2 = [...w2.staff.values()][0];
+    expect(s2.skill).toBe(4);
+    expect(w2.persons.get(s2.personId!)?.kind).toBe('staff');
+    // a save from before staff commuted gets a person for each employee
+    for (const x of d.staff!) delete x.personId;
+    d.persons = d.persons.filter((p) => p.kind !== 'staff');
+    const w3 = World.fromSave(d);
+    expect(w3.persons.get([...w3.staff.values()][0].personId!)?.kind).toBe('staff');
   });
 
   it('scales version-1 money down to real prices', () => {
