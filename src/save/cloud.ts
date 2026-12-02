@@ -4,6 +4,8 @@
  *
  * Sign-in flow: an anonymous guest session starts automatically; the player can link an email
  * (magic link) to keep the same account on other devices.
+ * If the Supabase project has anonymous sign-ins switched off (e.g. it is shared with other apps),
+ * guests save on this device only and sign in with email to sync.
  */
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import type { SlotMeta } from './saves';
@@ -23,11 +25,17 @@ export interface CloudSlot {
 
 type Listener = () => void;
 
+function isAnonDisabled(e: { message: string; code?: string }) {
+  return e.code === 'anonymous_provider_disabled' || /anonymous sign-ins are disabled/i.test(e.message);
+}
+
 class Cloud {
   client: SupabaseClient | null = null;
   user: User | null = null;
   status: 'disabled' | 'connecting' | 'online' | 'error' = 'disabled';
   error = '';
+  /** False when the project has anonymous sign-ins switched off: guests then save locally only. */
+  guestsAllowed = true;
   private listeners: Listener[] = [];
 
   get enabled() { return !!this.client; }
@@ -55,8 +63,9 @@ class Cloud {
         this.user = data.session.user;
       } else {
         const { data: anon, error } = await this.client.auth.signInAnonymously();
-        if (error) throw error;
-        this.user = anon.user;
+        if (error && isAnonDisabled(error)) this.guestsAllowed = false;
+        else if (error) throw error;
+        else this.user = anon.user;
       }
       this.status = 'online';
     } catch (e) {

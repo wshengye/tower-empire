@@ -71,6 +71,16 @@ export function MenuPanel() {
       <h4>Cloud saves</h4>
       {!cloud.enabled && <p class="muted small">Not set up. Add your Supabase URL and key to <code>.env.local</code> to sync across devices (see README).</p>}
       {cloud.enabled && cloud.status === 'error' && <p class="callout bad small">Couldn't connect: {cloud.error}</p>}
+      {cloud.enabled && cloud.status === 'online' && !cloud.user && (
+        <>
+          <p class="small">Your saves are on this device only. Sign in with your email to sync them across devices.</p>
+          <form class="row" onSubmit={(e) => { e.preventDefault(); void doEmail('link'); }}>
+            <input type="email" required placeholder="you@example.com" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
+            <button class="primary" type="submit">Email me a sign-in link</button>
+          </form>
+          {msg && <p class="callout small">{msg}</p>}
+        </>
+      )}
       {cloud.enabled && cloud.user && (
         <>
           <p class="small">{cloud.isGuest ? 'Playing as a guest. Your saves sync to this browser’s guest account. Add an email to keep them on other devices.' : <>Signed in as <b>{cloud.email}</b>.</>}</p>

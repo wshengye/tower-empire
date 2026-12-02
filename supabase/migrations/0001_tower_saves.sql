@@ -1,6 +1,8 @@
 -- Tower Empire cloud saves.
--- Run this once in Supabase → SQL Editor (or with `supabase db push`).
--- Also enable: Authentication → Providers → "Allow anonymous sign-ins".
+-- Run once in Supabase → SQL Editor (or with `supabase db push`). Safe to run again.
+--
+-- Safe in a project shared with other apps: it only creates the table public.tower_saves
+-- and the function public.touch_tower_saves(), and changes nothing else.
 
 create table if not exists public.tower_saves (
   id              uuid primary key default gen_random_uuid(),
@@ -21,14 +23,23 @@ create table if not exists public.tower_saves (
 
 alter table public.tower_saves enable row level security;
 
+-- Only signed-in players (guests included) can reach the table; visitors who aren't signed in can't.
+revoke all on public.tower_saves from anon;
+grant select, insert, update, delete on public.tower_saves to authenticated;
+
 -- Each player can only see and change their own saves.
-create policy "read own saves"   on public.tower_saves for select using (auth.uid() = user_id);
-create policy "insert own saves" on public.tower_saves for insert with check (auth.uid() = user_id);
-create policy "update own saves" on public.tower_saves for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "delete own saves" on public.tower_saves for delete using (auth.uid() = user_id);
+drop policy if exists "read own saves"   on public.tower_saves;
+drop policy if exists "insert own saves" on public.tower_saves;
+drop policy if exists "update own saves" on public.tower_saves;
+drop policy if exists "delete own saves" on public.tower_saves;
+create policy "read own saves"   on public.tower_saves for select to authenticated using ((select auth.uid()) = user_id);
+create policy "insert own saves" on public.tower_saves for insert to authenticated with check ((select auth.uid()) = user_id);
+create policy "update own saves" on public.tower_saves for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
+create policy "delete own saves" on public.tower_saves for delete to authenticated using ((select auth.uid()) = user_id);
 
 -- Keep updated_at fresh.
-create or replace function public.touch_tower_saves() returns trigger language plpgsql as $$
+create or replace function public.touch_tower_saves() returns trigger
+  language plpgsql set search_path = '' as $$
 begin new.updated_at = now(); return new; end $$;
 
 drop trigger if exists tower_saves_touch on public.tower_saves;

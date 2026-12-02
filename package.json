@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "assets": "\"${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}\" -b --factory-startup -P blender/build_assets.py --"
+    "assets": "\"${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}\" -b --factory-startup -P blender/build_assets.py --",
+    "assets:verify": "python3 blender/verify_assets.py"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

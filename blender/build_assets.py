@@ -8,6 +8,24 @@ Run headless from the project root:
 With no names, every asset in docs/ASSET_SPEC.md is built. Outputs go to
 public/assets/{models,thumbs}/ and public/assets/manifest.json (merged, so a
 subset build keeps the other entries).
+
+Other options:
+    --all-thumbs          also render thumbnails for props/vehicles/skyline
+    --thumb-size=512      thumbnail resolution (default 256)
+    --thumb-dir=PATH      write thumbnails somewhere else (e.g. for previews)
+    --cam-az=30 --cam-el=8 --cam-lens=35 --cam-margin=0.05
+                          override the thumbnail camera for a quick test
+
+Then check the results without Blender:  python3 blender/verify_assets.py
+
+Where to tweak things:
+    tower_assets/materials.py   colour palette and EMIT_/GLASS_/TINT_ values
+    tower_assets/rooms.py       room layouts and lobby segments
+    tower_assets/props.py       furniture library shared by the rooms
+    tower_assets/transport.py   lift shaft/doors/cabins, stairs, escalator
+    tower_assets/people_vehicles.py   person, car, metro train
+    tower_assets/environment.py skyline towers, street props, facade pieces
+    (this file)                 asset registry: budgets, origins, thumb cameras
 """
 
 import datetime
