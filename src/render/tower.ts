@@ -16,7 +16,7 @@ import { glow, loadModel, patchEmissive, type Model, type Part } from './assets'
 import { cityGlow } from './environment';
 import { InstancedModel } from './instanced';
 import { HOUR, hourOf } from '../sim/time';
-import { cleanerPose, homePool, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, type Anchor, type Pose } from './roomlife';
+import { cleanerPose, homePool, kidPose, kidSpots, KID_SCALE, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, type Anchor, type Pose } from './roomlife';
 import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
 import { RoomFx, roomMood, type RoomMood } from './roomfx';
@@ -34,7 +34,14 @@ const BOTTOMS = ['#22262e', '#3a4255', '#5a5146', '#1b2a3d', '#6e6e72', '#2e2a26
 const SKINS = ['#f1d3bd', '#e0b593', '#c99572', '#a8714f', '#7d5038', '#5a3a28'];
 const HAIR = ['#1c1714', '#3b2a1e', '#6b4a2f', '#a07a4c', '#d8c091', '#8c8c8c', '#2a1a12'];
 /** Work clothes: staff of businesses you run (by business), and cleaners. */
-const UNIFORM: Record<string, string> = { cafe: '#2f5d50', restaurant: '#1d1f24', shop: '#e8e4dc', foodCourt: '#b23a32', cleaner: '#2a9d8f' };
+/** Staff shirt colours for businesses you run (and cleaners). */
+const UNIFORM: Record<string, string> = {
+  cafe: '#2f5d50', restaurant: '#1d1f24', shop: '#e8e4dc', foodCourt: '#b23a32', cleaner: '#2a9d8f',
+  bakery: '#f1e3c8', bubbleTea: '#e58fb5', noodleBar: '#2b2b2b', fastFood: '#d62828', fineDining: '#111318', bar: '#3a2e26',
+  convenience: '#2f9e44', pharmacy: '#f8f9fa', bookshop: '#5c4033', florist: '#6a994e', electronics: '#1d4ed8', supermarket: '#e9c46a',
+  gym: '#ff6b1a', salon: '#1f1f1f', clinic: '#cfe8ef', laundromat: '#5ea4d6', daycare: '#ffb703', spa: '#e8f1f2',
+  cinema: '#7b2cbf', arcade: '#f72585', karaoke: '#560bad', rooftopBar: '#14213d',
+};
 const CAR_PAINT = ['#e9ecef', '#1b1f24', '#7d8793', '#9c1f2b', '#1f4b7a', '#2e5e4e', '#c9a227', '#5b5f66'];
 
 const tmpM = new THREE.Matrix4();
@@ -613,9 +620,9 @@ export class TowerView {
         if (!a) { a = []; byRoom.set(p.roomId, a); }
         a.push(p.id);
       }
-      const putPose = (p: Person, pose: Pose) => {
+      const putPose = (p: Person, pose: Pose, scale = 1) => {
         tmpQ.setFromAxisAngle(UP, pose.yaw);
-        tmpM.compose(tmpV.set(pose.x, pose.y, pose.z), tmpQ, tmpS.set(1, 1, 1));
+        tmpM.compose(tmpV.set(pose.x, pose.y, pose.z), tmpQ, tmpS.set(scale, scale, scale));
         const ph = hash(p.id) * 6.28;
         im.add(tmpM, this.personColor(p), pose.moving ? [t * 9 + ph, 1, 0] : [t * (pose.sit ? 12 : 2) + ph, pose.busy, pose.sit ? 1 : 0]);
       };
@@ -627,7 +634,16 @@ export class TowerView {
           pids.sort((a, b) => a - b);
           const pool = homePool(r, w.t), spill = spillPool(r);
           const taken = new Uint8Array(pool.length);
+          // a family's children (everyone after the two parents) play in the kids' room
+          const kidRoom = r.tenant === 'family' ? kidSpots(r.kind).length : 0;
           pids.forEach((pid, i) => {
+            const nth = kidRoom ? r.occupants.indexOf(pid) : -1;
+            if (nth >= 2 && nth - 2 < kidRoom) {
+              const awake = personPose(r, pid, pool[0] ?? spill[0], w.t);
+              const kp = awake && kidPose(r, nth - 2, w.t);
+              if (kp) { putPose(w.persons.get(pid)!, kp, KID_SCALE); seen.add(pid); }
+              return;
+            }
             const p = w.persons.get(pid)!;
             // each person keeps the same spot while they stay (preferred spot from their id)
             let home: Anchor | undefined;
@@ -651,6 +667,11 @@ export class TowerView {
           const team = (staffIn.get(r.id) ?? []).sort((a, b) => a.id - b.id);
           staffPoses(r, w.t, true, team.length).forEach((s, k) => putPose(team[k], s.pose));
         } else for (const s of staffPoses(r, w.t, business.isOpenNow(w, r))) putPose(this.staffPerson(s.seed), s.pose);
+        // daycare: the kids dropped off today, until closing
+        if (r.kind === 'daycare' && r.status !== 'vacant' && business.withinHours(r, hourOf(w.t), w.t)) {
+          const n = Math.min(kidSpots(r.kind).length, r.customersToday);
+          for (let k = 0; k < n; k++) { const kp = kidPose(r, k, w.t); if (kp) putPose(this.staffPerson(r.id * 97 + k + 50_000), kp, KID_SCALE); }
+        }
       }
       // cleaners: mopping the place they're cleaning, or waiting in the janitor's room
       let rest = 0;

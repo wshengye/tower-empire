@@ -196,6 +196,26 @@ def _apply(mat, spec):
     mat.roughness = spec["rough"]
 
 
+def register(name, color, rough=0.5, metal=0.0, emit=None, strength=0.0, alpha=1.0, double=False):
+    """Add a palette entry from a room module (call at import time).
+
+    Same rules as PALETTE: EMIT_* need emit + strength 2..5, GLASS_* alpha
+    0.25..0.4, TINT_* a light base colour. Registering an existing name is
+    fine only with identical values, so two modules can't silently disagree.
+    """
+    spec = M(color, rough, metal, emit, strength, alpha, double)
+    if name.startswith("EMIT_") and emit:
+        # The glTF exporter folds the colour into the strength: what lands in
+        # KHR_materials_emissive_strength is strength x brightest linear channel,
+        # and anything <= 1 is written as plain emissiveFactor (strength 1).
+        exported = strength * max(srgb(emit) if isinstance(emit, str) else emit)
+        if not 2.0 <= exported <= 5.0:
+            print(f"WARNING: {name} exports emissive strength {exported:.2f} (verify wants 2..5)")
+    if name in PALETTE and PALETTE[name] != spec:
+        raise ValueError(f"material '{name}' already in the palette with other values")
+    PALETTE[name] = spec
+
+
 _overrides = {}
 
 

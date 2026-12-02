@@ -14,7 +14,7 @@ import { BUSINESS, PRICING, STAFF, type BusinessDef, type MenuItem, type RoleDef
 import { ROOMS, isVenue } from '../data/rooms';
 import { randomName } from './names';
 import { Rng } from './rng';
-import { DAY, HOUR, dayOf, hourOf } from './time';
+import { DAY, HOUR, dayOf, hourOf, isWeekend } from './time';
 import type { BizDay, Room, Staff } from './types';
 import type { World } from './world';
 import * as people from './people';
@@ -60,7 +60,7 @@ export function ensureStaffPeople(w: World) {
 
 /** The business reopened (or a course ended): staff who should be at work head in. */
 export function callStaffIn(w: World, r: Room) {
-  if (!withinHours(r, hourOf(w.t)) || r.closed) return;
+  if (!withinHours(r, hourOf(w.t), w.t) || r.closed) return;
   for (const s of staffOf(w, r.id)) {
     const p = s.personId !== undefined ? w.persons.get(s.personId) : undefined;
     if (p && p.where === 'outside' && !p.pending && !(s.trainingUntil && s.trainingUntil > w.t)) people.arriveFromOutside(w, p, r, 'arrive');
@@ -89,8 +89,11 @@ export function wantedWage(r: Room, s: Staff): number {
   return s.wants ?? fairWage(role(r, s.role)!, s.skill);
 }
 
-export function withinHours(r: Room, h: number): boolean {
-  const hrs = ROOMS[r.kind].hours;
+/** Is hour h within opening hours (on the day of sim time t: some places close at weekends)? */
+export function withinHours(r: Room, h: number, t: number): boolean {
+  const def = ROOMS[r.kind];
+  const hrs = def.hours;
+  if (def.weekdaysOnly && isWeekend(t)) return false;
   return !!hrs && h >= hrs[0] && h < hrs[1];
 }
 
@@ -118,7 +121,7 @@ export function staffedNow(w: World, r: Room): boolean {
 
 /** Is this business trading right now? */
 export function isOpenNow(w: World, r: Room, h = hourOf(w.t)): boolean {
-  if (!isVenue(r.kind) || !withinHours(r, h)) return false;
+  if (!isVenue(r.kind) || !withinHours(r, h, w.t)) return false;
   if (isRun(r)) return !r.closed && staffedNow(w, r);
   return r.status !== 'vacant';
 }
@@ -128,6 +131,8 @@ export function capacityPerHour(w: World, r: Room): number {
   const def = bizDef(r);
   if (!def) return Infinity;
   const team = staffOf(w, r.id).filter((s) => onDuty(w, s));
+  // self-service (a laundromat): nobody has to serve, so there's no limit
+  if (!def.roles.some((rd) => rd.rate > 0)) return Infinity;
   let cap = Infinity, speed = 1;
   for (const rd of def.roles) {
     const mine = team.filter((s) => s.role === rd.id);
@@ -234,13 +239,15 @@ export function update(w: World, dt: number) {
     if (!isRun(r)) continue;
     const def = bizDef(r)!;
     const hrs = ROOMS[r.kind].hours!;
-    if (!withinHours(r, h) || r.closed) { r.serveTokens = 0; continue; }
+    if (!withinHours(r, h, w.t) || r.closed) { r.serveTokens = undefined; continue; }
     const d = (r.biz ??= emptyDay());
     for (const s of staffOf(w, r.id)) if (!away(w, s)) d.wages += s.wage * frac;
-    if (!staffedNow(w, r)) { r.serveTokens = 0; continue; }
+    if (!staffedNow(w, r)) { r.serveTokens = undefined; continue; }
     d.utilities += (def.utilities / (hrs[1] - hrs[0])) * frac;
     const cap = capacityPerHour(w, r);
-    r.serveTokens = Math.min(Math.max(2, cap * 0.5), (r.serveTokens ?? 0) + cap * frac);
+    // a full bucket when the doors open (or staff are back): the team is ready for the first rush
+    const most = Math.max(2, cap * 0.5);
+    r.serveTokens = Math.min(most, (r.serveTokens ?? most) + cap * frac);
   }
 }
 
@@ -312,7 +319,7 @@ export function setWage(w: World, staffId: number, wage: number) {
 
 /** Switch a business unit to running it yourself (only while it has no tenant). */
 export function startRunning(w: World, r: Room): string | null {
-  if (!canRun(r)) return 'You can only run shops, cafés and restaurants';
+  if (!canRun(r)) return 'Only businesses can be run';
   if (r.status !== 'vacant') return 'A tenant is leasing it';
   r.mode = 'run';
   r.status = 'occupied';
@@ -332,7 +339,7 @@ export function buyoutCost(w: World, r: Room): number {
 
 /** Run this unit yourself: straight away if it's empty, otherwise pay the tenant to leave first. */
 export function takeOver(w: World, r: Room): string | null {
-  if (!canRun(r)) return 'You can only run shops, cafés and restaurants';
+  if (!canRun(r)) return 'Only businesses can be run';
   if (isRun(r)) return null;
   if (r.status !== 'vacant') {
     const cost = buyoutCost(w, r);

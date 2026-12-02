@@ -16,13 +16,43 @@ export const AMENITY_NAMES: Record<Amenity, string> = {
   health: 'Clinic or pharmacy', childcare: 'Childcare', nightlife: 'Nightlife', services: 'Salon, spa or laundry',
 };
 
-/** Which amenities each business counts as. New business types add themselves here. */
+/**
+ * Which amenities each business counts as. People also use this to decide where to go: someone
+ * heading out for groceries picks an open Convenience Store or Supermarket.
+ */
 export const AMENITY_OF: Partial<Record<RoomKind, Amenity[]>> = {
   cafe: ['coffee', 'food'],
+  bakery: ['coffee', 'food'],
+  bubbleTea: ['coffee'],
   restaurant: ['food', 'nightlife'],
+  noodleBar: ['food'],
+  fastFood: ['food'],
   foodCourt: ['food'],
+  fineDining: ['food', 'nightlife'],
+  bar: ['nightlife'],
   shop: ['shops'],
+  bookshop: ['shops'],
+  florist: ['shops'],
+  electronics: ['shops'],
+  convenience: ['groceries'],
+  supermarket: ['groceries', 'shops'],
+  pharmacy: ['health', 'shops'],
+  clinic: ['health'],
+  gym: ['fitness'],
+  salon: ['services'],
+  spa: ['services', 'fitness'],
+  laundromat: ['services'],
+  daycare: ['childcare'],
+  cinema: ['nightlife'],
+  arcade: ['nightlife'],
+  karaoke: ['nightlife'],
+  rooftopBar: ['nightlife'],
 };
+
+/** Business kinds that count as this amenity. */
+export function venuesFor(a: Amenity): RoomKind[] {
+  return (Object.keys(AMENITY_OF) as RoomKind[]).filter((k) => AMENITY_OF[k]!.includes(a));
+}
 
 export const AMENITY = {
   /** Route time (sim seconds) within which an amenity counts fully, and beyond which it doesn't count. */

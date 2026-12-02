@@ -12,14 +12,26 @@ import type { LiftBank } from './lifts';
 import type { RouteTree, Source } from './routing';
 import { randomName } from './names';
 import * as business from './business';
-import { tenantById } from '../data/tenants';
+import { tenantById, venuesFor, type Amenity } from '../data/tenants';
+import { RESIDENT_TRIPS, TRIPS } from '../data/trips';
 import * as cleaning from './cleaning';
 import * as units from './units';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 
 const T = BALANCE.TILE_M;
-const FOOD: RoomKind[] = ['cafe', 'restaurant', 'foodCourt'];
-const ALL_VENUES: RoomKind[] = ['cafe', 'restaurant', 'foodCourt', 'shop'];
+/** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
+const VENUES = new Map<Amenity, RoomKind[]>();
+const venueKinds = (a: Amenity) => { let v = VENUES.get(a); if (!v) { v = venuesFor(a); VENUES.set(a, v); } return v; };
+let visitorKinds: RoomKind[] | null = null;
+/** Visitors go anywhere that draws a crowd (not the clinic, daycare or laundromat). */
+const VISITOR_VENUES = () => (visitorKinds ??= (Object.keys(ROOMS) as RoomKind[]).filter((k) => isVenue(k) && ROOMS[k].draw > 0));
+const TRIP_COST = new Map(RESIDENT_TRIPS.map((t) => [t.amenity, t.maxCost]));
+
+/** How keen this tenant is on an amenity: scales how often they go out for it. */
+function interest(tenantId: string | undefined, a: Amenity): number {
+  const want = tenantById(tenantId)?.wants[a] ?? 0;
+  return TRIPS.INTEREST_BASE + TRIPS.INTEREST_PER_WANT * want;
+}
 
 // ───────────────────────── places ─────────────────────────
 export function streetSources(w: World): Source[] {
@@ -512,7 +524,7 @@ function afterVenue(w: World, p: Person, src?: Source[], exclude?: number) {
   if (p.kind === 'visitor') {
     if ((p.plan ?? 0) > 0) {
       p.plan = (p.plan ?? 0) - 1;
-      if (goVenue(w, p, ALL_VENUES, 120, src, exclude)) return;
+      if (goVenue(w, p, VISITOR_VENUES(), 120, src, exclude)) return;
     }
     goExit(w, p, 'leave', false, src);
     return;
@@ -545,6 +557,8 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
     const leave = at(day, Math.max(h1 - 1.5, r.normal(h1, 0.6)));
     if (newcomer && fromT > arr && fromT < leave - HOUR) arr = fromT + r.range(0.1, 0.8) * HOUR;
     push(w, arr, p.id, 'arrive', fromT);
+    if (r.chance(TRIPS.MORNING_COFFEE * interest(office?.tenant, 'coffee'))) push(w, arr + r.range(0.3, 1) * HOUR, p.id, 'trip:coffee', fromT);
+    if (hash(p.id * 41) < TRIPS.WORKER_DAYCARE) push(w, arr + r.range(0.05, 0.25) * HOUR, p.id, 'trip:childcare', fromT);
     if (r.chance(0.75)) push(w, lunch, p.id, 'lunch', fromT);
     push(w, leave, p.id, 'leave', fromT);
   } else if (p.kind === 'staff') {
@@ -552,10 +566,10 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
     const room = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const job = p.job !== undefined ? w.staff.get(p.job) : undefined;
     const hrs = room ? ROOMS[room.kind].hours : undefined;
-    if (!room || !hrs || !job || room.closed) return;
+    if (!room || !hrs || !job || room.closed || (weekend && ROOMS[room.kind].weekdaysOnly)) return;
     const open = at(day, hrs[0]);
     if (job.trainingUntil && job.trainingUntil > open) return;
-    let arr = open - r.range(0.3, 0.7) * HOUR;
+    let arr = open - r.range(0.6, 1) * HOUR; // in well before opening (the walk up can take a while)
     const leave = at(day, hrs[1]) + r.range(0.05, 0.25) * HOUR;
     if (newcomer && fromT > arr && fromT < leave - HOUR / 2) arr = fromT + r.range(0.02, 0.15) * HOUR;
     push(w, arr, p.id, 'arrive', fromT);
@@ -574,13 +588,23 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
     push(w, at(day, sh.from) - r.range(0.05, 0.2) * HOUR, p.id, 'arrive', fromT);
     push(w, wraps ? at(day + 1, sh.to) : at(day, sh.to), p.id, 'leave', fromT);
   } else if (p.kind === 'resident') {
+    const home = p.home !== undefined ? w.rooms.get(p.home) : undefined;
+    // families: one parent drops the kids at daycare on weekday mornings (and leaves for work after)
+    const dropT = !weekend && home && home.occupants[0] === p.id && (tenantById(home.tenant)?.wants.childcare ?? 0) > 0 && r.chance(TRIPS.DAYCARE_CHANCE)
+      ? at(day, r.normal(TRIPS.DAYCARE_DROP, 0.1)) : 0;
+    if (dropT) push(w, dropT, p.id, 'trip:childcare', fromT);
     if (!weekend && p.commuter) {
-      push(w, at(day, r.normal(7.9, 0.35)), p.id, 'out', fromT);
+      push(w, Math.max(at(day, r.normal(7.9, 0.35)), dropT + 0.4 * HOUR), p.id, 'out', fromT);
       push(w, at(day, r.normal(18.4, 0.6)), p.id, 'back', fromT);
     }
-    if (r.chance(0.3)) push(w, at(day, r.normal(19.6, 0.7)), p.id, 'dine', fromT);
-    if (r.chance(weekend ? 0.5 : 0.18)) push(w, at(day, r.range(10, weekend ? 18 : 17)), p.id, 'shop', fromT);
-    if (r.chance(weekend ? 0.3 : p.commuter ? 0 : 0.25)) push(w, at(day, r.range(8.5, 11)), p.id, 'coffee', fromT);
+    // errands to the tower's shops, cafés, gyms and bars (see data/trips.ts)
+    const working = p.commuter && !weekend;
+    for (const tr of RESIDENT_TRIPS) {
+      const win = working ? tr.afterWork : tr.window;
+      if (!win) continue;
+      const chance = Math.min(0.95, (weekend ? tr.weekend : tr.weekday) * interest(home?.tenant, tr.amenity));
+      if (r.chance(chance)) push(w, at(day, r.range(win[0], win[1])), p.id, `trip:${tr.amenity}`, fromT);
+    }
   }
 }
 
@@ -607,7 +631,7 @@ export function placeBySchedule(w: World, p: Person) {
     const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const job = p.job !== undefined ? w.staff.get(p.job) : undefined;
     const hrs = r ? ROOMS[r.kind].hours : undefined;
-    if (r && hrs && job && !r.noAccess && !r.closed && !(job.trainingUntil && job.trainingUntil > w.t) && h >= hrs[0] - 0.3 && h < hrs[1]) enterRoom(w, p, r);
+    if (r && hrs && job && !r.noAccess && !r.closed && !(weekend && ROOMS[r.kind].weekdaysOnly) && !(job.trainingUntil && job.trainingUntil > w.t) && h >= hrs[0] - 0.3 && h < hrs[1]) enterRoom(w, p, r);
   } else if (p.kind === 'cleaner') {
     const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const c = p.job !== undefined ? w.cleaners.get(p.job) : undefined;
@@ -620,6 +644,8 @@ export function handleEvent(w: World, ev: SimEvent) {
   if (!p) return;
   if (p.where === 'moving') {
     if (ev.act === 'leave' || ev.act === 'out' || ev.act === 'venueDone') p.pending = ev.act;
+    // a parent still on the way in to work: drop the kids at daycare once they're there
+    else if (ev.act === 'trip:childcare' && hourOf(w.t) < TRIPS.DAYCARE_LAST) w.events.push(w.t + 0.2 * HOUR, { pid: p.id, act: ev.act });
     return;
   }
   const room = p.roomId !== undefined ? w.rooms.get(p.roomId) : undefined;
@@ -630,11 +656,14 @@ export function handleEvent(w: World, ev: SimEvent) {
       break;
     }
     case 'lunch':
-      if (p.where === 'room' && p.roomId === p.work) goVenue(w, p, FOOD, 90);
+      if (p.where === 'room' && p.roomId === p.work) goVenue(w, p, venueKinds('food'), 90);
       break;
     case 'leave':
-      if (p.where === 'room') goExit(w, p, 'leave');
-      else if (p.pending?.startsWith('metro')) cancelMetroArrival(w, p);
+      if (p.where === 'room') {
+        // now and then, a drink or the gym on the way home (then they head out from there)
+        if (p.kind === 'worker' && p.roomId === p.work && afterWork(w, p)) break;
+        goExit(w, p, 'leave');
+      } else if (p.pending?.startsWith('metro')) cancelMetroArrival(w, p);
       break;
     case 'out':
       if (p.where === 'room') goExit(w, p, 'leave');
@@ -644,19 +673,29 @@ export function handleEvent(w: World, ev: SimEvent) {
       if (p.where === 'outside' && r && !p.pending) arriveFromOutside(w, p, r, 'home');
       break;
     }
-    case 'dine':
-      if (p.where === 'room' && p.roomId === p.home) goVenue(w, p, ['restaurant', 'foodCourt', 'cafe'], 120);
-      break;
-    case 'shop':
-      if (p.where === 'room' && p.roomId === p.home) goVenue(w, p, ['shop'], 120);
-      break;
-    case 'coffee':
-      if (p.where === 'room' && p.roomId === p.home) goVenue(w, p, ['cafe'], 100);
-      break;
     case 'venueDone':
       if (p.where === 'room' && room && isVenue(room.kind)) afterVenue(w, p);
       break;
+    default:
+      if (ev.act.startsWith('trip:')) {
+        const a = ev.act.slice(5) as Amenity;
+        const base = p.kind === 'worker' ? p.work : p.home;
+        const retry = a === 'childcare' && hourOf(w.t) < TRIPS.DAYCARE_LAST;
+        if (p.where !== 'room' || p.roomId !== base) break;
+        const went = goVenue(w, p, venueKinds(a), a === 'childcare' ? TRIPS.DAYCARE_MAX_COST : TRIP_COST.get(a) ?? 120);
+        // the daycare isn't open yet (staff still on their way in): try again shortly
+        if (!went && retry) w.events.push(w.t + 0.2 * HOUR, { pid: p.id, act: ev.act });
+      }
   }
+}
+
+/** An office worker heading home might stop for a drink or a workout first. */
+function afterWork(w: World, p: Person): boolean {
+  const office = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+  for (const [a, chance] of Object.entries(TRIPS.AFTER_WORK) as [Amenity, number][]) {
+    if (w.rng.chance(chance * interest(office?.tenant, a)) && goVenue(w, p, venueKinds(a), 110)) return true;
+  }
+  return false;
 }
 
 function cancelMetroArrival(w: World, p: Person) {
@@ -678,6 +717,12 @@ function visitorTimeFactor(h: number): number {
 
 let drawCache = { minute: -1, draw: 0, access: 1 };
 
+/** How strongly a venue pulls visitors in (a Sky Bar pulls harder the higher it is). */
+export function drawOf(r: Room): number {
+  const d = ROOMS[r.kind];
+  return d.draw * (d.drawPerFloor ? Math.min(3, 1 + d.drawPerFloor * Math.max(0, r.level)) : 1);
+}
+
 export function spawnVisitors(w: World, dt: number) {
   const minute = Math.floor(w.t / MIN);
   if (minute !== drawCache.minute) {
@@ -685,7 +730,7 @@ export function spawnVisitors(w: World, dt: number) {
     let draw = 0, metro = false, car = false;
     for (const r of w.rooms.values()) {
       if (r.noAccess) continue;
-      if (venueOpen(w, r, h)) draw += ROOMS[r.kind].draw;
+      if (venueOpen(w, r, h)) draw += drawOf(r);
       if (r.kind === 'metro') metro = true;
       if (r.kind === 'carPark') car = true;
     }
@@ -721,7 +766,7 @@ function spawnVisitor(w: World) {
   else sources = streetSources(w);
   if (!sources.length) return;
   const tree = w.graph.search(w, sources);
-  const v = chooseVenue(w, tree, ALL_VENUES, 150);
+  const v = chooseVenue(w, tree, VISITOR_VENUES(), 150);
   if (!v) return;
   const p = newPerson(w, 'visitor', { mode, plan: w.rng.chance(0.3) ? 1 : 0 });
   if (mode === 'car' && cp) {
@@ -769,7 +814,7 @@ function trainArrived(w: World, stationId: number) {
     w.income('Metro tickets', ROOMS.metro.spend ?? 0);
     const spawnX = (room.x + 0.1 * room.w + 0.8 * room.w * hash(pid)) * T;
     if (pending === 'metroVisit') {
-      const v = chooseVenue(w, tree, ALL_VENUES, 160);
+      const v = chooseVenue(w, tree, VISITOR_VENUES(), 160);
       if (!v || !startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue', spawnX)) w.persons.delete(pid);
       continue;
     }

@@ -31,7 +31,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const tt = tenant ? units.tenantOf(r) : undefined;
   const h = hourOf(w.t);
   const run = business.isRun(r);
-  const inHours = venue && business.withinHours(r, h);
+  const inHours = venue && business.withinHours(r, h, w.t);
   const problem = run ? business.staffingProblem(w, r) : null;
   const status = r.noAccess && !isHall(r.kind) ? { t: 'No access', c: 'bad' }
     : r.status === 'vacant' ? (r.closed ? { t: 'Not leasing', c: 'mid' } : { t: 'For lease', c: 'mid' })
@@ -80,8 +80,8 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         {isOffice(r.kind) && <div><span>Workers</span><b>{r.occupants.length} · {r.inside ?? 0} in now</b></div>}
         {isHome(r.kind) && <div><span>Residents</span><b>{r.occupants.length} · {r.inside ?? 0} home</b></div>}
         {venue && <div><span>Customers</span><b>{r.customersToday} today · {r.customersYesterday} yesterday</b></div>}
-        {venue && <div><span>Seats in use</span><b>{r.inside ?? 0} / {def.capacity}</b></div>}
-        {venue && def.hours && <div><span>Hours</span><b>{String(def.hours[0]).padStart(2, '0')}:00–{def.hours[1]}:00</b></div>}
+        {venue && <div><span>{r.kind === 'daycare' ? 'Parents in now' : 'Customers in now'}</span><b>{r.inside ?? 0} / {def.capacity}</b></div>}
+        {venue && def.hours && <div><span>Hours</span><b>{def.weekdaysOnly ? 'Mon–Fri ' : ''}{fmtH(def.hours[0])}–{def.hours[1] >= 24 ? 'midnight' : fmtH(def.hours[1])}</b></div>}
         {r.kind === 'carPark' && <div><span>Cars parked</span><b>{r.parked ?? 0} / {def.capacity}</b></div>}
         {r.kind === 'metro' && train && <div><span>Waiting to arrive</span><b>{train.queue.length} people</b></div>}
         {def.rent > 0 && !run && <div><span>Rent income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}

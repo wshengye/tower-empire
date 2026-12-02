@@ -134,30 +134,33 @@ def markers(anchors):
     figs = {k: bmesh.new() for k in COLOURS}
     for a in anchors:
         bm = figs[a["type"]]
-        F = fwd(a["yaw"])
-        up = Vector((0, 0, 1))
+        k = va.KID_SCALE if a.get("tag") == "KID" else 1.0   # kids: scaled-down figure
+        F = fwd(a["yaw"]) * k
+        up = Vector((0, 0, k))
         if a["type"] == "seat":
             H = G2B(a["x"], a["y"], a["z"])
             K = H + F * 0.43
             foot = K - up * 0.47
-            ball(bm, H, 0.065)
-            rod(bm, H, K, 0.032)
-            rod(bm, K, foot, 0.026)
-            rod(bm, foot, foot + F * 0.14, 0.022)
-            rod(bm, H, H + up * 0.56, 0.032)
-            rod(bm, H + up * 0.5 - F.cross(up) * 0.19, H + up * 0.5 + F.cross(up) * 0.19, 0.022)
-            ball(bm, H + up * 0.72, 0.09)
-            cone(bm, H + up * 0.72 + F * 0.07, H + up * 0.72 + F * 0.2, 0.035)
+            side = fwd(a["yaw"]).cross(Vector((0, 0, 1))) * k
+            ball(bm, H, 0.065 * k)
+            rod(bm, H, K, 0.032 * k)
+            rod(bm, K, foot, 0.026 * k)
+            rod(bm, foot, foot + F * 0.14, 0.022 * k)
+            rod(bm, H, H + up * 0.56, 0.032 * k)
+            rod(bm, H + up * 0.5 - side * 0.19, H + up * 0.5 + side * 0.19, 0.022 * k)
+            ball(bm, H + up * 0.72, 0.09 * k)
+            cone(bm, H + up * 0.72 + F * 0.07, H + up * 0.72 + F * 0.2, 0.035 * k)
         else:
             B = G2B(a["x"], a["y"], a["z"])
-            bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=0.17, radius2=0.17,
-                                  depth=0.01, matrix=Matrix.Translation(B + up * 0.006))
-            rod(bm, B + up * 0.012, B + up * 0.012 + F * 0.32, 0.02)
-            rod(bm, B, B + up * 1.45, 0.035)
-            rod(bm, B + up * 1.35 - F.cross(up) * 0.22, B + up * 1.35 + F.cross(up) * 0.22, 0.025)
-            ball(bm, B + up * 1.6, 0.1)
-            rod(bm, B + up * 1.3, B + up * 1.3 + F * 0.28, 0.022)
-            cone(bm, B + up * 1.3 + F * 0.28, B + up * 1.3 + F * 0.42, 0.055)
+            side = fwd(a["yaw"]).cross(Vector((0, 0, 1))) * k
+            bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=0.17 * k, radius2=0.17 * k,
+                                  depth=0.01, matrix=Matrix.Translation(B + Vector((0, 0, 0.006))))
+            rod(bm, B + Vector((0, 0, 0.012)), B + Vector((0, 0, 0.012)) + F * 0.32, 0.02)
+            rod(bm, B, B + up * 1.45, 0.035 * k)
+            rod(bm, B + up * 1.35 - side * 0.22, B + up * 1.35 + side * 0.22, 0.025 * k)
+            ball(bm, B + up * 1.6, 0.1 * k)
+            rod(bm, B + up * 1.3, B + up * 1.3 + F * 0.28, 0.022 * k)
+            cone(bm, B + up * 1.3 + F * 0.28, B + up * 1.3 + F * 0.42, 0.055 * k)
     out = []
     for k, bm in figs.items():
         if len(bm.verts):
@@ -273,7 +276,8 @@ def main():
         figs = markers(anchors)
         white = mat("label", (1, 1, 1), emit=3.0)
         front_lbl = [label(str(i), G2B(a["x"], a["y"], a["z"]) +
-                           Vector((0, 0, 1.05 if a["type"] == "seat" else 1.95)), 0.2,
+                           Vector((0, 0, (1.05 if a["type"] == "seat" else 1.95) *
+                                   (va.KID_SCALE if a.get("tag") == "KID" else 1.0))), 0.2,
                            (math.radians(90), 0, 0), white) for i, a in enumerate(anchors)]
         front_view(W, os.path.join(out_dir, f"{room}.png"), samples)
         for ob in front_lbl:

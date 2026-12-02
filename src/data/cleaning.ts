@@ -11,7 +11,13 @@ export interface Shift { id: 'night' | 'early' | 'late'; name: string; from: num
 
 export const CLEANING = {
   /** Dirt each customer leaves behind, by business type. A busy café gets about 60 dirtier a day. */
-  PER_CUSTOMER: { cafe: 0.8, restaurant: 0.6, shop: 0.4, foodCourt: 0.3 } as Partial<Record<RoomKind, number>>,
+  PER_CUSTOMER: {
+    cafe: 0.8, restaurant: 0.6, shop: 0.4, foodCourt: 0.3,
+    bakery: 1, bubbleTea: 1, noodleBar: 1, fastFood: 0.6, fineDining: 1.5, bar: 1.2,
+    convenience: 0.5, pharmacy: 0.6, bookshop: 0.8, florist: 1.5, electronics: 0.8, supermarket: 0.35,
+    gym: 1.1, salon: 2.5, clinic: 1.6, laundromat: 1.2, daycare: 5, spa: 2.2,
+    cinema: 0.35, arcade: 0.6, karaoke: 1.2, rooftopBar: 0.9,
+  } as Partial<Record<RoomKind, number>>,
   /** Offices: dirt per worker for each hour they're at their desk (6 workers × 9 h ≈ 50 a day). */
   PER_WORKER_HOUR: 0.9,
   /** Ground-floor lobby: dirt per person walking in or out, for a 30-tile lobby. Smaller lobbies get dirty faster. */

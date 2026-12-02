@@ -24,11 +24,33 @@ export type RoomKind =
   | 'restaurant'
   | 'shop'
   | 'foodCourt'
+  | 'bakery'
+  | 'bubbleTea'
+  | 'noodleBar'
+  | 'fastFood'
+  | 'fineDining'
+  | 'bar'
+  | 'convenience'
+  | 'pharmacy'
+  | 'bookshop'
+  | 'florist'
+  | 'electronics'
+  | 'supermarket'
+  | 'gym'
+  | 'salon'
+  | 'clinic'
+  | 'laundromat'
+  | 'daycare'
+  | 'spa'
+  | 'cinema'
+  | 'arcade'
+  | 'karaoke'
+  | 'rooftopBar'
   | 'carPark'
   | 'metro'
   | 'janitor';
 
-export type RoomCategory = 'core' | 'work' | 'living' | 'food' | 'retail' | 'transit' | 'services';
+export type RoomCategory = 'core' | 'work' | 'living' | 'food' | 'retail' | 'services' | 'leisure' | 'transit';
 
 /** Where a room may be built. */
 export type FloorRule =
@@ -67,6 +89,8 @@ export interface RoomDef {
   spend?: number;
   /** Venues: opening hours, and minutes a visit lasts. */
   hours?: [number, number];
+  /** Closed at weekends. */
+  weekdaysOnly?: boolean;
   stayMinutes?: number;
   /** Customers per day this venue needs to stay healthy. */
   targetCustomers?: number;
@@ -76,6 +100,8 @@ export interface RoomDef {
   noiseSensitivity: number;
   /** How much this room draws outside visitors to the tower. */
   draw: number;
+  /** Extra draw for each floor above the street (0.05 = +5% a floor, up to 3×). */
+  drawPerFloor?: number;
   /** Badge colour in the UI and placeholder colour before models load. */
   color: string;
 }
@@ -165,6 +191,142 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     cost: 9_000, upkeep: 12, rent: 150, rentPerCustomer: 0.8, capacity: 30, hours: [10, 22], stayMinutes: 35,
     targetCustomers: 90, noise: 15, noiseSensitivity: 0, draw: 4, color: '#e0663a',
   },
+  // ── more food ──
+  bakery: {
+    kind: 'bakery', name: 'Bakery', blurb: 'Fresh bread, pastries and coffee from early morning. Residents pick up breakfast on the way out.',
+    category: 'food', asset: 'bakery', tiles: 4, unlockStar: 1, floorRule: 'commercial',
+    cost: 2_200, upkeep: 3, rent: 45, rentPerCustomer: 0.8, capacity: 6, hours: [7, 19], stayMinutes: 15,
+    targetCustomers: 40, noise: 6, noiseSensitivity: 0, draw: 1, color: '#d9a066',
+  },
+  bubbleTea: {
+    kind: 'bubbleTea', name: 'Bubble Tea Bar', blurb: 'A tiny counter selling milk tea and fruit tea. Cheap to build, popular in the afternoon.',
+    category: 'food', asset: 'bubble_tea', tiles: 2, unlockStar: 1, floorRule: 'commercial',
+    cost: 1_400, upkeep: 2, rent: 30, rentPerCustomer: 0.7, capacity: 5, hours: [12, 21], stayMinutes: 10,
+    targetCustomers: 30, noise: 5, noiseSensitivity: 0, draw: 2, color: '#e7a1c4',
+  },
+  noodleBar: {
+    kind: 'noodleBar', name: 'Noodle Bar', blurb: 'Ramen and dumplings at the counter. Quick lunches and late dinners.',
+    category: 'food', asset: 'noodle_bar', tiles: 6, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_800, upkeep: 4, rent: 70, rentPerCustomer: 1.4, capacity: 12, hours: [11, 22], stayMinutes: 35,
+    targetCustomers: 45, noise: 9, noiseSensitivity: 0, draw: 1.6, color: '#c8553d',
+  },
+  fastFood: {
+    kind: 'fastFood', name: 'Burger Joint', blurb: 'Burgers, fries and shakes, fast. Huge lunch crowds and thin margins.',
+    category: 'food', asset: 'fast_food', tiles: 6, unlockStar: 1, floorRule: 'commercial',
+    cost: 4_000, upkeep: 5, rent: 75, rentPerCustomer: 0.6, capacity: 16, hours: [8, 23], stayMinutes: 20,
+    targetCustomers: 80, noise: 10, noiseSensitivity: 0, draw: 2, color: '#e94f37',
+  },
+  fineDining: {
+    kind: 'fineDining', name: 'Fine Dining', blurb: 'Tasting menus and a sommelier, dinner only. Few covers, big bills, and a classy address.',
+    category: 'food', asset: 'fine_dining', tiles: 12, unlockStar: 3, floorRule: 'commercial',
+    cost: 14_000, upkeep: 18, rent: 260, rentPerCustomer: 3.5, capacity: 18, hours: [17, 23.5], stayMinutes: 100,
+    targetCustomers: 30, noise: 6, noiseSensitivity: 0, draw: 4, color: '#6d2e46',
+  },
+  bar: {
+    kind: 'bar', name: 'Bar', blurb: 'After-work drinks until midnight. Busy and loud in the evening.',
+    category: 'food', asset: 'bar', tiles: 6, unlockStar: 2, floorRule: 'commercial',
+    cost: 4_500, upkeep: 5, rent: 90, rentPerCustomer: 1.4, capacity: 11, hours: [16, 24], stayMinutes: 60,
+    targetCustomers: 40, noise: 16, noiseSensitivity: 0, draw: 2.2, color: '#8c5e3c',
+  },
+  // ── more retail ──
+  convenience: {
+    kind: 'convenience', name: 'Convenience Store', blurb: 'Snacks, drinks and basics from 7am to 10pm. Residents pop in all day.',
+    category: 'retail', asset: 'convenience', tiles: 3, unlockStar: 1, floorRule: 'commercial',
+    cost: 2_000, upkeep: 4, rent: 50, rentPerCustomer: 0.6, capacity: 6, hours: [7, 22], stayMinutes: 8,
+    targetCustomers: 60, noise: 3, noiseSensitivity: 0, draw: 1.3, color: '#3aa76d',
+  },
+  pharmacy: {
+    kind: 'pharmacy', name: 'Pharmacy', blurb: 'Prescriptions and health basics. Families and retirees want one nearby.',
+    category: 'retail', asset: 'pharmacy', tiles: 4, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_200, upkeep: 4, rent: 70, rentPerCustomer: 1.2, capacity: 6, hours: [9, 20], stayMinutes: 12,
+    targetCustomers: 35, noise: 2, noiseSensitivity: 0, draw: 0.8, color: '#4fb3bf',
+  },
+  bookshop: {
+    kind: 'bookshop', name: 'Bookshop', blurb: 'Shelves to browse and a reading chair. Quiet, and people linger.',
+    category: 'retail', asset: 'bookshop', tiles: 4, unlockStar: 2, floorRule: 'commercial',
+    cost: 2_600, upkeep: 3, rent: 50, rentPerCustomer: 1, capacity: 8, hours: [10, 20], stayMinutes: 30,
+    targetCustomers: 28, noise: 1, noiseSensitivity: 0, draw: 1.2, color: '#7a5c3e',
+  },
+  florist: {
+    kind: 'florist', name: 'Florist', blurb: 'Bouquets and pot plants in a tiny unit. Cheap and cheerful.',
+    category: 'retail', asset: 'florist', tiles: 2, unlockStar: 1, floorRule: 'commercial',
+    cost: 1_500, upkeep: 2, rent: 35, rentPerCustomer: 0.9, capacity: 4, hours: [8, 19], stayMinutes: 10,
+    targetCustomers: 22, noise: 1, noiseSensitivity: 0, draw: 0.6, color: '#e86f9a',
+  },
+  electronics: {
+    kind: 'electronics', name: 'Electronics Store', blurb: 'Phones, headphones and repairs. Few sales, but big ones.',
+    category: 'retail', asset: 'electronics', tiles: 6, unlockStar: 3, floorRule: 'commercial',
+    cost: 6_000, upkeep: 6, rent: 110, rentPerCustomer: 2, capacity: 10, hours: [10, 21], stayMinutes: 25,
+    targetCustomers: 30, noise: 4, noiseSensitivity: 0, draw: 2, color: '#3b6fd4',
+  },
+  supermarket: {
+    kind: 'supermarket', name: 'Supermarket', blurb: 'The weekly shop: aisles, chillers and a deli. Families depend on it.',
+    category: 'retail', asset: 'supermarket', tiles: 12, unlockStar: 3, floorRule: 'commercial',
+    cost: 12_000, upkeep: 14, rent: 210, rentPerCustomer: 0.5, capacity: 24, hours: [7, 23], stayMinutes: 25,
+    targetCustomers: 140, noise: 6, noiseSensitivity: 0, draw: 2, color: '#2f9e44',
+  },
+  // ── services for the people in the tower ──
+  gym: {
+    kind: 'gym', name: 'Gym', blurb: 'Treadmills, bikes and weights. Busy before and after work.',
+    category: 'services', asset: 'gym', tiles: 8, unlockStar: 2, floorRule: 'commercial',
+    cost: 8_000, upkeep: 8, rent: 120, rentPerCustomer: 1, capacity: 12, hours: [6, 23], stayMinutes: 60,
+    targetCustomers: 45, noise: 9, noiseSensitivity: 0, draw: 0.8, color: '#ff7b29',
+  },
+  salon: {
+    kind: 'salon', name: 'Hair Salon', blurb: 'Cuts and colour. Few customers, but each pays well.',
+    category: 'services', asset: 'salon', tiles: 4, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_500, upkeep: 4, rent: 65, rentPerCustomer: 1.6, capacity: 5, hours: [9, 20], stayMinutes: 45,
+    targetCustomers: 18, noise: 4, noiseSensitivity: 0, draw: 0.8, color: '#c77dff',
+  },
+  clinic: {
+    kind: 'clinic', name: 'Medical Clinic', blurb: 'A GP practice for the tower and the neighbourhood. Families and retirees want a doctor nearby.',
+    category: 'services', asset: 'clinic', tiles: 6, unlockStar: 2, floorRule: 'commercial',
+    cost: 7_000, upkeep: 6, rent: 120, rentPerCustomer: 2.5, capacity: 7, hours: [8, 19], stayMinutes: 30,
+    targetCustomers: 25, noise: 1, noiseSensitivity: 0, draw: 0.7, color: '#e63946',
+  },
+  laundromat: {
+    kind: 'laundromat', name: 'Laundromat', blurb: 'Self-service washers and dryers: no staff needed. Students, young renters and the neighbours use it.',
+    category: 'services', asset: 'laundromat', tiles: 3, unlockStar: 1, floorRule: 'commercial',
+    cost: 2_400, upkeep: 4, rent: 40, rentPerCustomer: 0.6, capacity: 5, hours: [7, 22], stayMinutes: 40,
+    targetCustomers: 30, noise: 6, noiseSensitivity: 0, draw: 0.5, color: '#5ea4d6',
+  },
+  daycare: {
+    kind: 'daycare', name: 'Daycare', blurb: 'Weekdays only. Families in the tower, and office workers with kids, drop them off in the morning. Families want one close by. Noisy!',
+    category: 'services', asset: 'daycare', tiles: 8, unlockStar: 2, floorRule: 'commercial',
+    cost: 6_500, upkeep: 6, rent: 110, rentPerCustomer: 2, capacity: 4, hours: [7.5, 18.5], weekdaysOnly: true, stayMinutes: 10,
+    targetCustomers: 10, noise: 10, noiseSensitivity: 0, draw: 0, color: '#ffd166',
+  },
+  spa: {
+    kind: 'spa', name: 'Day Spa', blurb: 'Massages, facials and a quiet lounge. Wealthy residents love it.',
+    category: 'services', asset: 'spa', tiles: 8, unlockStar: 3, floorRule: 'commercial',
+    cost: 9_000, upkeep: 8, rent: 140, rentPerCustomer: 2.5, capacity: 6, hours: [10, 21], stayMinutes: 70,
+    targetCustomers: 16, noise: 1, noiseSensitivity: 0, draw: 1.2, color: '#8ecae6',
+  },
+  // ── leisure ──
+  cinema: {
+    kind: 'cinema', name: 'Cinema', blurb: 'One big screen and 42 seats. Draws crowds from across the city in the evening.',
+    category: 'leisure', asset: 'cinema', tiles: 16, unlockStar: 3, floorRule: 'commercial',
+    cost: 20_000, upkeep: 20, rent: 300, rentPerCustomer: 0.8, capacity: 44, hours: [12, 24], stayMinutes: 120,
+    targetCustomers: 160, noise: 14, noiseSensitivity: 0, draw: 6, color: '#9d4edd',
+  },
+  arcade: {
+    kind: 'arcade', name: 'Arcade', blurb: 'Racing games, claw machines and air hockey. Loud, and a big draw for visitors.',
+    category: 'leisure', asset: 'arcade', tiles: 6, unlockStar: 2, floorRule: 'commercial',
+    cost: 6_000, upkeep: 8, rent: 100, rentPerCustomer: 0.8, capacity: 13, hours: [11, 24], stayMinutes: 40,
+    targetCustomers: 70, noise: 18, noiseSensitivity: 0, draw: 2.5, color: '#f72585',
+  },
+  karaoke: {
+    kind: 'karaoke', name: 'Karaoke Lounge', blurb: 'Sing until midnight. The loudest thing you can build.',
+    category: 'leisure', asset: 'karaoke', tiles: 6, unlockStar: 2, floorRule: 'commercial',
+    cost: 7_000, upkeep: 7, rent: 110, rentPerCustomer: 1.6, capacity: 14, hours: [16, 24], stayMinutes: 90,
+    targetCustomers: 45, noise: 22, noiseSensitivity: 0, draw: 2.2, color: '#7209b7',
+  },
+  rooftopBar: {
+    kind: 'rooftopBar', name: 'Sky Bar', blurb: 'Cocktails with a skyline view. Draws more visitors the higher you build it.',
+    category: 'leisure', asset: 'rooftop_bar', tiles: 10, unlockStar: 3, floorRule: 'upper',
+    cost: 15_000, upkeep: 14, rent: 220, rentPerCustomer: 2.2, capacity: 16, hours: [16, 24], stayMinutes: 75,
+    targetCustomers: 60, noise: 14, noiseSensitivity: 0, draw: 4, drawPerFloor: 0.05, color: '#f4a261',
+  },
   carPark: {
     kind: 'carPark', name: 'Car Park', blurb: '40 bays in the basement. Lets workers, residents and visitors drive in.',
     category: 'transit', asset: 'car_park', tiles: 10, unlockStar: 2, floorRule: 'basement',
@@ -184,10 +346,15 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
 
 export const ROOM_ORDER: RoomKind[] = [
   'lobby', 'officeSmall', 'office', 'officeExec', 'coworking', 'officeHq', 'aptStudio', 'apt1Bed', 'apartment', 'apt3Bed', 'penthouse',
-  'cafe', 'restaurant', 'shop', 'foodCourt', 'skyLobby', 'carPark', 'metro', 'janitor',
+  'cafe', 'bakery', 'bubbleTea', 'fastFood', 'restaurant', 'noodleBar', 'bar', 'foodCourt', 'fineDining',
+  'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
+  'laundromat', 'janitor', 'salon', 'gym', 'clinic', 'daycare', 'spa',
+  'arcade', 'karaoke', 'rooftopBar', 'cinema',
+  'skyLobby', 'carPark', 'metro',
 ];
 
-export const isVenue = (k: RoomKind) => k === 'cafe' || k === 'restaurant' || k === 'shop' || k === 'foodCourt';
+/** Shops, cafés, restaurants, gyms, cinemas …: anything with opening hours that customers visit. */
+export const isVenue = (k: RoomKind) => ROOMS[k].hours !== undefined;
 /** Homes (residents live there) and offices (workers commute in). */
 export const isHome = (k: RoomKind) => ROOMS[k].category === 'living';
 export const isOffice = (k: RoomKind) => ROOMS[k].category === 'work';

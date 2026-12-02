@@ -1,5 +1,5 @@
 /**
- * BUSINESS: what each shop, café and restaurant sells, who works there, and what it costs to run.
+ * BUSINESS: what each shop, café, restaurant, gym or cinema sells, who works there, and what it costs to run.
  *
  * This is used when you RUN a business yourself. A business you LEASE out just pays rent
  * (see `rent` and `rentPerCustomer` in rooms.ts).
@@ -99,6 +99,285 @@ export const BUSINESS: Partial<Record<RoomKind, BusinessDef>> = {
       { id: 'cashier', name: 'Cashier', wage: 15, rate: 0, min: 0, max: 3, speedBonus: 0.2 },
     ],
     utilities: 200, supplies: 0.05,
+  },
+  // ── more food ──
+  bakery: {
+    menu: [
+      { id: 'pastry', name: 'Pastry', cost: 0.9, price: 4.5, pop: 0.55 },
+      { id: 'coffee', name: 'Coffee', cost: 0.6, price: 4, pop: 0.5 },
+      { id: 'loaf', name: 'Sourdough loaf', cost: 1.4, price: 7, pop: 0.3 },
+      { id: 'sandwich', name: 'Sandwich', cost: 2.6, price: 9, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'baker', name: 'Baker', wage: 17, rate: 16, min: 1, max: 3 },
+      { id: 'cashier', name: 'Cashier', wage: 15, rate: 0, min: 0, max: 1, speedBonus: 0.2 },
+    ],
+    utilities: 30, supplies: 0.05,
+  },
+  bubbleTea: {
+    menu: [
+      { id: 'milkTea', name: 'Milk tea', cost: 0.9, price: 6.5, pop: 0.6 },
+      { id: 'fruitTea', name: 'Fruit tea', cost: 1, price: 7, pop: 0.35 },
+      { id: 'pearls', name: 'Extra pearls', cost: 0.15, price: 0.8, pop: 0.4 },
+    ],
+    roles: [
+      { id: 'teaMaker', name: 'Tea maker', wage: 14, rate: 22, min: 1, max: 2 },
+    ],
+    utilities: 10, supplies: 0.06,
+  },
+  noodleBar: {
+    menu: [
+      { id: 'ramen', name: 'Ramen', cost: 3.2, price: 14, pop: 0.6 },
+      { id: 'dumplings', name: 'Dumplings', cost: 1.8, price: 8, pop: 0.4 },
+      { id: 'edamame', name: 'Edamame', cost: 0.8, price: 5, pop: 0.25 },
+      { id: 'beer', name: 'Beer', cost: 1.5, price: 7, pop: 0.3 },
+    ],
+    roles: [
+      { id: 'chef', name: 'Noodle chef', wage: 21, rate: 12, min: 1, max: 3 },
+      { id: 'server', name: 'Server', wage: 15, rate: 0, min: 0, max: 2, priceBonus: 0.05 },
+    ],
+    utilities: 60, supplies: 0.04,
+  },
+  fastFood: {
+    menu: [
+      { id: 'burger', name: 'Burger', cost: 2.2, price: 7, pop: 0.6 },
+      { id: 'fries', name: 'Fries', cost: 0.4, price: 3.5, pop: 0.5 },
+      { id: 'soda', name: 'Soft drink', cost: 0.3, price: 2.5, pop: 0.55 },
+      { id: 'shake', name: 'Milkshake', cost: 0.9, price: 4.5, pop: 0.2 },
+    ],
+    roles: [
+      { id: 'crew', name: 'Crew', wage: 14, rate: 20, min: 2, max: 6 },
+      { id: 'manager', name: 'Shift manager', wage: 19, rate: 0, min: 0, max: 1, speedBonus: 0.15 },
+    ],
+    utilities: 90, supplies: 0.06,
+  },
+  fineDining: {
+    menu: [
+      { id: 'tasting', name: 'Tasting menu', cost: 32, price: 95, pop: 0.45 },
+      { id: 'main', name: 'À la carte main', cost: 16, price: 48, pop: 0.45 },
+      { id: 'wine', name: 'Wine pairing', cost: 9, price: 38, pop: 0.4 },
+      { id: 'dessert', name: 'Dessert', cost: 4, price: 16, pop: 0.35 },
+    ],
+    roles: [
+      { id: 'chef', name: 'Chef', wage: 38, rate: 4, min: 1, max: 4 },
+      { id: 'waiter', name: 'Waiter', wage: 20, rate: 5, min: 1, max: 4 },
+      { id: 'sommelier', name: 'Sommelier', wage: 30, rate: 0, min: 0, max: 1, priceBonus: 0.08 },
+      { id: 'host', name: 'Host', wage: 18, rate: 0, min: 0, max: 1, priceBonus: 0.05 },
+    ],
+    utilities: 280, supplies: 0.03,
+  },
+  bar: {
+    menu: [
+      { id: 'beer', name: 'Beer', cost: 1.6, price: 7.5, pop: 0.6 },
+      { id: 'cocktail', name: 'Cocktail', cost: 2.8, price: 14, pop: 0.4 },
+      { id: 'wine', name: 'Glass of wine', cost: 3, price: 10, pop: 0.3 },
+      { id: 'snacks', name: 'Bar snacks', cost: 1.2, price: 6, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'bartender', name: 'Bartender', wage: 18, rate: 12, min: 1, max: 4 },
+      { id: 'server', name: 'Server', wage: 15, rate: 0, min: 0, max: 2, priceBonus: 0.05 },
+    ],
+    utilities: 60, supplies: 0.04,
+  },
+  // ── more retail ──
+  convenience: {
+    menu: [
+      { id: 'snacks', name: 'Snacks', cost: 1, price: 3, pop: 0.55 },
+      { id: 'drinks', name: 'Cold drinks', cost: 0.6, price: 2.5, pop: 0.55 },
+      { id: 'basics', name: 'Milk, bread and eggs', cost: 5.5, price: 10, pop: 0.3 },
+      { id: 'readyMeal', name: 'Ready meal', cost: 2.5, price: 6.5, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'cashier', name: 'Cashier', wage: 15, rate: 30, min: 1, max: 3 },
+    ],
+    utilities: 20, supplies: 0.03,
+  },
+  pharmacy: {
+    menu: [
+      { id: 'prescription', name: 'Prescription', cost: 12, price: 28, pop: 0.5 },
+      { id: 'coldFlu', name: 'Cold & flu', cost: 3, price: 9, pop: 0.35 },
+      { id: 'toiletries', name: 'Toiletries', cost: 2.5, price: 7, pop: 0.4 },
+      { id: 'vitamins', name: 'Vitamins', cost: 6, price: 16, pop: 0.15 },
+    ],
+    roles: [
+      { id: 'pharmacist', name: 'Pharmacist', wage: 32, rate: 12, min: 1, max: 2 },
+      { id: 'cashier', name: 'Cashier', wage: 15, rate: 0, min: 0, max: 2, speedBonus: 0.25 },
+    ],
+    utilities: 20, supplies: 0.03,
+  },
+  bookshop: {
+    menu: [
+      { id: 'paperback', name: 'Paperback', cost: 6, price: 12, pop: 0.4 },
+      { id: 'hardback', name: 'Hardback', cost: 14, price: 26, pop: 0.12 },
+      { id: 'magazine', name: 'Magazine', cost: 2.5, price: 6, pop: 0.25 },
+      { id: 'stationery', name: 'Stationery', cost: 2, price: 5, pop: 0.2 },
+      { id: 'coffee', name: 'Coffee', cost: 0.6, price: 3.5, pop: 0.2 },
+    ],
+    roles: [
+      { id: 'bookseller', name: 'Bookseller', wage: 16, rate: 10, min: 1, max: 2 },
+    ],
+    utilities: 12, supplies: 0.03,
+  },
+  florist: {
+    menu: [
+      { id: 'bouquet', name: 'Bouquet', cost: 14, price: 38, pop: 0.35 },
+      { id: 'stem', name: 'Single stem', cost: 1.2, price: 4, pop: 0.4 },
+      { id: 'plant', name: 'Pot plant', cost: 8, price: 22, pop: 0.15 },
+    ],
+    roles: [
+      { id: 'florist', name: 'Florist', wage: 17, rate: 8, min: 1, max: 2 },
+    ],
+    utilities: 8, supplies: 0.04,
+  },
+  electronics: {
+    menu: [
+      { id: 'phone', name: 'Smartphone', cost: 480, price: 650, pop: 0.02 },
+      { id: 'headphones', name: 'Headphones', cost: 60, price: 120, pop: 0.06 },
+      { id: 'accessories', name: 'Cables and cases', cost: 6, price: 20, pop: 0.2 },
+      { id: 'repair', name: 'Screen repair', cost: 15, price: 60, pop: 0.05 },
+    ],
+    roles: [
+      { id: 'sales', name: 'Sales assistant', wage: 17, rate: 8, min: 1, max: 4 },
+      { id: 'technician', name: 'Technician', wage: 24, rate: 0, min: 0, max: 1, priceBonus: 0.05 },
+    ],
+    utilities: 40, supplies: 0.02,
+  },
+  supermarket: {
+    menu: [
+      { id: 'basket', name: 'Basket', cost: 14, price: 19, pop: 0.55 },
+      { id: 'weekly', name: 'Weekly shop', cost: 55, price: 72, pop: 0.18 },
+      { id: 'deli', name: 'Deli lunch', cost: 2.8, price: 7, pop: 0.2 },
+      { id: 'bakery', name: 'Fresh bakery', cost: 1, price: 3.5, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'cashier', name: 'Cashier', wage: 15, rate: 26, min: 2, max: 6 },
+      { id: 'stocker', name: 'Shelf stacker', wage: 14, rate: 0, min: 0, max: 3, speedBonus: 0.1 },
+    ],
+    utilities: 260, supplies: 0.02,
+  },
+  // ── services ──
+  gym: {
+    menu: [
+      { id: 'member', name: 'Member visit', cost: 0.3, price: 6, pop: 0.65 },
+      { id: 'dayPass', name: 'Day pass', cost: 0.5, price: 15, pop: 0.2 },
+      { id: 'trainer', name: 'Personal training', cost: 0, price: 45, pop: 0.06 },
+      { id: 'shake', name: 'Protein shake', cost: 1.2, price: 5, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'desk', name: 'Front desk', wage: 15, rate: 30, min: 1, max: 2 },
+      { id: 'trainer', name: 'Trainer', wage: 22, rate: 0, min: 0, max: 2, priceBonus: 0.1 },
+    ],
+    utilities: 70, supplies: 0.02,
+  },
+  salon: {
+    menu: [
+      { id: 'cut', name: 'Haircut', cost: 2, price: 35, pop: 0.6 },
+      { id: 'colour', name: 'Colour', cost: 12, price: 85, pop: 0.15 },
+      { id: 'blowdry', name: 'Blow-dry', cost: 1, price: 25, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'stylist', name: 'Stylist', wage: 20, rate: 1.6, min: 1, max: 3 },
+      { id: 'reception', name: 'Receptionist', wage: 15, rate: 0, min: 0, max: 1, speedBonus: 0.15 },
+    ],
+    utilities: 25, supplies: 0.03,
+  },
+  clinic: {
+    menu: [
+      { id: 'consult', name: 'Consultation', cost: 6, price: 65, pop: 0.9 },
+      { id: 'vaccine', name: 'Vaccination', cost: 12, price: 40, pop: 0.15 },
+      { id: 'checkup', name: 'Health check', cost: 10, price: 90, pop: 0.1 },
+    ],
+    roles: [
+      { id: 'doctor', name: 'Doctor', wage: 70, rate: 2.5, min: 1, max: 2 },
+      { id: 'nurse', name: 'Nurse', wage: 30, rate: 0, min: 0, max: 2, speedBonus: 0.3 },
+    ],
+    utilities: 50, supplies: 0.02,
+  },
+  laundromat: {
+    menu: [
+      { id: 'wash', name: 'Wash', cost: 0.8, price: 5, pop: 0.85 },
+      { id: 'dry', name: 'Dry', cost: 0.6, price: 4, pop: 0.7 },
+      { id: 'soap', name: 'Detergent', cost: 0.4, price: 2, pop: 0.3 },
+      { id: 'service', name: 'Service wash', cost: 3, price: 14, pop: 0.1 },
+    ],
+    roles: [
+      // self-service: an attendant is optional, and makes customers happier to pay a bit more
+      { id: 'attendant', name: 'Attendant', wage: 15, rate: 0, min: 0, max: 1, priceBonus: 0.1 },
+    ],
+    utilities: 45, supplies: 0.02,
+  },
+  daycare: {
+    menu: [
+      { id: 'fullDay', name: 'Full day', cost: 8, price: 75, pop: 0.7 },
+      { id: 'halfDay', name: 'Half day', cost: 4, price: 45, pop: 0.3 },
+      { id: 'lunch', name: 'Hot lunch', cost: 2.5, price: 6, pop: 0.6 },
+    ],
+    roles: [
+      { id: 'carer', name: 'Carer', wage: 19, rate: 8, min: 1, max: 3 },
+    ],
+    utilities: 40, supplies: 0.02,
+  },
+  spa: {
+    menu: [
+      { id: 'massage', name: 'Massage', cost: 4, price: 90, pop: 0.55 },
+      { id: 'facial', name: 'Facial', cost: 6, price: 75, pop: 0.3 },
+      { id: 'sauna', name: 'Sauna & pool', cost: 1, price: 30, pop: 0.3 },
+    ],
+    roles: [
+      { id: 'therapist', name: 'Therapist', wage: 26, rate: 1, min: 1, max: 2 },
+      { id: 'reception', name: 'Receptionist', wage: 15, rate: 0, min: 0, max: 1, priceBonus: 0.05 },
+    ],
+    utilities: 90, supplies: 0.03,
+  },
+  // ── leisure ──
+  cinema: {
+    menu: [
+      { id: 'ticket', name: 'Ticket', cost: 7.5, price: 14, pop: 0.92 },
+      { id: 'popcorn', name: 'Popcorn', cost: 0.8, price: 7, pop: 0.45 },
+      { id: 'drink', name: 'Drink', cost: 0.4, price: 4.5, pop: 0.45 },
+    ],
+    roles: [
+      { id: 'boxOffice', name: 'Box office', wage: 15, rate: 40, min: 1, max: 2 },
+      { id: 'concessions', name: 'Concessions', wage: 15, rate: 0, min: 0, max: 2, priceBonus: 0.04 },
+      { id: 'projectionist', name: 'Projectionist', wage: 20, rate: 0, min: 1, max: 1 },
+    ],
+    utilities: 220, supplies: 0.03,
+  },
+  arcade: {
+    menu: [
+      { id: 'credits', name: 'Game credits', cost: 1, price: 10, pop: 0.8 },
+      { id: 'prize', name: 'Prize swap', cost: 3, price: 8, pop: 0.2 },
+      { id: 'snack', name: 'Snack', cost: 0.8, price: 3.5, pop: 0.3 },
+    ],
+    roles: [
+      { id: 'attendant', name: 'Attendant', wage: 15, rate: 35, min: 1, max: 2 },
+    ],
+    utilities: 120, supplies: 0.02,
+  },
+  karaoke: {
+    menu: [
+      { id: 'room', name: 'Room (per person)', cost: 1, price: 12, pop: 0.9 },
+      { id: 'drinks', name: 'Drinks', cost: 1.5, price: 8, pop: 0.6 },
+      { id: 'platter', name: 'Snack platter', cost: 3, price: 12, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'host', name: 'Host', wage: 16, rate: 15, min: 1, max: 2 },
+      { id: 'bar', name: 'Bar staff', wage: 16, rate: 0, min: 0, max: 2, priceBonus: 0.05 },
+    ],
+    utilities: 80, supplies: 0.03,
+  },
+  rooftopBar: {
+    menu: [
+      { id: 'cocktail', name: 'Signature cocktail', cost: 3, price: 16, pop: 0.6 },
+      { id: 'beer', name: 'Craft beer', cost: 1.8, price: 9, pop: 0.4 },
+      { id: 'plate', name: 'Sharing plate', cost: 5, price: 18, pop: 0.3 },
+      { id: 'champagne', name: 'Champagne', cost: 12, price: 24, pop: 0.1 },
+    ],
+    roles: [
+      { id: 'bartender', name: 'Bartender', wage: 19, rate: 12, min: 1, max: 4 },
+      { id: 'host', name: 'Host', wage: 17, rate: 0, min: 0, max: 1, priceBonus: 0.08 },
+    ],
+    utilities: 150, supplies: 0.03,
   },
 };
 

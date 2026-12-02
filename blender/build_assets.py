@@ -82,6 +82,9 @@ def A(fn, kind, budget, size=None, origin=CORNER, thumb=False, attrs=False, cam=
 ROOM_CAM = dict(az=22, el=7, lens=30, margin=0.03)
 WIDE_CAM = dict(az=34, el=5, lens=26, margin=0.03)
 METRO_CAM = dict(az=38, el=6, lens=24, margin=0.03)
+XWIDE_CAM = dict(az=36, el=5, lens=24, margin=0.03)   # 32 m rooms
+NARROW_CAM = dict(az=12, el=7, lens=30, margin=0.03)  # 4-6 m rooms: near-frontal, or the
+                                                      # side wall hides most of the room
 SEG_CAM = dict(az=26, el=6, lens=30, margin=0.04, tile_x=3)
 LIFT_CAM = dict(az=28, el=4, lens=35, margin=0.05)
 STAIR_CAM = dict(az=24, el=8, lens=35, margin=0.04)
@@ -96,6 +99,38 @@ ASSETS = {
     "food_court":    A("rooms.food_court", "room", 15000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
     "car_park":      A("rooms.car_park", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM),
     "metro_station": A("rooms.metro_station", "room", 15000, (48, 3.7, 8), thumb=True, cam=METRO_CAM),
+    # economy update rooms (one module per batch; W = tiles x 2)
+    "janitor":         A("rooms_homes.janitor", "room", 15000, (4, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "apt_studio":      A("rooms_homes.apt_studio", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "apt_1bed":        A("rooms_homes.apt_1bed", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "apt_3bed":        A("rooms_homes.apt_3bed", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM),
+    "penthouse":       A("rooms_homes.penthouse", "room", 15000, (32, 3.7, 8), thumb=True, cam=XWIDE_CAM),
+    "office_small":    A("rooms_offices.office_small", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "office_exec":     A("rooms_offices.office_exec", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "coworking":       A("rooms_offices.coworking", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM),
+    "office_hq":       A("rooms_offices.office_hq", "room", 15000, (32, 3.7, 8), thumb=True, cam=dict(XWIDE_CAM, az=18)),
+    "bakery":          A("rooms_food.bakery", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "bubble_tea":      A("rooms_food.bubble_tea", "room", 15000, (4, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "noodle_bar":      A("rooms_food.noodle_bar", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "fast_food":       A("rooms_food.fast_food", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "fine_dining":     A("rooms_food.fine_dining", "room", 15000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
+    "bar":             A("rooms_food.bar", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "convenience":     A("rooms_retail.convenience", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "pharmacy":        A("rooms_retail.pharmacy", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "bookshop":        A("rooms_retail.bookshop", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "florist":         A("rooms_retail.florist", "room", 15000, (4, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "electronics":     A("rooms_retail.electronics", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "supermarket":     A("rooms_retail.supermarket", "room", 15000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
+    "gym":             A("rooms_wellness.gym", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "salon":           A("rooms_wellness.salon", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "clinic":          A("rooms_wellness.clinic", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "laundromat":      A("rooms_wellness.laundromat", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "daycare":         A("rooms_wellness.daycare", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "spa":             A("rooms_wellness.spa", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "cinema":          A("rooms_leisure.cinema", "room", 15000, (32, 3.7, 8), thumb=True, cam=XWIDE_CAM),
+    "arcade":          A("rooms_leisure.arcade", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "karaoke":         A("rooms_leisure.karaoke", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "rooftop_bar":     A("rooms_leisure.rooftop_bar", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM),
     # tileable segments
     "lobby_segment":     A("rooms.lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                            cam=SEG_CAM),
@@ -134,6 +169,8 @@ ASSETS = {
     "bench":        A("environment.bench", "prop", 800, None, origin=BOTTOM_CENTRE),
     "facade_panel": A("environment.facade_panel", "prop", 800, (2, 4, 0.15), origin=CORNER),
     "roof_crown":   A("environment.roof_crown", "prop", 800, None, origin=CORNER),
+    "cleaning_cart": A("rooms_homes.cleaning_cart", "prop", 800, None, origin=BOTTOM_CENTRE, thumb=True,
+                       cam=dict(az=30, el=14, lens=50, margin=0.08)),
 }
 
 
@@ -227,6 +264,27 @@ def dump_manifest(manifest):
     return text + "\n"
 
 
+def write_manifest(built):
+    """Merge this run's entries into manifest.json. Re-reads the file under an
+    exclusive lock, so several builds running at once keep each other's entries."""
+    import fcntl
+    import tempfile
+    os.makedirs(OUT, exist_ok=True)
+    with open(os.path.join(tempfile.gettempdir(), "tower_assets_manifest.lock"), "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        manifest = {"generated": None, "assets": {}}
+        if os.path.exists(MANIFEST):
+            with open(MANIFEST) as f:
+                manifest = json.load(f)
+        manifest["assets"].update(built)
+        manifest["generated"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
+        manifest["assets"] = {k: manifest["assets"][k] for k in ASSETS if k in manifest["assets"]}
+        tmp = MANIFEST + ".tmp"
+        with open(tmp, "w") as f:
+            f.write(dump_manifest(manifest))
+        os.replace(tmp, MANIFEST)
+
+
 def parse_args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     opts = {a for a in argv if a.startswith("--")}
@@ -249,13 +307,7 @@ def main():
     thumb_dir = kv.get("thumb-dir", THUMBS)
     cam_override = {k[4:]: float(v) for k, v in kv.items() if k.startswith("cam-")}
 
-    manifest = {"generated": None, "assets": {}}
-    if os.path.exists(MANIFEST):
-        try:
-            with open(MANIFEST) as f:
-                manifest = json.load(f)
-        except Exception:
-            pass
+    built = {}
 
     t_all = time.time()
     report = []
@@ -287,14 +339,14 @@ def main():
         anchors, aprobs = place_anchors(b, objs)
         probs += aprobs
         failures += bool(probs)
-        manifest["assets"][name] = {
+        built[name] = {
             "file": f"models/{name}.glb",
             "tris": st["tris"],
             "size": [round(v, 3) for v in size_game],
             "materials": st["materials"],
         }
         if anchors:
-            manifest["assets"][name]["anchors"] = anchors
+            built[name]["anchors"] = anchors
         dt = time.time() - t0
         line = (f"{name:24s} tris {st['tris']:6d}/{entry['budget']:<6d} size "
                 f"{size_game[0]:7.2f} x {size_game[1]:6.2f} x {size_game[2]:6.2f}  "
@@ -304,11 +356,7 @@ def main():
         print(line, flush=True)
         report.append(line)
 
-    manifest["generated"] = datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")
-    manifest["assets"] = {k: manifest["assets"][k] for k in ASSETS if k in manifest["assets"]}
-    os.makedirs(OUT, exist_ok=True)
-    with open(MANIFEST, "w") as f:
-        f.write(dump_manifest(manifest))
+    write_manifest(built)
     print(f"\nBuilt {len(names)} asset(s) in {time.time() - t_all:.1f}s; "
           f"{failures} with problems. Manifest: {MANIFEST}")
     if failures:

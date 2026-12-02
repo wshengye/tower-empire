@@ -7,9 +7,9 @@
  * multiplies the noise that reaches the unit, `speed` multiplies how fast staff serve,
  * `footfall` how many customers choose the place.
  */
-import type { RoomKind } from './rooms';
+import { ROOMS, type RoomKind } from './rooms';
 
-export type UpgradeFor = 'home' | 'office' | 'food' | 'shop';
+export type UpgradeFor = 'home' | 'office' | 'food' | 'shop' | 'venue';
 
 export interface UpgradeDef {
   id: string;
@@ -36,8 +36,8 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'fibre', name: 'Fibre internet', blurb: 'Gigabit connection and fast Wi-Fi.', for: ['office'], cost: 800, upkeep: 1, big: false, sat: 5, rent: 0.04 },
   { id: 'ergonomic', name: 'Ergonomic fit-out', blurb: 'Standing desks and proper chairs.', for: ['office'], cost: 1_600, upkeep: 0.5, big: true, sat: 5, rent: 0.03 },
   { id: 'meetingSuite', name: 'Meeting suite', blurb: 'Video-call rooms and a pantry.', for: ['office'], cost: 2_200, upkeep: 1, big: true, sat: 3, rent: 0.07 },
-  { id: 'fastPay', name: 'Contactless tills', blurb: 'Faster checkout: staff serve 8% more customers.', for: ['food', 'shop'], cost: 400, upkeep: 0.5, big: false, speed: 0.08 },
-  { id: 'decor', name: 'Interior redesign', blurb: 'Lighting and décor: customers accept 5% higher prices, tenants pay 5% more rent.', for: ['food', 'shop'], cost: 1_500, upkeep: 0.5, big: true, price: 0.05, rent: 0.05, sat: 3 },
+  { id: 'fastPay', name: 'Contactless tills', blurb: 'Faster checkout: staff serve 8% more customers.', for: ['food', 'shop', 'venue'], cost: 400, upkeep: 0.5, big: false, speed: 0.08 },
+  { id: 'decor', name: 'Interior redesign', blurb: 'Lighting and décor: customers accept 5% higher prices, tenants pay 5% more rent.', for: ['food', 'shop', 'venue'], cost: 1_500, upkeep: 0.5, big: true, price: 0.05, rent: 0.05, sat: 3 },
   { id: 'kitchenPro', name: 'Pro kitchen', blurb: 'Better equipment: staff serve 20% more customers.', for: ['food'], cost: 2_000, upkeep: 1.5, big: true, speed: 0.2 },
   { id: 'windows', name: 'Display windows', blurb: 'Eye-catching displays draw 10% more shoppers.', for: ['shop'], cost: 700, upkeep: 0.5, big: false, footfall: 0.1 },
 ];
@@ -50,6 +50,6 @@ export function upgradeGroup(kind: RoomKind, category: string): UpgradeFor | nul
   if (category === 'work') return 'office';
   if (category === 'food') return 'food';
   if (category === 'retail') return 'shop';
-  void kind;
+  if (ROOMS[kind].hours) return 'venue'; // gyms, salons, cinemas …
   return null;
 }

@@ -55,6 +55,46 @@ the game draws a grey placeholder box, so assets can land in any order.
 | `car_park` | 10 (20 m) | concrete floor with painted bay lines (thin raised strips, `EMIT_` not needed), 2 pillars, wall stripe, strip lights (`EMIT_ceiling`). No cars: the game places `car` instances |
 | `metro_station` | 24 (48 m) | platform (front 4 m of depth, raised 1 m), track bed behind it, tiled back wall, signage (`EMIT_sign`), benches, platform-edge LED strip. The track runs along X across the full width. No train: the game places `metro_train` |
 
+### Rooms — economy update (`W` × 8 m × 3.7 m, same rules)
+
+Each room reads from the front camera at a glance: the defining feature
+(counter, machines, shelving, screen) faces the front, and the front 1.5 m
+stays mostly clear so people inside are visible. Generic signage only.
+
+| name | tiles (W) | contents |
+|---|---|---|
+| `janitor` | 2 (4 m) | cleaning supply shelves, utility sink, mop bucket, 2 parked cleaning carts, lockers |
+| `apt_studio` | 4 (8 m) | bed and small sofa in one space, kitchenette, desk, dining table for 2, bathroom partition |
+| `apt_1bed` | 6 (12 m) | living area (3-seat sofa), kitchen with 2 bar stools, bedroom behind a partition |
+| `apt_3bed` | 10 (20 m) | family flat: sofa + armchair, dining for 4, kitchen, master bedroom, kids' room with bunk bed, toys and a kids' table |
+| `penthouse` | 16 (32 m) | double sofa lounge, dining for 6, grand piano, bar counter, master suite, floor-to-ceiling back window (`GLASS_window`) over a night-city emissive strip |
+| `office_small` | 4 (8 m) | 4 desks, meeting table for 2, plants |
+| `office_exec` | 8 (16 m) | 3 glass private offices along the back (desk + guest chair), reception desk, 3 open desks, small lounge |
+| `coworking` | 10 (20 m) | long shared hot-desk tables, 2 glass phone booths, coffee bar, beanbag lounge, neon accent (`EMIT_sign`) |
+| `office_hq` | 16 (32 m) | reception, glass boardroom with a table for 8, 16 open desks, executive corner office, abstract logo wall (`EMIT_`) |
+| `bakery` | 4 (8 m) | glass display counter of breads and cakes, ovens behind, 2 small tables |
+| `bubble_tea` | 2 (4 m) | bright counter with sealing machine and cups, menu board (`EMIT_sign`), window ledge with 2 stools |
+| `noodle_bar` | 6 (12 m) | long counter with stools facing an open kitchen, steam pots, paper lanterns (`EMIT_warm`), a small table |
+| `fast_food` | 6 (12 m) | ordering counter with overhead menu screens (`EMIT_screen`), booths, drink station, bright clean palette |
+| `fine_dining` | 12 (24 m) | white tablecloth tables, backlit wine wall, chandelier-style lights, kitchen pass |
+| `bar` | 6 (12 m) | long bar with backlit bottle shelves, stools, 2 lounge tables, moody dark palette |
+| `convenience` | 3 (6 m) | fridges with glowing doors (`EMIT_` + `GLASS_`), snack shelves, counter with till |
+| `pharmacy` | 4 (8 m) | white/green clinical shelves, dispensary counter at the back, consultation nook |
+| `bookshop` | 4 (8 m) | tall wooden shelves, centre table of books, reading armchair |
+| `florist` | 2 (4 m) | tiered buckets of flowers in many colours, wrapping counter, hanging plants |
+| `electronics` | 6 (12 m) | display tables with devices, wall of screens (`EMIT_screen`), service/repair counter |
+| `supermarket` | 12 (24 m) | 3 aisles of shelving visible from the front, fridges along the back, produce stand, 3 checkouts front-right |
+| `gym` | 8 (16 m) | 3 treadmills, 2 bikes, weight rack and bench, stretching mats, mirror wall, front desk |
+| `salon` | 4 (8 m) | 3 styling chairs facing a mirror wall, waiting bench, reception |
+| `clinic` | 6 (12 m) | reception counter, waiting chairs, 2 consultation rooms behind glass with exam bed and desk |
+| `laundromat` | 3 (6 m) | row of front-loading washers/dryers with round glass doors, folding table, plastic chairs |
+| `daycare` | 8 (16 m) | soft play mats, low colourful tables with kid chairs, toy shelves, nap cots |
+| `spa` | 8 (16 m) | reception, 2 treatment rooms behind frosted glass, relaxation loungers, plants, warm low light |
+| `cinema` | 16 (32 m) | big screen on the left wall (`EMIT_screen`), stepped seating rising to the right, concession counter front-right, aisle LED strips |
+| `arcade` | 6 (12 m) | arcade cabinets with glowing screens, claw machine, prize counter, neon accents |
+| `karaoke` | 6 (12 m) | 2 private rooms behind glass with sofas and screens, small bar, disco-style lights |
+| `rooftop_bar` | 10 (20 m) | open-air: no ceiling, a pergola with string lights (`EMIT_warm`), planters, lounge seating, bar counter, low glass balustrade at the back against a sky backdrop |
+
 ### Tileable segments
 
 | name | tiles | contents |
@@ -92,6 +132,7 @@ the game draws a grey placeholder box, so assets can land in any order.
 | `bench` | street bench |
 | `facade_panel` | 2 m W × 4 m H curtain-wall panel: `GLASS_facade` pane plus thin metal mullions, 0.15 m deep, origin bottom-left-front. Used when the tower is zoomed out |
 | `roof_crown` | 2 m W tileable roof parapet piece, 1.5 m tall, with an LED edge (`EMIT_edge`) |
+| `cleaning_cart` | janitor's trolley, about 0.9 m long × 0.5 m × 1.0 m, front toward −Y, origin bottom-centre: bucket, mop, bin bag; the bin and trim are `TINT_` so the game can colour it. ≤ 800 tris |
 
 ## Thumbnails
 
@@ -108,3 +149,18 @@ Write `public/assets/manifest.json`:
 ```
 
 Report `size` in game axes: x width, y height, z depth.
+
+### Anchors (rooms)
+
+Rooms also carry `"anchors"`: spots where people sit, stand, browse or work.
+
+```json
+"anchors": [{ "type": "seat", "x": 1.79, "y": 0.525, "z": -4.84, "yaw": 0, "tag": "desk" }, ...]
+```
+
+- Game axes, metres, relative to the model origin (`x ∈ [0, W]`, `y` up, `z ∈ [-8, 0]`).
+- `type`: `seat` | `stand` | `browse` | `staff`. `tag` is optional (`desk`, `queue`, `KID`, `TREADMILL`, …); queue spots are listed front of the queue first.
+- `y`: the seat surface under the hips for `seat`, else the floor under the feet. Snapped to the real surface at build time.
+- `yaw` in degrees: 0 faces the camera (+Z), 90 faces +X, −90 faces −X, 180 faces the back wall.
+- Seated pose: thighs 0.43 m forward along the yaw at hip height, shins 0.47 m straight down, torso upright. Tag `KID` is a 0.6-scale person (seated hip height about 0.28 m).
+- Rules (checked by `blender/verify_assets.py`): inside `x ∈ [0.3, W−0.3]`, `z ∈ [−7.6, −0.6]`; at least 0.6 m apart; the body does not intersect the room's geometry or another anchor's body; staff face the camera half.

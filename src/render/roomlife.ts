@@ -28,10 +28,35 @@ const LIFE = {
   officeCycle: 70, officeAway: 0.16,
   /** Residents: how often they move around the flat, and the share of time spent at the other spot. */
   homeCycle: 55, homeAway: 0.3,
-  /** Shoppers hop to a new rack this often (sim seconds). */
+  /** Shoppers hop to a new rack this often (sim seconds); gym-goers and gamers change machine this often. */
   shopHop: 16,
+  stationHop: 45,
   /** Arm motion: typing at a desk, eating at a table. */
   typing: 0.22, eating: 0.12,
+};
+
+/** Kids are drawn at this scale (the Blender scripts size kids' furniture for it). */
+export const KID_SCALE = 0.6;
+
+/**
+ * How customers use each kind of venue: the anchor tags they're based at, where the rest wait
+ * when those are taken, and whether they move between spots (gym machines, arcade games).
+ * Venues not listed use their seats (cafés, restaurants) or browsing spots (shops).
+ */
+const VENUE_LIFE: Partial<Record<RoomKind, { home: string[]; spill?: string[]; hop?: boolean }>> = {
+  gym: { home: ['TREADMILL', 'BIKE', 'WEIGHTS', 'MAT'], hop: true },
+  arcade: { home: ['game'], spill: ['prizes'], hop: true },
+  salon: { home: ['CLIENT'], spill: ['waiting'] },
+  clinic: { home: ['PATIENT'], spill: ['waiting'] },
+  spa: { home: ['TREATMENT'], spill: ['lounge'] },
+  laundromat: { home: ['washer', 'folding', 'waiting'] },
+  daycare: { home: ['parent'] },
+  cinema: { home: ['cinema'], spill: ['lobby', 'tickets', 'queue'] },
+  karaoke: { home: ['sofa', 'bar'], spill: ['waiting'] },
+  rooftopBar: { home: ['lounge', 'bar'], spill: ['drinks'] },
+  bar: { home: ['bar', 'lounge'] },
+  fastFood: { home: ['booth'], spill: ['queue', 'drinks'] },
+  pharmacy: { home: ['shelf', 'display', 'consult'], spill: ['queue'], hop: true },
 };
 
 /** Residents are asleep (in bed, not drawn, lights dimmed) between these hours. */
@@ -86,9 +111,17 @@ function lists(kind: RoomKind): Lists | null {
 }
 
 /** Room "group" for life rules: offices and homes of every size behave alike. */
-const group = (kind: RoomKind): RoomKind => (isOffice(kind) ? 'office' : isHome(kind) ? 'apartment' : kind);
+const group = (kind: RoomKind): RoomKind => (isOffice(kind) ? 'office' : isHome(kind) ? 'apartment' : ROOMS[kind].category === 'retail' ? 'shop' : kind);
 /** Kids' furniture is for children; adults don't sit there. */
 const adult = (list: Anchor[]) => without(list, 'KID');
+/** Customer spots (not staff, not kids) with one of these tags. */
+const spots = (l: Lists, tags: string[]) => l.all.filter((a) => a.type !== 'staff' && a.tag !== undefined && tags.includes(a.tag));
+
+/** Spots sized for kids (daycare, the family home's kids' room). */
+export function kidSpots(kind: RoomKind): Anchor[] {
+  const l = lists(kind);
+  return l ? l.all.filter((a) => a.tag === 'KID') : [];
+}
 
 /** Rooms where people are drawn inside. */
 export function hasLife(kind: RoomKind): boolean { return lists(kind) !== null; }
@@ -100,6 +133,8 @@ export function hasLife(kind: RoomKind): boolean { return lists(kind) !== null; 
 export function homePool(r: Room, t: number): Anchor[] {
   const l = lists(r.kind);
   if (!l) return [];
+  const vl = VENUE_LIFE[r.kind];
+  if (vl) { const s = spots(l, vl.home); if (s.length) return s; }
   switch (group(r.kind)) {
     case 'office': return l.seat.length ? tagged(l.seat, 'desk') : l.stand;
     case 'apartment': {
@@ -109,7 +144,7 @@ export function homePool(r: Room, t: number): Anchor[] {
       return morning ? (l.stand.length ? tagged(l.stand, 'kitchen') : adult(l.seat)) : (l.seat.length ? adult(l.seat) : l.stand);
     }
     case 'shop': return l.browse.length ? l.browse : l.stand;
-    default: return l.seat.length ? l.seat : l.stand;
+    default: return l.seat.length ? adult(l.seat) : adult(l.stand);
   }
 }
 
@@ -118,8 +153,10 @@ export function spillPool(r: Room): Anchor[] {
   const l = lists(r.kind);
   if (!l) return [];
   if (isOffice(r.kind)) { const extra = without(l.seat, 'desk'); if (extra.length && extra.length < l.seat.length) return [...extra, ...l.stand]; }
-  if (isHome(r.kind)) return l.stand.length ? l.stand : adult(l.all);
-  return l.stand.length ? tagged(l.stand, 'queue') : l.all;
+  if (isHome(r.kind)) return l.stand.length ? adult(l.stand) : adult(l.all);
+  const vl = VENUE_LIFE[r.kind];
+  if (vl?.spill) { const s = spots(l, vl.spill); if (s.length) return s; }
+  return l.stand.length ? tagged(adult(l.stand), 'queue') : adult(l.all).filter((a) => a.type !== 'staff');
 }
 
 function still(r: Room, a: Anchor, busy = 0): Pose {
@@ -149,9 +186,9 @@ function visit(r: Room, pid: number, t: number, home: Anchor, away: Anchor[], cy
 }
 
 /** Shoppers: stay at a rack, then stroll to another one. */
-function hop(r: Room, pid: number, t: number, home: Anchor, pool: Anchor[]): Pose {
+function hop(r: Room, pid: number, t: number, home: Anchor, pool: Anchor[], every = LIFE.shopHop): Pose {
   if (pool.length < 2) return still(r, home);
-  const P = LIFE.shopHop * (0.7 + hash(pid * 7) * 0.6);
+  const P = every * (0.7 + hash(pid * 7) * 0.6);
   const s = t + hash(pid * 3) * P;
   const k = Math.floor(s / P), ph = s - k * P;
   const pick = (n: number) => (n <= 0 ? home : pool[Math.floor(hash(pid * 17 + n) * pool.length)]);
@@ -168,6 +205,8 @@ function hop(r: Room, pid: number, t: number, home: Anchor, pool: Anchor[]): Pos
 export function personPose(r: Room, pid: number, home: Anchor, t: number): Pose | null {
   const l = lists(r.kind);
   if (!l) return null;
+  const vl = VENUE_LIFE[r.kind];
+  if (vl?.hop) return hop(r, pid, t, home, spots(l, vl.home), r.kind === 'pharmacy' ? LIFE.shopHop : LIFE.stationHop);
   switch (group(r.kind)) {
     // workers leave their desk now and then for the whiteboard, the water cooler or a meeting chair
     case 'office': return visit(r, pid, t, home, [...l.stand, ...tagged(without(l.seat, 'desk'), 'meeting', 'lounge')].filter((a) => a !== home), LIFE.officeCycle, LIFE.officeAway, LIFE.typing);
@@ -218,6 +257,16 @@ export function cleanerPose(pid: number, t: number, level: number, x0: number, x
   else { f = 1 - (s - 8 - leg) / leg; facing = -1; }
   const z = -1.4 - hash(pid * 5) * 1.6;
   return { pose: { x: x0 + 0.8 + f * span, y: level * F, z, yaw: moving ? (facing > 0 ? Math.PI / 2 : -Math.PI / 2) : 0, sit: false, moving, busy: moving ? 0 : 0.5 }, facing };
+}
+
+/** A kid at the k-th kid spot of a room (drawn at KID_SCALE), fidgeting a little. */
+export function kidPose(r: Room, k: number, t: number): Pose | null {
+  const s = kidSpots(r.kind);
+  if (!s.length || k >= s.length) return null;
+  const a = s[k];
+  const p = still(r, a, 0.3);
+  if (a.type !== 'seat') p.x += Math.sin(t * 0.6 + hash(r.id * 7 + k) * 6.28) * 0.15;
+  return p;
 }
 
 /** Someone resting at their base (a cleaner in the janitor's room): the k-th spot of the room's anchors. */

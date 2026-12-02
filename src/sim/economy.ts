@@ -6,7 +6,7 @@ import { AMENITY } from '../data/tenants';
 import { ROOMS, isHall, isHome, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
-import { durationText } from './time';
+import { durationText, isWeekend } from './time';
 import type { DayStats, Room } from './types';
 import { emptyLedger, levelName, type World } from './world';
 import * as people from './people';
@@ -215,7 +215,9 @@ export function endOfDay(w: World, day: number) {
   for (const r of [...w.rooms.values()]) {
     if (operated(r.kind)) continue;
     if (r.status === 'vacant') { r.customersYesterday = r.customersToday; r.salesYesterday = r.salesToday; r.customersToday = 0; r.salesToday = 0; continue; }
-    if (isVenue(r.kind)) { r.customersYesterday = r.customersToday; r.salesYesterday = r.salesToday; }
+    // places closed at weekends keep Friday's numbers (so an empty Sunday doesn't look like failure)
+    const closedDay = ROOMS[r.kind].weekdaysOnly && isWeekend(w.t - 1);
+    if (isVenue(r.kind) && !closedDay) { r.customersYesterday = r.customersToday; r.salesYesterday = r.salesToday; }
     const s = computeSat(w, r);
     r.sat = s.total;
     if (business.isRun(r)) { r.customersToday = 0; r.salesToday = 0; continue; }
@@ -314,7 +316,7 @@ export function reqStatus(w: World, q: StarRequirement): { met: boolean; progres
   }
   if (q.foodTypes !== undefined) {
     const kinds = new Set<string>();
-    for (const r of w.rooms.values()) if ((r.kind === 'cafe' || r.kind === 'restaurant' || r.kind === 'foodCourt') && r.status === 'occupied') kinds.add(r.kind);
+    for (const r of w.rooms.values()) if (ROOMS[r.kind].category === 'food' && r.status === 'occupied') kinds.add(r.kind);
     return { met: kinds.size >= q.foodTypes, progress: Math.min(1, kinds.size / q.foodTypes), text: `${kinds.size} / ${q.foodTypes}` };
   }
   if (q.minFloors !== undefined) {

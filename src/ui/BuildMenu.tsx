@@ -13,8 +13,9 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'living', label: 'Living' },
   { id: 'food', label: 'Food' },
   { id: 'retail', label: 'Retail' },
-  { id: 'transit', label: 'Arrivals' },
   { id: 'services', label: 'Services' },
+  { id: 'leisure', label: 'Leisure' },
+  { id: 'transit', label: 'Arrivals' },
 ];
 
 function Thumb({ asset, color, label }: { asset: string; color: string; label: string }) {

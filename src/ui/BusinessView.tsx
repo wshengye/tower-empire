@@ -141,7 +141,7 @@ function Overview({ w, r, goStaff }: { w: World; r: Room; goStaff: () => void })
       <section>
         <h4>Profit and loss</h4>
         <PnL today={r.biz} y={r.bizY} />
-        <p class="small muted">{cap > 0 ? `This team can serve about ${Math.round(cap)} customers an hour. Customers who arrive when everyone is busy walk away.` : 'Nobody can serve customers yet.'}</p>
+        <p class="small muted">{cap === Infinity ? 'Self-service: it opens without staff.' : cap > 0 ? `This team can serve about ${Math.round(cap)} customers an hour. Customers who arrive when everyone is busy walk away.` : 'Nobody can serve customers yet.'}</p>
       </section>
     </>
   );

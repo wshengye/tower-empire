@@ -3,7 +3,7 @@
 
 Reads public/assets/models/*.glb directly (no Blender needed):
 
-    python3 blender/verify_assets.py
+    python3 blender/verify_assets.py [names...]     (no names = every asset)
 
 Checks: every spec asset exists and is in the manifest; one mesh node per
 material (single primitive each); triangle budgets; sizes and origins in game
@@ -42,10 +42,28 @@ SPEC = {
 }
 for s in "abcdef":
     SPEC[f"skyline_{s}"] = (600, None, "bottom")
+# economy update rooms: name -> tiles
+NEW_ROOMS = {
+    "janitor": 2, "apt_studio": 4, "apt_1bed": 6, "apt_3bed": 10, "penthouse": 16,
+    "office_small": 4, "office_exec": 8, "coworking": 10, "office_hq": 16,
+    "bakery": 4, "bubble_tea": 2, "noodle_bar": 6, "fast_food": 6, "fine_dining": 12, "bar": 6,
+    "convenience": 3, "pharmacy": 4, "bookshop": 4, "florist": 2, "electronics": 6, "supermarket": 12,
+    "gym": 8, "salon": 4, "clinic": 6, "laundromat": 3, "daycare": 8, "spa": 8,
+    "cinema": 16, "arcade": 6, "karaoke": 6, "rooftop_bar": 10,
+}
+for _n, _t in NEW_ROOMS.items():
+    SPEC[_n] = (ROOM, (2 * _t, 3.7, 8), "corner")
+SPEC["cleaning_cart"] = (800, None, "bottom")
 THUMBS = [n for n in SPEC if SPEC[n][2] in ("corner", "inside4", "cabin")
           and n not in ("facade_panel", "roof_crown")]
-# Minimum anchors per room. "table" = seats with a table/desk surface in front
-# of the knees (counted by probing the model, see check_anchors).
+# Minimum anchors per room. Keys: a type ("seat", "stand", "browse", "staff";
+# counts adults only, i.e. not tag KID), "type:tag" (e.g. "seat:desk",
+# "stand:queue", "seat:KID"), or "table" = seats with a table/desk surface in
+# front of the knees (found by probing the model, see check_anchors).
+def _m(**kw):
+    return {k.replace("__", ":"): v for k, v in kw.items()}
+
+
 ROOM_ANCHORS = {
     "office": dict(seat=6, stand=3, table=6),
     "apartment": dict(seat=5, stand=3, table=2),
@@ -53,7 +71,42 @@ ROOM_ANCHORS = {
     "restaurant": dict(seat=16, staff=2, table=16),
     "shop": dict(browse=7, staff=1, stand=2),
     "food_court": dict(seat=26, staff=3, stand=4, table=26),
+    # --- economy update (from the brief) ---
+    "janitor": _m(staff=2, stand=1),
+    "apt_studio": _m(seat=3, stand=2),
+    "apt_1bed": _m(seat=4, stand=2),
+    "apt_3bed": _m(seat=7, stand=3, seat__KID=2),
+    "penthouse": _m(seat=10, stand=4, seat__piano=1),
+    "office_small": _m(seat__desk=4, seat__meeting=2, stand=2),
+    "office_exec": _m(seat__desk=6, seat__meeting=2, staff__reception=1, stand=2),
+    "coworking": _m(seat__desk=12, seat__lounge=3, stand=3),
+    "office_hq": _m(staff__reception=1, seat__meeting=8, seat__desk=16, stand=4),
+    "bakery": _m(seat=4, staff=2, stand__queue=2),
+    "bubble_tea": _m(seat=2, staff=2, stand__queue=3),
+    "noodle_bar": _m(seat=10, staff=2, stand__queue=2),
+    "fast_food": _m(seat=12, staff=3, stand__queue=3),
+    "fine_dining": _m(seat=16, staff=4, staff__chef=1, staff__sommelier=1, staff__waiter=1, staff__host=1),
+    "bar": _m(seat=10, staff=2),
+    "convenience": _m(browse=4, staff=1, stand__queue=2),
+    "pharmacy": _m(browse=5, staff=2, staff__pharmacist=1, staff__cashier=1, stand__queue=2),
+    "bookshop": _m(browse=6, staff=1, seat=1),
+    "florist": _m(browse=3, staff=1),
+    "electronics": _m(browse=7, staff=2, staff__sales=1, staff__technician=1, stand__queue=2),
+    "supermarket": _m(browse=12, staff=4, staff__till=3, staff__deli=1, stand__queue=4),
+    "gym": _m(stand__TREADMILL=3, seat__BIKE=2, stand__WEIGHTS=2, stand__MAT=2, staff=2),
+    "salon": _m(seat__CLIENT=3, staff__STYLIST=3, seat=5),
+    "clinic": _m(seat=7, seat__PATIENT=2, staff__doctor=2, staff=3),
+    "laundromat": _m(seat=3, stand=2, staff=1),
+    "daycare": _m(seat__KID=6, stand__KID=4, staff=3, stand=2),
+    "spa": _m(seat__TREATMENT=2, seat=6, staff=3, staff__therapist=2, staff__reception=1),
+    "cinema": _m(seat=30, staff=2),
+    "arcade": _m(stand__game=6, staff=1),
+    "karaoke": _m(seat=8, staff=2),
+    "rooftop_bar": _m(seat=12, staff=2),
 }
+KID_SCALE = 0.6      # the game draws kids as a 0.6-scale person (1.05 m; seated hips 0.28 m)
+LEGS_FREE = ("BIKE",)  # straddled seats: legs go either side of the frame, so only the
+                       # upper body is tested against the geometry
 ANCHOR_TYPES = ("seat", "stand", "browse", "staff")
 MIN_SPACING = 0.6
 EDGE_X, FRONT_Z, BACK_Z = 0.3, -0.6, -7.6
@@ -80,12 +133,18 @@ SHRINK = 0.005   # 5 mm grace so touching (not intersecting) surfaces don't coun
 
 
 def body_boxes(a):
-    """[(name, s0, s1, f0, f1, y0, y1)] in the anchor frame, absolute y."""
+    """[(name, s0, s1, f0, f1, y0, y1)] in the anchor frame, absolute y.
+    Tag KID scales the body by KID_SCALE; tags in LEGS_FREE drop the leg boxes."""
     out = []
     y = a["y"]
-    floor = y - 0.47 if a["type"] == "seat" else y   # lowest the body reaches
-    for (n, s0, s1, f0, f1, u0, u1) in (SEATED if a["type"] == "seat" else STANDING):
-        y0 = max(y + u0, floor + 0.03) if a["type"] == "seat" else y + u0
+    k = KID_SCALE if a.get("tag") == "KID" else 1.0
+    seat = a["type"] == "seat"
+    floor = y - 0.47 * k if seat else y   # lowest the body reaches
+    for (n, s0, s1, f0, f1, u0, u1) in (SEATED if seat else STANDING):
+        if seat and a.get("tag") in LEGS_FREE and n in ("thighs", "shins", "feet"):
+            continue
+        s0, s1, f0, f1, u0, u1 = (v * k for v in (s0, s1, f0, f1, u0, u1))
+        y0 = max(y + u0, floor + 0.03) if seat else y + max(u0, 0.03)
         y0 = max(y0, 0.03)
         y1 = y + u1
         if y1 - y0 > 0.01:
@@ -385,6 +444,7 @@ def check_anchors(name, entry, js, binc):
     tris = room_triangles(js, binc)
     counts = {k: 0 for k in ANCHOR_TYPES}
     counts["table"] = 0
+    tagged = {}
     facing_back = 0
     for i, a in enumerate(anchors):
         label = f"#{i} {a.get('type')} {a.get('tag', '')}".rstrip()
@@ -394,7 +454,11 @@ def check_anchors(name, entry, js, binc):
         if not all(isinstance(a.get(k), (int, float)) for k in ("x", "y", "z", "yaw")):
             errs.append(f"{label}: x/y/z/yaw missing")
             continue
-        counts[a["type"]] += 1
+        if a.get("tag") != "KID":
+            counts[a["type"]] += 1
+        if a.get("tag"):
+            key = f"{a['type']}:{a['tag']}"
+            tagged[key] = tagged.get(key, 0) + 1
         if not (-180 < a["yaw"] <= 180):
             errs.append(f"{label}: yaw {a['yaw']} outside (-180, 180]")
         if abs(abs(a["yaw"]) - 180) < 30:
@@ -470,18 +534,25 @@ def check_anchors(name, entry, js, binc):
                     continue
                 break
     for k, n in want.items():
-        if counts[k] < n:
-            errs.append(f"{counts[k]} {k} anchors < {n}")
+        got = tagged.get(k, 0) if ":" in k else counts[k]
+        if got < n:
+            errs.append(f"{got} {k} anchors < {n}")
     summary = ", ".join(f"{counts[k]} {k}" for k in ANCHOR_TYPES if counts[k]) + \
-        f"; {counts['table']} seats at a table; {facing_back} facing the back wall"
+        f"; {counts['table']} seats at a table; {facing_back} facing the back wall" + \
+        ("; tags " + " ".join(f"{k}={v}" for k, v in sorted(tagged.items())) if tagged else "")
     return errs, summary
 
 
 def main():
     with open(os.path.join(OUT, "manifest.json")) as f:
         manifest = json.load(f)
+    names = [a for a in sys.argv[1:] if not a.startswith("-")]
+    unknown = [n for n in names if n not in SPEC]
+    if unknown:
+        sys.exit(f"unknown assets: {unknown}")
+    names = names or list(SPEC)
     bad = 0
-    for name in SPEC:
+    for name in names:
         path = os.path.join(OUT, "models", f"{name}.glb")
         if not os.path.exists(path):
             print(f"FAIL {name:24s} missing {path}")
@@ -511,7 +582,7 @@ def main():
               f"{len(mats):2d} mats" + ("  " + "; ".join(errs) if errs else ""))
         if anchor_line:
             print(f"     {'':24s} anchors: {anchor_line}")
-    print(f"\n{len(SPEC) - bad}/{len(SPEC)} assets pass")
+    print(f"\n{len(names) - bad}/{len(names)} assets pass")
     sys.exit(1 if bad else 0)
 
 
