@@ -45,7 +45,7 @@ export class Renderer {
     this.quality = quality;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.9;
+    this.renderer.toneMappingExposure = 0.85;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 12000);
     const pmrem = new THREE.PMREMGenerator(this.renderer);
@@ -55,7 +55,7 @@ export class Renderer {
     this.tower = new TowerView(this.scene);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.3, 0.45, 0.92);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.1, 0.3, 0.96);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.setQuality(quality);
@@ -167,7 +167,7 @@ export class Renderer {
     if (this.quality === 'low') {
       this.renderer.render(this.scene, this.camera);
     } else {
-      this.bloom.strength = 0.12 + night * 0.38;
+      this.bloom.strength = 0.03 + night * 0.12; // a soft halo at night, none by day
       this.composer.render();
     }
   }

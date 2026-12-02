@@ -98,7 +98,7 @@ export class TowerView {
     this.group.add(this.structure);
     this.fx = new RoomFx(this.group);
     this.build = new BuildFx(this.group);
-    this.trimMat = new THREE.MeshStandardMaterial({ color: '#0d1b24', emissive: '#7fd4ff', emissiveIntensity: 1.4, roughness: 0.3 });
+    this.trimMat = new THREE.MeshStandardMaterial({ color: '#0d1b24', emissive: '#6fb9d8', emissiveIntensity: 0.4, roughness: 0.3 });
     patchEmissive(this.trimMat);
 
     this.facadeMat = new THREE.MeshStandardMaterial({
@@ -379,7 +379,7 @@ export class TowerView {
         for (let x = s.x0; x < s.x1; x++) {
           if (up && x >= up.x0 && x < up.x1) continue;
           tmpM.makeTranslation((x + 0.5) * T, (l + 1) * F, WK - 0.35);
-          this.crown.add(tmpM);
+          this.crown.add(tmpM, this.crownColor);
         }
       }
     }
@@ -418,8 +418,8 @@ export class TowerView {
       this.night = night;
       this.rebuildRooms(w);
     }
-    glow.value = 1 + night * 0.4;
-    this.trimMat.emissiveIntensity = 0.5 + night * 1.6;
+    glow.value = 0.85 + night * 0.15;
+    this.trimMat.emissiveIntensity = 0.12 + night * 0.4; // floor-edge strips: a thin accent, not a neon bar
     this.updateFacade(view, night);
     this.updateLifts(w);
     this.updatePeople(w, view);
@@ -442,9 +442,25 @@ export class TowerView {
     if (!this.facade) return;
     const t = Math.max(0, Math.min(1, (view.dist - 420) / 260));
     this.facadeMat.opacity = t * 0.97;
-    this.facadeMat.emissiveIntensity = t * (0.05 + night * 0.9);
+    this.facadeMat.emissiveIntensity = t * (0.04 + night * 0.55);
     this.facade.visible = t > 0.01;
   }
+
+  /** Lift cabins: soft interior light, walls a little darker at night so they don't glare. */
+  private cabinColor = (p: Part, out: THREE.Color) => {
+    const k = p.role === 'emit' ? 0.7 - this.night * 0.15 : 1 - this.night * 0.3;
+    out.setRGB(k, k, k);
+  };
+  /** Lift doors: brushed steel, toned down so it doesn't flare in direct light. */
+  private doorColor = (p: Part, out: THREE.Color) => {
+    const k = p.role === 'emit' ? 0.6 : 0.78 - this.night * 0.12;
+    out.setRGB(k, k, k);
+  };
+  /** Roof crown: the light bars are an accent, a little brighter after dark. */
+  private crownColor = (p: Part, out: THREE.Color) => {
+    const k = p.role === 'emit' ? 0.35 + this.night * 0.25 : 1;
+    out.setRGB(k, k, k);
+  };
 
   private updateLifts(w: World) {
     if (!this.cabin || !this.cabinX || !this.doors) return;
@@ -454,7 +470,7 @@ export class TowerView {
       const im = b.def.expressOnly ? this.cabinX : this.cabin;
       for (const c of b.cars) {
         tmpM.makeTranslation(b.carX(c.idx), c.pos * F, -1);
-        im.add(tmpM);
+        im.add(tmpM, this.cabinColor);
       }
       for (let i = 0; i < tr.cars; i++) {
         const car = b.cars[i];
@@ -463,11 +479,11 @@ export class TowerView {
             // sliding open: squash the doors toward the frame
             const s = 1 - car.door * 0.92;
             tmpM.compose(tmpV.set(tr.x * T + i * b.def.tiles * T + (1 - s) * 2, l * F, 0), tmpQ.identity(), tmpS.set(s, 1, 1));
-            this.doors.add(tmpM);
+            this.doors.add(tmpM, this.doorColor);
             continue;
           }
           tmpM.makeTranslation(tr.x * T + i * b.def.tiles * T, l * F, 0);
-          this.doors.add(tmpM);
+          this.doors.add(tmpM, this.doorColor);
         }
       }
     }

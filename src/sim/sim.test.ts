@@ -37,6 +37,42 @@ describe('construction rules', () => {
     expect(w.checkRoom('carPark', -1, 10).ok).toBe(false); // locked at ★1
   });
 
+  it('stacks stairs and escalators floor after floor', () => {
+    const w = World.create('T');
+    w.funds = 10_000_000; w.stars = 2;
+    ok(w.paintRooms('lobby', 0, 10, 30));
+    for (let l = 1; l <= 4; l++) ok(w.buildFloor(l, 10, 30));
+    // one stairwell: 0→1, 1→2, 2→3 at the same spot
+    ok(w.placeTransport('stairs', 12, 0, 1));
+    ok(w.placeTransport('stairs', 12, 1, 2));
+    ok(w.placeTransport('stairs', 12, 2, 3));
+    // two flights can't start from the same floor at the same spot
+    expect(w.checkTransport('stairs', 12, 1, 2).ok).toBe(false);
+    // escalators stack too, and can sit on a stair landing
+    ok(w.placeTransport('escalator', 20, 0, 1));
+    ok(w.placeTransport('escalator', 20, 1, 2));
+    // nothing can be built on the top landing (floor 3), but the floor above it is free
+    expect(w.checkRoom('office', 3, 10).ok).toBe(false);
+    ok(w.checkRoom('office', 4, 10));
+    // removing the middle flight keeps the others (and their landings) in place
+    const mid = w.transportAt(1, 12)!;
+    expect(mid.bottom).toBe(1);
+    expect(w.demolishTransport(mid.id)).toBe(true);
+    expect(w.transportAt(0, 12)?.bottom).toBe(0);
+    expect(w.transportAt(1, 12)?.top).toBe(1); // landing of the 0→1 flight
+    expect(w.transportAt(2, 12)?.bottom).toBe(2);
+    ok(w.placeTransport('stairs', 12, 1, 2)); // and it can go back
+    // people can walk up the whole stairwell: a room on floor 3 is reachable with stairs alone
+    ok(w.placeRoom('office', 3, 16));
+    expect([...w.rooms.values()].find((r) => r.kind === 'office')!.noAccess).toBe(false);
+    // lifts still can't share space with stairs
+    expect(w.checkTransport('liftStd', 12, 0, 4).ok).toBe(false);
+    // stacked flights survive a save and reload
+    const back = World.fromSave(JSON.parse(JSON.stringify(w.toSave())));
+    expect(back.transportAt(1, 12)?.bottom).toBe(1);
+    expect(back.transportAt(3, 12)?.top).toBe(3);
+  });
+
   it('blocks rooms on lift tiles and vice versa', () => {
     const w = World.create('T');
     w.paintRooms('lobby', 0, 0, 30);

@@ -336,7 +336,12 @@ export class World {
       for (let i = x; i < x + w; i++) {
         if (!this.hasSlab(l, i)) return { ok: false, reason: `Needs floor on every level (${levelName(l)})`, cost: 0 };
         const tid = this.tgrid.get(l)?.[i];
-        if (tid && tid !== ignoreId) return { ok: false, reason: 'Overlaps another transport', cost: 0 };
+        if (tid && tid !== ignoreId) {
+          // stairs and escalators stack: a flight may start on the landing of the one below (or end where one starts)
+          const e = this.transports.get(tid);
+          const stacks = !!e && !def.isLift && !TRANSPORT[e.kind].isLift && ((l === top && e.bottom === l) || (l === bottom && e.top === l && e.bottom !== l));
+          if (!stacks) return { ok: false, reason: 'Overlaps another transport', cost: 0 };
+        }
         const r = this.roomAt(l, i);
         if (r && !isHall(r.kind)) return { ok: false, reason: `Blocked by ${ROOMS[r.kind].name} on ${levelName(l)}`, cost: 0 };
       }
@@ -423,17 +428,32 @@ export class World {
       disabledStops: [], homeLevel: Math.max(bottom, Math.min(top, 0)), builtCost: c.cost,
     };
     this.transports.set(tr.id, tr);
-    this.markTransport(tr, tr.id);
+    this.rebuildTransportGrid();
     this.spend(c.cost, 'Construction');
     this.lastUndo = { kind: 'transport', ids: [tr.id], cost: c.cost, t: Date.now() };
     this.afterConstruction();
     return c;
   }
 
-  private markTransport(tr: Transport, id: number) {
-    for (let l = tr.bottom; l <= tr.top; l++) {
-      const g = this.gridFor(l, this.tgrid);
-      for (let i = tr.x; i < tr.x + tr.w; i++) g[i] = id;
+  /**
+   * Redraw the transport map. A lift fills every level it spans. Stairs and escalators fill their
+   * bottom level (where the flight is) and keep the landing above free of rooms; another flight
+   * may start on that landing, so stairwells stack floor after floor.
+   */
+  rebuildTransportGrid() {
+    for (const g of this.tgrid.values()) g.fill(0);
+    const landings: Transport[] = [];
+    for (const tr of this.transports.values()) {
+      const lift = TRANSPORT[tr.kind].isLift;
+      for (let l = tr.bottom; l <= (lift ? tr.top : tr.bottom); l++) {
+        const g = this.gridFor(l, this.tgrid);
+        for (let i = tr.x; i < tr.x + tr.w; i++) g[i] = tr.id;
+      }
+      if (!lift) landings.push(tr);
+    }
+    for (const tr of landings) {
+      const g = this.gridFor(tr.top, this.tgrid);
+      for (let i = tr.x; i < tr.x + tr.w; i++) if (!g[i]) g[i] = tr.id;
     }
   }
 
@@ -453,16 +473,15 @@ export class World {
       this.spend(add, 'Construction');
       tr.builtCost += add;
       tr.cars = cars; tr.w = def.tiles * cars;
-      this.markTransport(tr, tr.id);
+      this.rebuildTransportGrid();
       this.afterConstruction();
       return { ok: true, cost: add };
     }
-    this.markTransport(tr, 0);
     const refund = def.costPerCar * (tr.cars - cars) * BALANCE.DEMOLISH_REFUND;
     this.funds += refund;
     tr.builtCost -= def.costPerCar * (tr.cars - cars);
     tr.cars = cars; tr.w = def.tiles * cars;
-    this.markTransport(tr, tr.id);
+    this.rebuildTransportGrid();
     this.afterConstruction();
     return { ok: true, cost: -refund };
   }
@@ -478,11 +497,10 @@ export class World {
     if (!c.ok) return c;
     const delta = def.costPerFloor * ((top - bottom) - (tr.top - tr.bottom));
     if (delta > this.funds) return { ok: false, reason: 'Not enough funds', cost: delta };
-    this.markTransport(tr, 0);
     if (delta > 0) this.spend(delta, 'Construction'); else this.funds += -delta * BALANCE.DEMOLISH_REFUND;
     tr.builtCost += delta;
     tr.bottom = bottom; tr.top = top;
-    this.markTransport(tr, tr.id);
+    this.rebuildTransportGrid();
     tr.disabledStops = tr.disabledStops.filter((l) => l >= bottom && l <= top);
     if (tr.homeLevel < bottom || tr.homeLevel > top) tr.homeLevel = Math.max(bottom, Math.min(top, 0));
     this.afterConstruction();
@@ -590,8 +608,8 @@ export class World {
   demolishTransport(id: number, refund: number = BALANCE.DEMOLISH_REFUND): boolean {
     const tr = this.transports.get(id);
     if (!tr) return false;
-    this.markTransport(tr, 0);
     this.transports.delete(id);
+    this.rebuildTransportGrid();
     this.funds += tr.builtCost * refund;
     this.afterConstruction();
     return true;
@@ -719,7 +737,8 @@ export class World {
       for (let i = room.x; i < room.x + room.w; i++) g[i] = room.id;
       if (room.kind === 'metro') w.trains.set(room.id, { phase: 'none', t: 0, queue: [] });
     }
-    for (const t of d.transports) { w.transports.set(t.id, t); w.markTransport(t, t.id); }
+    for (const t of d.transports) w.transports.set(t.id, t);
+    w.rebuildTransportGrid();
     for (const p of d.persons) w.persons.set(p.id, { ...p, where: p.where === 'moving' ? 'outside' : p.where });
     w.stats = d.stats ?? [];
     w.ledger = d.ledger ?? emptyLedger();

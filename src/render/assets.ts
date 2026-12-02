@@ -65,14 +65,14 @@ function prepMaterial(src: THREE.Material, role: PartRole): THREE.Material {
     case 'glass':
       m.transparent = true;
       m.depthWrite = false;
-      m.opacity = Math.min(m.opacity, 0.45);
-      m.roughness = Math.min(m.roughness, 0.08);
-      m.envMapIntensity = 1.4;
+      m.opacity = Math.min(m.opacity, 0.32);
+      m.roughness = Math.max(0.12, Math.min(m.roughness, 0.2));
+      m.envMapIntensity = 0.55; // strong reflections made partitions glare white
       m.side = THREE.DoubleSide;
       break;
     case 'emit':
       if (m.emissive.getHex() === 0) m.emissive.copy(m.color);
-      m.emissiveIntensity = Math.max(0.8, Math.min(m.emissiveIntensity, 2.2));
+      m.emissiveIntensity = Math.max(0.45, Math.min(m.emissiveIntensity * 0.6, 1.1)); // lights glow without blowing out
       patchEmissive(m);
       break;
     case 'tint':

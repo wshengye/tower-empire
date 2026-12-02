@@ -252,7 +252,7 @@ export class Environment {
     (this.scene.fog as THREE.Fog).color.copy(k.hor);
 
     const day = Math.max(0, Math.sin(sunAngle));
-    this.sun.intensity = 0.25 + k.sun * 0.75;
+    this.sun.intensity = 0.1 + k.sun * 0.9; // faint moonlight at night (it glared off the top floor)
     this.sun.color.setHSL(0.09, 0.5 * (1 - day) + 0.15, 0.6 + 0.3 * day);
     const dir = day > 0.02 ? sunDir.clone().setZ(Math.abs(sunDir.z) + 0.6).normalize() : new THREE.Vector3(0.3, 0.8, 0.6).normalize();
     this.sun.position.copy(target).addScaledVector(dir, 300);
