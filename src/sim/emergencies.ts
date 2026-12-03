@@ -19,6 +19,8 @@ import * as cleaning from './cleaning';
 import * as incidents from './incidents';
 import * as people from './people';
 import * as utilities from './utilities';
+import * as security from './security';
+import { SECURITY } from '../data/security';
 
 const T = BALANCE.TILE_M;
 /** Effects that last as long as the emergency does (taken off when it ends). */
@@ -57,7 +59,9 @@ export function crisisById(w: World, id?: number): Crisis | undefined {
 export const roomOf = (w: World, c: Crisis): Room | undefined => (c.roomId !== undefined ? w.rooms.get(c.roomId) : undefined);
 const outcomeOf = (c: Crisis): CrisisOutcome | undefined =>
   c.choice === undefined || c.outcome === undefined ? undefined : defOf(c.kind).responses[c.choice]?.outcomes[c.outcome];
-const hasRoom = (w: World, kind: RoomKind) => [...w.rooms.values()].some((r) => r.kind === kind && !r.noAccess);
+/** A Security HQ counts as a Security Office: its team answers the same calls. */
+const isKind = (r: Room, kind: RoomKind) => r.kind === kind || (kind === 'security' && r.kind === 'securityHq');
+const hasRoom = (w: World, kind: RoomKind) => [...w.rooms.values()].some((r) => isKind(r, kind) && !r.noAccess);
 /** Where to point the camera: the room, the jammed car, or the switchboard. */
 export function focusOf(c: Crisis, w?: World) {
   const b = c.kind === 'lift' && c.bank !== undefined ? w?.banks.get(c.bank) : undefined;
@@ -153,7 +157,15 @@ function fill(text: string, w: World, c: Crisis): string {
 // ───────────────────────── starting one ─────────────────────────
 /** How often this emergency is picked: power cuts come more or less often with the state of the power supply. */
 export function crisisWeight(w: World, def: EmergencyDef): number {
-  return def.id === 'power' ? def.weight * utilities.cutRisk(w).mul : def.weight;
+  if (def.id === 'power') return def.weight * utilities.cutRisk(w).mul;
+  if (def.id === 'trouble') return def.weight * security.crimeMul(w);
+  return def.weight;
+}
+
+/** How many come: a Security HQ sends a bigger team than a Security Office. */
+function crewSize(w: World, c: Crisis): number {
+  const base = c.base !== undefined ? w.rooms.get(c.base) : undefined;
+  return base?.kind === 'securityHq' ? SECURITY.HQ_CREW : CREWS[c.crew!].size;
 }
 
 /** The power cut card: what tripped, and whether a Backup Generator kept the lifts going. */
@@ -262,7 +274,7 @@ export function choose(w: World, p: PendingEvent, i: number) {
 function baseFor(w: World, kind: RoomKind, near: { level: number }): Room | undefined {
   let best: Room | undefined, bd = Infinity;
   for (const r of w.rooms.values()) {
-    if (r.kind !== kind || r.noAccess) continue;
+    if (!isKind(r, kind) || r.noAccess) continue;
     const d = Math.abs(r.level - near.level);
     if (d < bd) { bd = d; best = r; }
   }
@@ -277,6 +289,8 @@ function dispatch(w: World, c: Crisis, crew: Crew, work: [number, number]): stri
   const base = cd.room ? baseFor(w, cd.room, c.work) : undefined;
   if (base) {
     c.base = base.id; c.spawnT = w.t; c.dueT = w.t + OWN_TEAM_DUE_MIN * MIN;
+    // a Security HQ's team is bigger, out on patrol already, and quicker about it
+    if (base.kind === 'securityHq') { c.workM = Math.max(1, Math.round(c.workM * SECURITY.HQ_WORK_MUL)); c.dueT = w.t + SECURITY.HQ_DUE_MIN * MIN; }
     spawnCrew(w, c);
     return `${cap(cd.name)} ${is(crew)} on the way from the ${ROOMS[base.kind].name} on ${levelName(base.level)}.`;
   }
@@ -289,9 +303,8 @@ function dispatch(w: World, c: Crisis, crew: Crew, work: [number, number]): stri
 function spawnCrew(w: World, c: Crisis) {
   const spot = w.rooms.get(c.spot);
   if (!c.crew || !spot) return;
-  const cd = CREWS[c.crew];
   const base = c.base !== undefined ? w.rooms.get(c.base) : undefined;
-  for (let k = 0; k < cd.size; k++) {
+  for (let k = 0; k < crewSize(w, c); k++) {
     const p = people.newPerson(w, 'responder', { mode: 'walk', crew: c.crew, work: base?.id });
     w.crewPids.add(p.id);
     c.pids.push(p.id);
@@ -435,6 +448,7 @@ function homeward(w: World) {
     if (busy.has(pid)) continue;
     const p = w.persons.get(pid);
     if (!p) { w.crewPids.delete(pid); continue; }
+    if (p.patrol) continue;
     if (p.where !== 'moving') { people.removePerson(w, pid); w.crewPids.delete(pid); }
   }
 }
@@ -450,7 +464,7 @@ export function resync(w: World) {
     const spot = w.rooms.get(c.spot);
     if (c.arrivedT !== undefined) {
       if (!spot) continue;
-      for (let k = 0; k < CREWS[c.crew].size; k++) {
+      for (let k = 0; k < crewSize(w, c); k++) {
         const p = people.newPerson(w, 'responder', { mode: 'walk', crew: c.crew, work: c.base });
         w.crewPids.add(p.id); c.pids.push(p.id);
         people.enterRoom(w, p, spot);
@@ -506,6 +520,7 @@ export function crewOut(w: World, roomId: number): number {
 /** What a responder is up to, for the inspector. */
 export function activity(w: World, p: Person): string | null {
   if (p.kind !== 'responder') return null;
+  if (p.patrol) return 'On patrol';
   const c = w.incidents.crises.find((x) => x.pids.includes(p.id));
   if (!c) return 'Heading back';
   const def = defOf(c.kind);

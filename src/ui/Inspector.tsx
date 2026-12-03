@@ -94,7 +94,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {r.kind === 'frontDesk' && <FrontDeskSection w={w} r={r} />}
       {fnRoom && <FunctionRoomSection w={w} r={r} />}
       {(r.kind === 'janitor' || r.kind === 'linenRoom') && <JanitorSection w={w} r={r} />}
-      {(r.kind === 'maintenance' || r.kind === 'security') && <CrewRoomSection w={w} r={r} />}
+      {(r.kind === 'maintenance' || r.kind === 'security' || r.kind === 'securityHq') && <CrewRoomSection w={w} r={r} />}
       {isPlant(r.kind) && <PlantSection w={w} r={r} />}
       {r.kind === 'binStore' && <WasteSection w={w} />}
       {r.kind === 'generator' && <GeneratorSection w={w} r={r} />}

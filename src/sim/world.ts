@@ -22,6 +22,7 @@ import * as functions from './functions';
 import * as tutorial from './tutorial';
 import * as utilities from './utilities';
 import * as waste from './waste';
+import * as security from './security';
 import { UTILITIES } from '../data/utilities';
 import { TUTORIAL } from '../data/tutorial';
 
@@ -151,6 +152,9 @@ export class World {
   loan: Loan | null = null;
   /** Emergency responders in the building (not saved). */
   crewPids = new Set<number>();
+  /** Security HQ guards on patrol (not saved), and when to check on them next. */
+  patrolPids = new Set<number>();
+  patrolT = 0;
 
   // ── derived / runtime ──
   /** Room occupancy per level: tile → room id (0 = empty). */
@@ -877,6 +881,7 @@ export class World {
     business.update(this, dt);
     cleaning.update(this, dt);
     waste.update(this, dt);
+    security.update(this);
     hotels.update(this);
     emergencies.update(this, dt);
     for (const b of this.banks.values()) b.update(dt, this);
@@ -993,6 +998,7 @@ export class World {
     this.nextTrainT = this.t;
     cleaning.resync(this);
     emergencies.resync(this);
+    security.resync(this);
     functions.resync(this);
   }
 

@@ -29,6 +29,7 @@ import * as utilities from '../sim/utilities';
 import { NETWORK_ORDER } from '../data/utilities';
 import * as waste from '../sim/waste';
 import { WASTE } from '../data/waste';
+import { SECURITY } from '../data/security';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -768,12 +769,27 @@ export class TowerView {
         });
       }
       for (const r of w.rooms.values()) {
-        if (r.kind !== 'maintenance' && r.kind !== 'security') continue;
-        const n = ROOMS[r.kind].capacity - emergencies.crewOut(w, r.id);
+        if (r.kind !== 'maintenance' && r.kind !== 'security' && r.kind !== 'securityHq') continue;
+        // a Security HQ's patrols are out walking (drawn below); the rest watch the cameras
+        const hq = r.kind === 'securityHq';
+        const n = ROOMS[r.kind].capacity - emergencies.crewOut(w, r.id) - (hq ? SECURITY.PATROLLERS : 0);
         for (let k = 0; k < n; k++) {
           const pose = restPose(r, k);
-          if (pose && visible(pose.x, pose.y)) putPose(this.crewPerson(r.id, k, r.kind), pose);
+          if (pose && visible(pose.x, pose.y)) putPose(this.crewPerson(r.id, k, hq ? 'security' : r.kind as Crew), pose);
         }
+      }
+      // Security HQ patrols: walking the length of the lobby, shop or venue they've stopped at
+      for (const pid of w.patrolPids) {
+        const p = w.persons.get(pid);
+        if (!p || p.where !== 'room' || p.roomId === undefined) continue;
+        const r = w.rooms.get(p.roomId);
+        if (!r || r.kind === 'securityHq') continue;
+        let xa = r.x * T, xb = (r.x + r.w) * T;
+        if (isHall(r.kind)) { const st = w.strips.get(r.level); if (st) { xa = st.x0 * T; xb = st.x1 * T; } }
+        const { pose } = cleanerPose(p.id * 7 + 3, w.t, r.level, xa, xb);
+        if (!visible(pose.x, pose.y)) continue;
+        putPose(p, pose);
+        seen.add(pid);
       }
       // cleaners: mopping the place they're cleaning, or waiting in the janitor's room
       let rest = 0;

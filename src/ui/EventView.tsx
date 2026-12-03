@@ -10,6 +10,8 @@ import * as emergencies from '../sim/emergencies';
 import * as incidents from '../sim/incidents';
 import { game } from '../game';
 import { money, useGame } from './hooks';
+import * as security from '../sim/security';
+import { SECURITY } from '../data/security';
 
 export function EventCard({ p }: { p: PendingEvent }) {
   const g = useGame(['ui', 'tick']);
@@ -87,16 +89,21 @@ export function CrisisCallout({ w, r }: { w: World; r: Room }) {
 
 /** Inspector: a Maintenance Room or Security Office and its on-call crew. */
 export function CrewRoomSection({ w, r }: { w: World; r: Room }) {
+  const hq = r.kind === 'securityHq';
   const crew = r.kind === 'maintenance' ? CREWS.maintenance : CREWS.security;
   const jobs = r.kind === 'maintenance' ? 'burst pipes, stuck lifts and power cuts' : 'kitchen fires and trouble at your venues';
   const out = emergencies.crewOut(w, r.id);
   const job = w.incidents.crises.find((c) => c.base === r.id);
+  const spots = hq ? security.patrolSpots(w, r) : [];
   return (
     <section>
-      <h4>On-call crew</h4>
-      <p class="small">{crew.size} on call, day and night. When there's an emergency ({jobs}), an option to send them shows on the card. They're free and get there sooner than call-out services. Their pay is in this room's upkeep.</p>
+      <h4>{hq ? 'Security team' : 'On-call crew'}</h4>
+      {hq
+        ? <p class="small">A team of {ROOMS[r.kind].capacity}, day and night: {SECURITY.PATROLLERS} patrol your lobbies, shops and venues while the rest watch the cameras. Trouble at the bar and thefts happen about a third as often, and theft cards get a free "check the cameras" option. In an emergency ({jobs}) all {SECURITY.HQ_CREW} go, sooner and quicker than a Security Office's team. Their pay is in this room's upkeep.</p>
+        : <p class="small">{crew.size} on call, day and night. When there's an emergency ({jobs}), an option to send them shows on the card. They're free and get there sooner than call-out services. Their pay is in this room's upkeep.</p>}
       <div class="facts">
-        <div><span>Right now</span><b>{job ? `Out at: ${emergencies.defOf(job.kind).title.replace(/!$/, '')}, ${emergencies.whereText(w, job)}` : out ? 'Heading back' : `All ${ROOMS[r.kind].capacity} here`}</b></div>
+        <div><span>Right now</span><b>{job ? `Out at: ${emergencies.defOf(job.kind).title.replace(/!$/, '')}, ${emergencies.whereText(w, job)}` : out ? 'Heading back' : hq ? 'On the cameras' : `All ${ROOMS[r.kind].capacity} here`}</b></div>
+        {hq && <div><span>On patrol</span><b>{spots.length ? spots.join(' · ') : 'Setting off'}</b></div>}
       </div>
     </section>
   );

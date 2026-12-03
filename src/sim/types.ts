@@ -258,6 +258,8 @@ export interface Person {
   critic?: boolean;
   /** Responders: which crew they're with (not saved; they come and go with the emergency). */
   crew?: Crew;
+  /** Security HQ guards out on patrol (responders that stay; not saved, sent out again on load). */
+  patrol?: boolean;
 }
 
 // ───────────────────────── reviews ─────────────────────────

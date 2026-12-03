@@ -61,7 +61,7 @@ export const STAR_RANKS: StarRank[] = [
       { label: 'Visitors a day 700', visitorsPerDay: 700 },
       { label: 'A metro station', hasRoom: 'metro' },
       { label: 'A hotel: Front Desk + 10 rooms', hotelRooms: 10 },
-      { label: 'Security HQ (Milestone 3)', future: true },
+      { label: 'A Security HQ', hasRoom: 'securityHq' },
       { label: 'Mystery shopper review 3.5★+', review: 3.5 },
     ],
   },

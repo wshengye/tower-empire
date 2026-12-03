@@ -19,6 +19,8 @@
  * subject is ("spotless" … "filthy"). A capital {Who} or {Place} starts a sentence.
  */
 
+import type { RoomKind } from './rooms';
+
 export const EVENTS = {
   /** Days between events (random in between). */
   EVERY_DAYS: [3, 6] as [number, number],
@@ -97,6 +99,8 @@ export interface Outcome {
 export interface Choice {
   label: string;
   hint: string;
+  /** Only offered when the tower has one of these. */
+  needs?: RoomKind;
   /** Paid when you choose it (scaled, unless `exact`). */
   cost?: number;
   exact?: boolean;
@@ -116,7 +120,9 @@ export type Subject =
   | 'freeSuite' // a free, made-up hotel room (Suites come up most), when there's a Front Desk
   | 'partyRoom' // a hotel room with guests checked in (Suites come up most)
   | 'hotelBlock' // at least 6 free hotel rooms, and a Front Desk
-  | 'fnRoomFree'; // a Conference Room or Ballroom with free weekdays coming up
+  | 'fnRoomFree' // a Conference Room or Ballroom with free weekdays coming up
+  | 'shop' // a shop that's trading (not a café or restaurant)
+  | 'office'; // an office with tenants
 
 export interface EventDef {
   id: string;
@@ -129,12 +135,63 @@ export interface EventDef {
   min?: { stars?: number; floors?: number; tenants?: number; venues?: number };
   /** How often it comes up compared with the others. */
   weight: number;
+  /** A crime (a theft): a Security HQ makes it rarer (see data/security.ts). */
+  crime?: boolean;
   text: string;
   choices: Choice[];
 }
 
 export const EVENT_DEFS: EventDef[] = [
   // ───────────── tenant & staff drama ─────────────
+  {
+    id: 'shoplifter', kind: 'Tenant drama', emoji: '🛍️', title: 'Shoplifter', subject: 'shop', weight: 2, crime: true,
+    text: 'A shoplifter walked out of {place} with an armful of stock, and the shopkeeper wants to know what you\'re doing about security.',
+    choices: [
+      {
+        label: 'Have your guards check the cameras', hint: 'Your Security HQ watches every floor. Free.', needs: 'securityHq',
+        outcomes: [
+          { chance: 3, text: 'Your guards spotted them on camera and stopped them at the door. The stock is back on the shelves.', effects: [{ sat: 6, on: 'subject', days: 4 }, { rep: 1 }] },
+          { chance: 1, text: 'They slipped out before your guards reached the lobby, but the shopkeeper saw you try.', effects: [{ sat: 2, on: 'subject', days: 3 }] },
+        ],
+      },
+      {
+        label: 'Cover the lost stock', hint: 'Keeps the shopkeeper sweet.', cost: 250,
+        outcomes: [{ chance: 1, text: 'You paid for the stolen goods. The shopkeeper is grateful.', effects: [{ sat: 4, on: 'subject', days: 4 }] }],
+      },
+      {
+        label: 'Report it to the police', hint: 'Free, but they\'re busy.',
+        outcomes: [
+          { chance: 1, delayHours: 24, text: 'The police caught the shoplifter at another shop and brought some of the stock back.', effects: [{ sat: 3, on: 'subject', days: 3 }] },
+          { chance: 2, text: 'The police took a statement, and that was that. The shopkeeper isn\'t impressed.', effects: [{ sat: -5, on: 'subject', days: 4 }] },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'laptops', kind: 'Tenant drama', emoji: '💻', title: 'Laptops stolen', subject: 'office', min: { floors: 3 }, weight: 1.5, crime: true,
+    text: 'Three laptops went missing from {place} overnight. {Who} are rattled and asking how someone just walked in.',
+    choices: [
+      {
+        label: 'Have your guards go through the footage', hint: 'Your Security HQ records every floor. Free.', needs: 'securityHq',
+        outcomes: [
+          { chance: 3, text: 'Your guards traced it to a fake courier and passed the footage to the police, who got the laptops back.', effects: [{ sat: 6, on: 'subject', days: 5 }, { rep: 1 }] },
+          { chance: 1, text: 'The footage shows a hooded figure but no face. {Who} appreciate the effort.', effects: [{ sat: 1, on: 'subject', days: 3 }] },
+        ],
+      },
+      {
+        label: 'Replace the laptops', hint: 'Dear, but it settles things.', cost: 900,
+        outcomes: [{ chance: 1, text: 'New laptops arrived the same day and {who} are back at work.', effects: [{ sat: 3, on: 'subject', days: 4 }] }],
+      },
+      {
+        label: 'Fit card readers on their floor', hint: 'Better locks from now on.', cost: 400,
+        outcomes: [{ chance: 1, text: 'Card readers went in. Everyone on the floor feels safer, though the laptops are gone.', effects: [{ sat: 2, on: 'floor', days: 6 }] }],
+      },
+      {
+        label: 'Leave it to their insurance', hint: 'Free.',
+        outcomes: [{ chance: 1, text: '{Who} are claiming on their insurance, and grumbling about the building.', effects: [{ sat: -7, on: 'subject', days: 5 }] }],
+      },
+    ],
+  },
   {
     id: 'noise', kind: 'Tenant drama', emoji: '🔊', title: 'Noise complaint', subject: 'noisyNeighbour', weight: 3,
     text: '{Who} renting {place} has had enough of the noise from {other} and wants something done.',

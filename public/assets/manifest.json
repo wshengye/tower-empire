@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T03:05:16+00:00",
+  "generated": "2026-12-03T03:17:52+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -1880,6 +1880,42 @@
       ],
       "anchors": [
         {"type": "stand", "x": 6.5, "y": 0.01, "z": -2.6, "yaw": 180.0, "tag": "check"}
+      ]
+    },
+    "security_hq": {
+      "file": "models/security_hq.glb",
+      "tris": 8324,
+      "size": [
+        16.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_cctv",
+        "EMIT_ceiling",
+        "EMIT_indicator",
+        "EMIT_screen",
+        "carpet_slate",
+        "fabric_charcoal",
+        "hivis",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "paint_secnavy",
+        "paint_white",
+        "pegboard",
+        "plastic_white",
+        "prod_red",
+        "prod_white",
+        "screen_bezel",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 5.0, "y": 0.525, "z": -5.395, "yaw": 180.0, "tag": "console"},
+        {"type": "seat", "x": 8.6, "y": 0.525, "z": -5.395, "yaw": 180.0, "tag": "console"},
+        {"type": "staff", "x": 12.2, "y": 0.01, "z": -6.85, "yaw": 0.0, "tag": "radios"},
+        {"type": "stand", "x": 4.0, "y": 0.01, "z": -2.0, "yaw": 0.0, "tag": "briefing"}
       ]
     },
     "fast_food": {

@@ -19,6 +19,7 @@ import * as people from './people';
 import * as units from './units';
 import * as hotel from './hotel';
 import * as functions from './functions';
+import * as security from './security';
 
 export function freshState(w: World): IncidentState {
   return { nextT: w.t + EVENTS.FIRST_DAYS * DAY, mods: [], followUps: [], recent: [], crisisT: w.t + EMERGENCY.FIRST_DAYS * DAY, crises: [] };
@@ -118,6 +119,8 @@ function findSubject(w: World, s: Subject): { room?: Room; other?: Room } | null
     case 'foodVenue': return pick(rooms.filter((r) => ROOMS[r.kind].category === 'food' && isVenue(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 + (r.dirt ?? 0) / 20 })));
     case 'dining': return pick(rooms.filter((r) => DINING.has(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'vacantHome': return pick(rooms.filter((r) => isHome(r.kind) && r.status === 'vacant' && !r.noAccess && !r.closed).map((r) => ({ v: r, wt: 1 + r.level / 10 })));
+    case 'shop': return pick(rooms.filter((r) => ROOMS[r.kind].category === 'retail' && isVenue(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
+    case 'office': return pick(rooms.filter((r) => isOffice(r.kind) && r.status === 'occupied' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'startupOffice': return pick(rooms.filter((r) => isOffice(r.kind) && r.status === 'occupied' && r.tenant === 'startup').map((r) => ({ v: r, wt: 1 })));
     case 'freeSuite':
       if (!hotel.frontDesks(w).length) return null;
@@ -206,7 +209,7 @@ export function start(w: World, only?: string): boolean {
     if (only ? def.id !== only : s.recent.includes(def.id)) continue;
     if (!meetsMin(w, def)) continue;
     const subj = findSubject(w, def.subject);
-    if (subj) options.push({ v: { def, ...subj }, wt: def.weight });
+    if (subj) options.push({ v: { def, ...subj }, wt: def.crime ? def.weight * security.crimeMul(w) : def.weight });
   }
   const got = weighted(w, options);
   if (!got) { s.nextT = w.t + DAY; return false; }
@@ -215,7 +218,9 @@ export function start(w: World, only?: string): boolean {
   const pending: PendingEvent = {
     id: def.id, t: w.t, subject: room?.id, other: other?.id, scale,
     text: fill(def.text, w, room, other),
-    choices: def.choices.map((c) => ({ label: fill(c.label, w, room, other), hint: c.hint, cost: c.cost ? (c.exact ? c.cost : tidy(c.cost * scale)) : 0 })),
+    // options that need a room (e.g. a Security HQ) only show when you have one; `ref` keeps their place in the data
+    choices: def.choices.map((c, ref) => ({ c, ref })).filter(({ c }) => !c.needs || [...w.rooms.values()].some((r) => r.kind === c.needs && !r.noAccess))
+      .map(({ c, ref }) => ({ label: fill(c.label, w, room, other), hint: c.hint, cost: c.cost ? (c.exact ? c.cost : tidy(c.cost * scale)) : 0, ref })),
     focus: room ? { level: room.level, x: room.x + room.w / 2 } : undefined,
   };
   s.pending = pending;
@@ -246,7 +251,8 @@ export function choose(w: World, i: number) {
   const s = w.incidents, p = s.pending;
   if (!p || p.result || !canChoose(w, i)) return;
   if (p.crisis !== undefined) { emergencies.choose(w, p, i); return; }
-  const def = byId(p.id), c = def?.choices[i];
+  const ci = p.choices[i].ref ?? i;
+  const def = byId(p.id), c = def?.choices[ci];
   if (!def || !c) { s.pending = undefined; return; }
   const cost = p.choices[i].cost;
   if (cost > 0) w.charge(cost, 'Events');
@@ -256,7 +262,7 @@ export function choose(w: World, i: number) {
   const costLine = cost > 0 ? [`−$${cost.toLocaleString()}`] : [];
   if (!o) { p.result = { text: 'Nothing came of it.', lines: costLine }; return; }
   if (o.delayHours) {
-    s.followUps.push({ t: w.t + o.delayHours * HOUR, id: p.id, choice: i, outcome: c.outcomes.indexOf(o), subject: p.subject, other: p.other, scale: p.scale });
+    s.followUps.push({ t: w.t + o.delayHours * HOUR, id: p.id, choice: ci, outcome: c.outcomes.indexOf(o), subject: p.subject, other: p.other, scale: p.scale });
     const when = o.delayHours >= 36 ? `in ${Math.round(o.delayHours / 24)} days` : o.delayHours >= 20 ? 'tomorrow' : 'later today';
     p.result = { text: `Done. You'll hear how it went ${when}.`, lines: costLine, later: true };
   } else {

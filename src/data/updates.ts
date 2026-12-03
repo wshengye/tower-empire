@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 13,
+    date: '3 Dec 2026',
+    title: 'Security HQ',
+    items: [
+      'New Security HQ (Build → Services, ★3): a control room for a team of 4. Two patrol your lobbies, shops and venues; you can watch them walk the floors.',
+      'With an HQ, trouble at the bar and thefts happen about a third as often, and its team answers emergencies in force and sooner.',
+      'New theft cards: a shoplifter, and laptops stolen from an office. With an HQ, your guards can check the cameras for free.',
+      '4★ now needs a Security HQ.',
+    ],
+  },
+  {
     id: 12,
     date: '3 Dec 2026',
     title: 'Power cuts and backup generators',

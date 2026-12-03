@@ -56,6 +56,7 @@ export type RoomKind =
   | 'janitor'
   | 'maintenance'
   | 'security'
+  | 'securityHq'
   | 'hotelStandard'
   | 'hotelTwin'
   | 'hotelSuite'
@@ -408,6 +409,11 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'services', asset: 'security', tiles: 3, unlockStar: 2, floorRule: 'commercial',
     cost: 3_000, upkeep: 40, rent: 0, capacity: 2, noise: 0, noiseSensitivity: 0, draw: 0, color: '#3b5b8a',
   },
+  securityHq: {
+    kind: 'securityHq', name: 'Security HQ', blurb: 'A control room for a team of 4: two watch the camera wall while two patrol your lobbies, shops and venues. Far fewer troublemakers and thefts, and a bigger, faster team when something happens. Their pay is in the upkeep.',
+    category: 'services', asset: 'security_hq', tiles: 8, unlockStar: 3, floorRule: 'commercial',
+    cost: 24_000, upkeep: 160, rent: 0, capacity: 4, noise: 1, noiseSensitivity: 0, draw: 0, color: '#24365c',
+  },
   // Hotel (see data/hotel.ts): guests book rooms, check in at a Front Desk, and need their room made up after they leave.
   hotelStandard: {
     kind: 'hotelStandard', name: 'Standard Room', blurb: 'A double bed, a desk and a shower room for 1–2 guests. Guests stay 1–3 nights, eat in your restaurants, and need the room made up after they leave.',
@@ -489,7 +495,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'cafe', 'bakery', 'bubbleTea', 'fastFood', 'noodleBar', 'foodCourt',
   'curryHouse', 'restaurant', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'fineDining', 'bar',
   'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
-  'laundromat', 'janitor', 'maintenance', 'security', 'salon', 'gym', 'clinic', 'daycare', 'spa',
+  'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
   'skyLobby', 'carPark', 'metro',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore',
@@ -508,7 +514,7 @@ export const isHotelRoom = (k: RoomKind) => k === 'hotelStandard' || k === 'hote
 export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === 'ballroom';
 /** Rooms the tower runs itself (no tenants, never for lease). */
 /** Back-of-house rooms: only staff need to get there, so a Service Lift alone is enough to reach them. */
-export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security' || isPlant(k);
+export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security' || k === 'securityHq' || isPlant(k);
 /** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
-export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

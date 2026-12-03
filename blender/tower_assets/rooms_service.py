@@ -208,3 +208,84 @@ def security(b):
     # people: one at the monitors, one by the lockers, one standing by the door
     b.anchor("staff", W - WALL - 0.8, 4.4, 0, facing=90, tag="lockers")
     b.anchor("stand", 4.6, 2.2, 0, facing=0, tag="door")
+
+
+def security_hq(b):
+    """Security HQ (8 tiles, 16 m): a control room for a team of 4. A wall of camera feeds over a
+    long console with two operators, a briefing table, lockers, a radio and kit rack, and a
+    floor-plan board. Two of the four are usually out on patrol (the game walks them round)."""
+    W = 16.0
+    shell(b, W, floor="carpet_slate", wall="paint_grey", skirting="plastic_dark")
+    b.box("paint_secnavy", WALL, BACK - 0.02, 0.09, W - WALL, BACK - 0.005, CEIL, bevel=0)
+
+    def screen(x0, z0, w, h, feed):
+        b.box("screen_bezel", x0, BACK - 0.07, z0, x0 + w, BACK - 0.02, z0 + h, bevel=0.006)
+        b.box(feed, x0 + 0.025, BACK - 0.075, z0 + 0.025, x0 + w - 0.025, BACK - 0.07, z0 + h - 0.025, bevel=0)
+    # video wall: 6 x 3 camera feeds either side of two big screens
+    for side, x0 in ((0, 0.6), (1, 10.3)):
+        for col in range(4):
+            for row in range(3):
+                screen(x0 + col * 0.72, 1.2 + row * 0.5, 0.68, 0.46, "EMIT_cctv" if (col + row + side) % 4 else "EMIT_screen")
+    screen(3.65, 1.2, 3.2, 1.46, "EMIT_screen")
+    screen(7.0, 1.2, 3.2, 1.46, "EMIT_cctv")
+    b.box("metal_dark", 0.55, BACK - 0.06, 1.15, 13.25, BACK - 0.02, 1.18, bevel=0)
+    # the console: a long desk with screens, keyboards and a radio base
+    dx0, dx1, dy0, dy1 = 3.0, 10.8, BACK - 2.0, BACK - 1.25
+    b.box("wood_dark", dx0, dy0, 0.72, dx1, dy1, 0.76, bevel=0.008)
+    # legs at the ends and between bays, a modesty panel at the back: open knee space for the operators
+    for x in (dx0 + 0.04, 6.85, dx1 - 0.1):
+        b.box("metal_dark", x, dy0 + 0.1, 0, x + 0.06, dy1 - 0.05, 0.72, bevel=0.006)
+    b.box("metal_dark", dx0 + 0.1, dy1 - 0.08, 0.1, dx1 - 0.1, dy1 - 0.05, 0.72, bevel=0)
+    for k in range(4):
+        x = 3.6 + k * 1.9
+        b.box("screen_bezel", x, dy1 - 0.2, 0.76, x + 0.95, dy1 - 0.16, 1.32, bevel=0.006)
+        b.box("EMIT_cctv" if k % 2 else "EMIT_screen", x + 0.03, dy1 - 0.205, 0.79, x + 0.92, dy1 - 0.2, 1.29, bevel=0)
+        with b.at(x + 0.48, dy0 + 0.3, 0.76):
+            keyboard(b)
+    b.box("screen_bezel", 9.9, dy0 + 0.15, 0.76, 10.5, dy0 + 0.45, 0.84, bevel=0.01)                 # radio base
+    b.cyl("metal_black", 10.4, dy0 + 0.3, 0.84, 0.01, 0.35, n=5)
+    for x in (5.0, 8.6):
+        with b.at(x, dy0 - 0.42, 0, rz=180):
+            office_chair(b)
+            b.anchor("seat", *HIP_OFFICE_CHAIR, tag="console")
+    # briefing table with four chairs, front left
+    b.box("wood_dark", 1.0, 1.4, 0.72, 3.4, 2.6, 0.76, bevel=0.01)
+    for (x, y) in ((1.4, 1.5), (3.0, 1.5), (1.4, 2.5), (3.0, 2.5)):
+        b.box("metal_dark", x - 0.03, y - 0.03, 0.0, x + 0.03, y + 0.03, 0.72, bevel=0)
+    for (x, y, rz) in ((1.6, 1.0, 0), (2.8, 1.0, 0), (1.6, 3.0, 180), (2.8, 3.0, 180)):
+        with b.at(x, y, 0, rz=rz):
+            office_chair(b)
+    b.box("paint_white", 1.3, 1.7, 0.76, 1.8, 2.0, 0.765, bevel=0)                                   # a site plan on the table
+    # lockers along the right wall, and a kit rack: radios, torches, hi-vis vests
+    with b.at(W - WALL - 0.24, 4.4, 0, rz=-90):
+        cabinet(b, 3.0, 0.45, 1.95, body="metal_dark", doors=6, handle="metal_brushed")
+    b.box("pegboard", W - WALL - 0.03, 1.4, 1.0, W - WALL, 2.8, 1.9, bevel=0)
+    for k in range(5):
+        y = 1.55 + k * 0.26
+        b.box("hivis", W - WALL - 0.12, y, 1.15, W - WALL - 0.03, y + 0.2, 1.75, bevel=0.02)
+    for k in range(4):
+        x = 12.0 + k * 0.12
+        b.box("plastic_dark", x, BACK - 0.35, 0.8, x + 0.07, BACK - 0.27, 1.0, bevel=0.008)
+        b.box("EMIT_indicator", x + 0.02, BACK - 0.355, 0.82, x + 0.05, BACK - 0.35, 0.84, bevel=0)
+    b.box("wood_dark", 11.8, BACK - 0.45, 0.72, 12.6, BACK - 0.05, 0.76, bevel=0.008)
+    b.box("metal_dark", 11.85, BACK - 0.4, 0.0, 12.55, BACK - 0.1, 0.72, bevel=0.006)
+    # floor-plan board on the left wall with pins, and a key cabinet
+    b.box("paint_white", WALL, 3.6, 1.0, WALL + 0.02, 6.4, 2.3, bevel=0)
+    for k in range(7):
+        b.box("screen_bezel", WALL + 0.02, 3.75 + k * 0.38, 1.15, WALL + 0.025, 4.05 + k * 0.38, 2.15, bevel=0)
+    for (y, z) in ((4.2, 1.5), (5.1, 1.9), (5.8, 1.3)):
+        b.box("prod_red", WALL + 0.025, y, z, WALL + 0.035, y + 0.06, z + 0.06, bevel=0)
+    b.box("metal_brushed", WALL, 6.7, 1.2, WALL + 0.08, 7.3, 1.85, bevel=0.008)
+    # extinguishers and a first-aid box by the front right
+    for i in range(2):
+        x, y = W - WALL - 0.16, 1.0 + i * 0.32
+        b.cyl("prod_red", x, y, 0.35, 0.085, 0.55, n=12, bevel=0.02)
+        b.cyl("metal_dark", x, y, 0.9, 0.03, 0.08, n=6)
+    b.box("prod_white", W - WALL - 0.12, 3.2, 1.4, W - WALL, 3.65, 1.75, bevel=0.01)
+    b.box("prod_red", W - WALL - 0.125, 3.38, 1.5, W - WALL - 0.12, 3.47, 1.65, bevel=0)
+    for y in (2.2, 5.3):
+        linear_light(b, 0.8, W / 2 - 0.4, y)
+        linear_light(b, W / 2 + 0.4, W - 0.8, y)
+    # the other two (when they're in): at the kit rack, and at the briefing table
+    b.anchor("staff", 12.2, BACK - 1.0, 0, facing=0, tag="radios")
+    b.anchor("stand", 4.0, 2.0, 0, facing=0, tag="briefing")
