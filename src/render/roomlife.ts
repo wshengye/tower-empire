@@ -10,7 +10,7 @@
  * Tweakables are in LIFE below.
  */
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHome, isOffice, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isHome, isHotelRoom, isOffice, isVenue, type RoomKind } from '../data/rooms';
 import { hash } from '../sim/rng';
 import { hourOf } from '../sim/time';
 import type { Room } from '../sim/types';
@@ -57,6 +57,8 @@ const VENUE_LIFE: Partial<Record<RoomKind, { home: string[]; spill?: string[]; h
   bar: { home: ['bar', 'lounge'] },
   fastFood: { home: ['booth'], spill: ['queue', 'drinks'] },
   pharmacy: { home: ['shelf', 'display', 'consult'], spill: ['queue'], hop: true },
+  // guests line up at the Front Desk; the rest wait in the lounge
+  frontDesk: { home: ['queue'], spill: ['lounge'] },
 };
 
 /** Residents are asleep (in bed, not drawn, lights dimmed) between these hours. */
@@ -110,8 +112,8 @@ function lists(kind: RoomKind): Lists | null {
   return l;
 }
 
-/** Room "group" for life rules: offices and homes of every size behave alike. */
-const group = (kind: RoomKind): RoomKind => (isOffice(kind) ? 'office' : isHome(kind) ? 'apartment' : ROOMS[kind].category === 'retail' ? 'shop' : kind);
+/** Room "group" for life rules: offices and homes of every size behave alike (hotel guests live like residents). */
+const group = (kind: RoomKind): RoomKind => (isOffice(kind) ? 'office' : isHome(kind) || isHotelRoom(kind) ? 'apartment' : ROOMS[kind].category === 'retail' ? 'shop' : kind);
 /** Kids' furniture is for children; adults don't sit there. */
 const adult = (list: Anchor[]) => without(list, 'KID');
 /** Customer spots (not staff, not kids) with one of these tags. */
@@ -226,7 +228,7 @@ export function personPose(r: Room, pid: number, home: Anchor, t: number): Pose 
  * employees are on duty: only that many staff spots are filled.
  */
 export function staffPoses(r: Room, t: number, open: boolean, onDuty?: number): { pose: Pose; seed: number }[] {
-  if (!isVenue(r.kind) || r.status === 'vacant' || !open) return [];
+  if ((!isVenue(r.kind) && r.kind !== 'frontDesk') || r.status === 'vacant' || !open) return [];
   const l = lists(r.kind);
   if (!l) return [];
   const spots = onDuty === undefined ? l.staff : l.staff.slice(0, onDuty);

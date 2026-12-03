@@ -1,11 +1,11 @@
 import { BALANCE, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall, isOperated, isTenantRoom, type RoomKind } from '../data/rooms';
+import { ROOMS, isHall, isHotelRoom, isOperated, isTenantRoom, type RoomKind } from '../data/rooms';
 import { TRANSPORT, type TransportKind } from '../data/transport';
 import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
-import type { Cleaner, CleaningContract, CriticVisit, DayStats, IncidentState, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport } from './types';
+import type { Cleaner, CleaningContract, CriticVisit, DayStats, HotelState, IncidentState, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport } from './types';
 import { RouteGraph } from './routing';
 import { LiftBank } from './lifts';
 import * as people from './people';
@@ -17,6 +17,7 @@ import * as units from './units';
 import * as reviews from './reviews';
 import * as incidents from './incidents';
 import * as emergencies from './emergencies';
+import * as hotels from './hotel';
 
 export interface Check {
   ok: boolean;
@@ -81,6 +82,10 @@ export interface SaveData {
   incidents?: IncidentState;
   /** The bank loan being repaid, if any. */
   loan?: Loan | null;
+  /** The hotel's rating and Front Desk wait (added with the hotel; older saves start fresh). */
+  hotel?: HotelState;
+  /** Contract housekeepers booked by the hour. */
+  hkContract?: CleaningContract;
 }
 
 export class World {
@@ -104,6 +109,10 @@ export class World {
   cleaners = new Map<number, Cleaner>();
   /** Contract cleaners booked by the hour. */
   contract: CleaningContract = { count: 0, shift: 'night' };
+  /** Contract housekeepers (they make up hotel rooms) booked by the hour. */
+  hkContract: CleaningContract = { count: 0, shift: 'early' };
+  /** The hotel's rating from past guests and the Front Desk wait (see sim/hotel.ts). */
+  hotel: HotelState = hotels.freshState();
   /** Lobby and sky-lobby dirt, per floor. */
   hallDirt = new Map<number, number>();
   stats: DayStats[] = [];
@@ -146,6 +155,8 @@ export class World {
   openOnBuild = true;
   /** The mystery shopper's visit in progress (runtime). */
   critic: CriticVisit | null = null;
+  /** Guests in line at each Front Desk (runtime). */
+  deskLines = new Map<number, hotels.DeskLine>();
   private listeners: Listener[] = [];
   private noticeId = 1;
   private lastHour = -1;
@@ -164,7 +175,7 @@ export class World {
   // ───────────────────────── queries ─────────────────────────
   get population(): number {
     let n = 0;
-    for (const r of this.rooms.values()) if (isTenantRoom(r.kind)) n += r.occupants.length;
+    for (const r of this.rooms.values()) if (isTenantRoom(r.kind) || isHotelRoom(r.kind)) n += r.occupants.length;
     return n;
   }
   get floorsAbove(): number {
@@ -298,8 +309,9 @@ export class World {
       case 'upper': if (level < 1) return { ok: false, reason: 'Floor 1 and above', cost: 0 }; break;
       case 'basement': if (level >= 0) return { ok: false, reason: 'Basement only', cost: 0 }; break;
       case 'commercial': if (level === 0 && this.stars < 2) return { ok: false, reason: 'Ground floor shops unlock at ★2', cost: 0 }; break;
+      case 'lobbyLevel': if (level !== 0 && (level < 15 || level % 15 !== 0)) return { ok: false, reason: 'Ground floor or a sky lobby floor (15, 30, 45 …)', cost: 0 }; break;
     }
-    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
+    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
     const w = def.tiles;
     if (x < 0 || x + w > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
     const g = this.grid.get(level), tg = this.tgrid.get(level);
@@ -318,7 +330,7 @@ export class World {
     if (isHall(r.kind)) return 'Lobbies change size from their ends instead';
     const operated = isOperated(r.kind);
     if (r.occupants.length || (!operated && r.status !== 'vacant')) return 'Only empty rooms can be moved';
-    if (r.kind === 'janitor' && [...this.cleanerPids].some((pid) => this.persons.get(pid)?.roomId === r.id)) return 'Wait until the cleaners have left';
+    if ((r.kind === 'janitor' || r.kind === 'linenRoom') && [...this.cleanerPids].some((pid) => this.persons.get(pid)?.roomId === r.id)) return `Wait until the ${r.kind === 'janitor' ? 'cleaners' : 'housekeepers'} have left`;
     if ((r.inside ?? 0) > 0 || (r.parked ?? 0) > 0) return 'Wait until everyone has left';
     if (r.kind === 'metro' && (this.trains.get(r.id)?.queue.length ?? 0) > 0) return 'Wait until the platform is empty';
     return null;
@@ -727,6 +739,7 @@ export class World {
         if (tr && r.level === 0 && tr.bottom === 0) { /* allowed: lifts can stand on bare floor */ }
       }
     }
+    if (r.kind === 'frontDesk') hotels.deskGone(this, r);
     people.evictRoom(this, r);
     for (const s of business.staffOf(this, id)) business.fire(this, s.id);
     for (const c of cleaning.cleanersOf(this, id)) cleaning.fireCleaner(this, c.id);
@@ -820,7 +833,7 @@ export class World {
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) { economy.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); }
+      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -831,6 +844,7 @@ export class World {
     people.updateMetro(this, dt);
     business.update(this, dt);
     cleaning.update(this, dt);
+    hotels.update(this);
     emergencies.update(this, dt);
     for (const b of this.banks.values()) b.update(dt, this);
     people.updateAgents(this, dt);
@@ -866,6 +880,7 @@ export class World {
       reviews: { ...this.reviews, history: this.reviews.history.slice() },
       incidents: JSON.parse(JSON.stringify(this.incidents)),
       loan: this.loan ? { ...this.loan } : null,
+      hotel: { ...this.hotel }, hkContract: { ...this.hkContract },
     };
   }
 
@@ -896,6 +911,8 @@ export class World {
     w.reviews = d.reviews ? { ...d.reviews, history: d.reviews.history ?? [] } : reviews.freshState(w);
     w.incidents = d.incidents ? { ...incidents.freshState(w), ...d.incidents } : incidents.freshState(w);
     w.loan = d.loan ? { ...d.loan } : null;
+    w.hotel = d.hotel ? { ...hotels.freshState(), ...d.hotel } : hotels.freshState();
+    if (d.hkContract) w.hkContract = { ...d.hkContract };
     if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
@@ -919,6 +936,7 @@ export class World {
   resync() {
     this.events.clear();
     this.active.clear();
+    this.deskLines.clear();
     for (const r of this.rooms.values()) { r.inside = 0; r.parked = 0; }
     for (const p of this.persons.values()) {
       p.ag = undefined;
@@ -946,7 +964,7 @@ export class World {
   tierIncome(r: Room) { return RENT_TIERS[r.tier].income; }
   /** Rent a leased unit pays per day at its rent level (0 if empty, or a business you run). */
   roomIncomePerDay(r: Room): number {
-    if (r.status === 'vacant' || business.isRun(r) || !ROOMS[r.kind].rent) return 0;
+    if (r.status === 'vacant' || business.isRun(r) || !ROOMS[r.kind].rent || isHotelRoom(r.kind)) return 0;
     return economy.fairRent(this, r).total * this.tierIncome(r);
   }
   dayLength() { return DAY; }

@@ -3,6 +3,8 @@
  * their shifts), and the Cleaning panel (how clean the tower is, contract cleaners by the hour).
  */
 import { CLEANING, getsDirty, shiftDef } from '../data/cleaning';
+import { HOTEL } from '../data/hotel';
+import { HousekeepingSection } from './HotelView';
 import { isHall } from '../data/rooms';
 import * as cleaning from '../sim/cleaning';
 import type { Room, ShiftId } from '../sim/types';
@@ -41,19 +43,24 @@ const ShiftPick = ({ value, onPick, label }: { value: ShiftId; onPick: (s: Shift
   </div>
 );
 
-/** A Janitor's Room: its in-house cleaners. */
+/** A Janitor's Room (in-house cleaners) or a Linen Room (in-house housekeepers). */
 export function JanitorSection({ w, r }: { w: World; r: Room }) {
   const team = cleaning.cleanersOf(w, r.id);
+  const house = r.kind === 'linenRoom';
+  const max = house ? HOTEL.PER_ROOM : CLEANING.PER_ROOM;
+  const job = house ? 'housekeeper' : 'cleaner';
   const hire = (shift: ShiftId) => {
     const c = cleaning.hireCleaner(w, r.id, shift);
     if (typeof c === 'string') { game.showToast(c); return; }
     audio.play('moveIn');
-    game.showToast(`${c.name} joined as a cleaner (${shiftDef(shift).name}).`);
+    game.showToast(`${c.name} joined as a ${job} (${shiftDef(shift).name}).`);
   };
   return (
     <section>
-      <div class="role-head"><h4>Cleaners</h4><span class="small muted">{team.length} / {CLEANING.PER_ROOM}</span></div>
-      <p class="small muted">In-house cleaners cost {cents(CLEANING.WAGE)}/h on shift, against {cents(CLEANING.CONTRACT_RATE)}/h for contract cleaners. Night shifts clean while offices and shops are empty.</p>
+      <div class="role-head"><h4>{house ? 'Housekeepers' : 'Cleaners'}</h4><span class="small muted">{team.length} / {max}</span></div>
+      <p class="small muted">{house
+        ? `In-house housekeepers cost ${cents(HOTEL.WAGE)}/h on shift, against ${cents(HOTEL.CONTRACT_RATE)}/h for contract ones. They make up hotel rooms after guests check out; the early shift catches the morning check-outs.`
+        : `In-house cleaners cost ${cents(CLEANING.WAGE)}/h on shift, against ${cents(CLEANING.CONTRACT_RATE)}/h for contract cleaners. Night shifts clean while offices and shops are empty.`}</p>
       {team.map((c) => {
         const p = c.personId !== undefined ? w.persons.get(c.personId) : undefined;
         const doing = p ? cleaning.activity(w, p) ?? (p.where === 'outside' ? 'Off shift' : p.where === 'room' && p.roomId === r.id ? 'Waiting for work' : 'On the way') : 'Off shift';
@@ -70,7 +77,7 @@ export function JanitorSection({ w, r }: { w: World; r: Room }) {
           </div>
         );
       })}
-      {team.length < CLEANING.PER_ROOM && (
+      {team.length < max && (
         <div class="row">
           <span class="small muted">Hire for:</span>
           {CLEANING.SHIFTS.map((s) => <button onClick={() => hire(s.id)}>+ {s.name.split(' ')[0]}</button>)}
@@ -86,10 +93,12 @@ export function CleaningPanel() {
   const w = g.world;
   const avg = cleaning.averageDirt(w);
   const places = cleaning.dirtyPlaces(w).slice(0, 6);
-  const inHouse = [...w.cleaners.values()];
+  const inHouse = [...w.cleaners.values()].filter((x) => w.rooms.get(x.roomId)?.kind === 'janitor');
   const rooms = [...w.rooms.values()].filter((r) => r.kind === 'janitor');
   const byShift = CLEANING.SHIFTS.map((s) => ({ s, n: inHouse.filter((c) => c.shift === s.id).length }));
   const c = w.contract;
+  const housekeepers = [...w.cleaners.values()].filter((x) => w.rooms.get(x.roomId)?.kind === 'linenRoom');
+  const housekeeping = housekeepers.reduce((t, x) => t + x.wage * 8, 0) + w.hkContract.count * HOTEL.CONTRACT_RATE * 8;
   const perDay = inHouse.reduce((t, x) => t + x.wage * 8, 0) + c.count * CLEANING.CONTRACT_RATE * 8;
   return (
     <div class="panel-body">
@@ -121,7 +130,8 @@ export function CleaningPanel() {
         </div>
         <ShiftPick value={c.shift} label="Contract shift" onPick={(s) => cleaning.setContract(w, c.count, s)} />
       </section>
-      <p class="small muted">Cleaning costs about {money(perDay)} a day. Dirty offices and shops lose tenants and customers; a grubby lobby puts everyone off.</p>
+      <HousekeepingSection w={w} />
+      <p class="small muted">Cleaning costs about {money(perDay)} a day{housekeeping ? `, housekeeping ${money(housekeeping)}` : ''}. Dirty offices and shops lose tenants and customers; a grubby lobby puts everyone off.</p>
     </div>
   );
 }

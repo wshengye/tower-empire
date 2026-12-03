@@ -18,6 +18,8 @@ export interface StarRequirement {
   visitorsPerDay?: number;
   /** Mystery shopper score needed (1–5★). */
   review?: number;
+  /** A hotel: a Front Desk and at least this many hotel rooms. */
+  hotelRooms?: number;
   future?: boolean;
 }
 
@@ -56,7 +58,7 @@ export const STAR_RANKS: StarRank[] = [
       { label: 'Population 3,000', population: 3000 },
       { label: 'Visitors a day 700', visitorsPerDay: 700 },
       { label: 'A metro station', hasRoom: 'metro' },
-      { label: 'A hotel (Milestone 2)', future: true },
+      { label: 'A hotel: Front Desk + 10 rooms', hotelRooms: 10 },
       { label: 'Security HQ (Milestone 3)', future: true },
       { label: 'Mystery shopper review 3.5★+', review: 3.5 },
     ],

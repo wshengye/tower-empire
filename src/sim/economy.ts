@@ -3,7 +3,7 @@
  */
 import { BALANCE, RENT_LOCATION, RENT_TIERS } from '../data/balance';
 import { AMENITY } from '../data/tenants';
-import { ROOMS, isHall, isHome, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
 import { DAY, durationText, isWeekend } from './time';
@@ -16,6 +16,7 @@ import * as units from './units';
 import * as loans from './loans';
 import * as reviews from './reviews';
 import * as incidents from './incidents';
+import * as hotel from './hotel';
 
 const T = BALANCE.TILE_M;
 
@@ -40,7 +41,8 @@ export function refreshAmenities(w: World) {
 }
 
 // ───────────────────────── satisfaction ─────────────────────────
-function noiseAround(w: World, r: Room): number {
+/** Noise from the neighbours (either side, and half from the floors above and below), as felt by this room. */
+export function noiseAround(w: World, r: Room): number {
   const sens = ROOMS[r.kind].noiseSensitivity * (units.tenantOf(r)?.noise ?? 1) * units.noiseFactor(r);
   if (!sens) return 0;
   const seen = new Set<number>();
@@ -95,6 +97,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
   const def = ROOMS[r.kind];
   const parts: SatPart[] = [];
   const tier = RENT_TIERS[r.tier];
+  if (isHotelRoom(r.kind)) return hotel.appeal(w, r);
   if (business.isRun(r)) {
     return business.runSat(w, r);
   } else if (isVenue(r.kind)) {
@@ -200,7 +203,7 @@ export function endOfDay(w: World, day: number) {
   for (const r of w.rooms.values()) {
     const def = ROOMS[r.kind];
     cost('Upkeep', def.upkeep + units.bonus(r, 'upkeep'));
-    if (r.status === 'vacant' || business.isRun(r)) continue;
+    if (r.status === 'vacant' || business.isRun(r) || isHotelRoom(r.kind)) continue;
     if (def.rent) add('Rent', fairRent(w, r, r.customersToday).total * RENT_TIERS[r.tier].income);
   }
   // businesses you run: today's takings and costs (severance and training were paid when they happened)
@@ -216,8 +219,8 @@ export function endOfDay(w: World, day: number) {
   // the bank loan's daily repayment
   const repaid = loans.endOfDay(w);
   if (repaid) cost('Loan repayment', repaid);
-  // parking & metro income were recorded during the day but not yet paid out
-  const intraday = (L.income['Parking'] ?? 0) + (L.income['Metro tickets'] ?? 0);
+  // parking, metro and hotel income were recorded during the day but not yet paid out
+  const intraday = (L.income['Parking'] ?? 0) + (L.income['Metro tickets'] ?? 0) + (L.income['Hotel rooms'] ?? 0);
   w.funds += settle + intraday;
 
   // satisfaction & move-outs
@@ -297,6 +300,7 @@ function advisor(w: World, stat: DayStats) {
     const worst = cleaning.dirtyPlaces(w)[0];
     w.notify('warn', `The tower is getting dirty${worst ? ` (worst: ${worst.label}, ${levelName(worst.level)})` : ''}. ${w.cleaners.size || w.contract.count ? 'Add more cleaners' : 'Build a Janitor\'s Room and hire cleaners, or book contract cleaners'} in the Cleaning panel.`, worst ? { focus: { level: worst.level, x: worst.x } } : {});
   }
+  hotel.advise(w);
   const unhappy = [...w.rooms.values()].filter((r) => r.status === 'occupied' && !operated(r.kind) && r.sat < 40).sort((a, b) => a.sat - b.sat);
   if (unhappy.length) {
     const r = unhappy[0];
@@ -335,6 +339,11 @@ export function reqStatus(w: World, q: StarRequirement): { met: boolean; progres
     return { met: v >= q.visitorsPerDay, progress: Math.min(1, v / q.visitorsPerDay), text: `${v.toLocaleString()} / ${q.visitorsPerDay.toLocaleString()}` };
   }
   if (q.review !== undefined) return reviewStatus(w, q.review);
+  if (q.hotelRooms !== undefined) {
+    const n = hotel.roomsForRank(w);
+    const desk = [...w.rooms.values()].some((r) => r.kind === 'frontDesk');
+    return { met: n >= q.hotelRooms, progress: Math.min(1, n / q.hotelRooms), text: desk ? `${n} / ${q.hotelRooms} rooms` : 'Needs a Front Desk' };
+  }
   if (q.minFloors !== undefined) {
     const f = w.floorsAbove;
     return { met: f >= q.minFloors, progress: Math.min(1, f / q.minFloors), text: `${f} / ${q.minFloors}` };

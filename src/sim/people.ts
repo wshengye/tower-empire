@@ -18,6 +18,7 @@ import * as cleaning from './cleaning';
 import * as units from './units';
 import * as reviews from './reviews';
 import * as incidents from './incidents';
+import * as hotel from './hotel';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 import { REVIEWS } from '../data/reviews';
 
@@ -180,7 +181,7 @@ export function evictRoom(w: World, r: Room) {
 
 function baseRoom(w: World, p: Person): Room | undefined {
   if ((p.kind === 'worker' || p.kind === 'staff' || p.kind === 'cleaner') && p.work !== undefined) return w.rooms.get(p.work);
-  if (p.kind === 'resident' && p.home !== undefined) return w.rooms.get(p.home);
+  if ((p.kind === 'resident' || p.kind === 'guest') && p.home !== undefined) return w.rooms.get(p.home);
   return undefined;
 }
 
@@ -355,6 +356,8 @@ function arrive(w: World, p: Person) {
   detachAgent(w, p);
   if (!r) { p.where = 'outside'; if (p.kind === 'visitor') w.persons.delete(p.id); else goExit(w, p, 'leave'); return; }
   recordTrip(w, p, a);
+  if (a.purpose === 'checkIn') { hotel.atDesk(w, p, r); return; }
+  if (a.purpose === 'checkOut') { hotel.atDeskOut(w, p, r); return; }
   if (a.purpose === 'toVenue') {
     const def = ROOMS[r.kind];
     if (venueOpen(w, r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity && business.serveCustomer(w, r)) {
@@ -391,7 +394,8 @@ export function finishExit(w: World, p: Person) {
     if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
     p.parkedAt = undefined;
   }
-  if (p.kind === 'visitor' || p.contract || p.kind === 'responder') { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
+  // visitors, contract cleaners, crews and checked-out guests are gone for good; everyone else comes back later
+  if (p.kind === 'visitor' || p.contract || p.kind === 'responder' || (p.kind === 'guest' && p.home === undefined)) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
   else if (p.pending && !p.pending.startsWith('metro')) p.pending = undefined;
 }
 
@@ -630,6 +634,8 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
       const chance = Math.min(0.95, (weekend ? tr.weekend : tr.weekday) * interest(home?.tenant, tr.amenity));
       if (r.chance(chance)) push(w, at(day, r.range(win[0], win[1])), p.id, `trip:${tr.amenity}`, fromT);
     }
+  } else if (p.kind === 'guest') {
+    hotel.planGuest(w, p, day, fromT);
   }
 }
 
@@ -661,6 +667,8 @@ export function placeBySchedule(w: World, p: Person) {
     const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const c = p.job !== undefined ? w.cleaners.get(p.job) : undefined;
     if (r && c && !r.noAccess && inShift(shiftDef(c.shift), h)) enterRoom(w, p, r);
+  } else if (p.kind === 'guest') {
+    hotel.placeGuest(w, p);
   }
 }
 
@@ -668,7 +676,7 @@ export function handleEvent(w: World, ev: SimEvent) {
   const p = w.persons.get(ev.pid);
   if (!p) return;
   if (p.where === 'moving') {
-    if (ev.act === 'leave' || ev.act === 'out' || ev.act === 'venueDone') p.pending = ev.act;
+    if (ev.act === 'leave' || ev.act === 'out' || ev.act === 'venueDone' || ev.act === 'checkout') p.pending = ev.act;
     // a parent still on the way in to work: drop the kids at daycare once they're there
     else if (ev.act === 'trip:childcare' && hourOf(w.t) < TRIPS.DAYCARE_LAST) w.events.push(w.t + 0.2 * HOUR, { pid: p.id, act: ev.act });
     return;
@@ -693,7 +701,18 @@ export function handleEvent(w: World, ev: SimEvent) {
     case 'out':
       if (p.where === 'room') goExit(w, p, 'leave');
       break;
+    case 'checkIn':
+      if (p.where === 'outside' && !p.pending) hotel.arrive(w, p);
+      break;
+    case 'checkout':
+      hotel.checkOut(w, p);
+      break;
+    case 'deskDone':
+      if (p.where === 'room' && room?.kind === 'frontDesk') goExit(w, p, 'leave');
+      break;
     case 'back': {
+      // hotel guests back from a day out (or not checked in yet) go through the hotel's own arrival
+      if (p.kind === 'guest') { if (p.where === 'outside' && !p.pending) hotel.arrive(w, p); break; }
       const r = p.home !== undefined ? w.rooms.get(p.home) : undefined;
       if (p.where === 'outside' && r && !p.pending) arriveFromOutside(w, p, r, 'home');
       break;

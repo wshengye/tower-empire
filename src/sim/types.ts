@@ -103,8 +103,20 @@ export interface Room {
   parked?: number;
   /** Businesses you run: customers that can be served right now (refills with staff on duty). */
   serveTokens?: number;
-  /** 0 (spotless) … 100 (filthy). Lobbies keep theirs per floor in World.hallDirt. */
+  /** 0 (spotless) … 100 (filthy). Lobbies keep theirs per floor in World.hallDirt. Hotel rooms: 100 after guests leave, 0 once made up. */
   dirt?: number;
+  /** Hotel rooms: tonight's guests have checked in at the Front Desk (and paid). */
+  checkedIn?: boolean;
+}
+
+/** The hotel's running scores (saved). */
+export interface HotelState {
+  /** Guests' rating of the hotel, 0–100 (shown as stars out of 5). */
+  rating: number;
+  /** Average wait at the Front Desk lately, in game minutes. */
+  deskWait: number;
+  /** Stays so far (for the advisor and the tutorial). */
+  stays: number;
 }
 
 export interface Transport {
@@ -123,8 +135,8 @@ export interface Transport {
   builtCost: number;
 }
 
-/** Staff work in a business you run; cleaners clean (in-house or on contract); responders come to emergencies. */
-export type PersonKind = 'worker' | 'resident' | 'visitor' | 'staff' | 'cleaner' | 'responder';
+/** Staff work in a business you run; cleaners clean (in-house or on contract; housekeepers are cleaners too); responders come to emergencies; guests stay in the hotel. */
+export type PersonKind = 'worker' | 'resident' | 'visitor' | 'staff' | 'cleaner' | 'responder' | 'guest';
 export type ArrivalMode = 'walk' | 'car' | 'metro';
 
 export type Leg =
@@ -132,7 +144,7 @@ export type Leg =
   | { t: 'lift'; tr: number; from: number; to: number }
   | { t: 'stair'; tr: number; from: number; to: number };
 
-export type Purpose = 'arrive' | 'home' | 'leave' | 'toVenue' | 'fromVenue' | 'moveIn' | 'clean';
+export type Purpose = 'arrive' | 'home' | 'leave' | 'toVenue' | 'fromVenue' | 'moveIn' | 'clean' | 'checkIn' | 'checkOut';
 
 export type Dest =
   | { kind: 'room'; roomId: number }
@@ -184,6 +196,10 @@ export interface Person {
   job?: number;
   /** Contract cleaners (not saved; they come and go with their shift). */
   contract?: boolean;
+  /** Housekeepers (cleaners who make up hotel rooms): set for in-house and contract ones alike. */
+  house?: boolean;
+  /** Hotel guests: the day (dayOf) they check out. Their room is `home`. */
+  until?: number;
   // runtime
   ag?: Agent;
   /** Venue visit ends at this time. */

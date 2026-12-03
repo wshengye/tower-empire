@@ -1,5 +1,5 @@
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHall, isHome, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, MIN } from '../sim/time';
@@ -22,6 +22,7 @@ import { CREWS } from '../data/emergencies';
 import * as emergencies from '../sim/emergencies';
 import { CrewRoomSection, CrisisCallout } from './EventView';
 import { tenantsFor } from '../data/tenants';
+import { FrontDeskSection, HotelRoomSection, hotelPill } from './HotelView';
 
 const fmtH = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -37,8 +38,10 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const inHours = venue && business.withinHours(r, h, w.t);
   const problem = run ? business.staffingProblem(w, r) : null;
   const crisis = w.incidents.crises.find((c) => c.roomId === r.id);
+  const hotelRoom = isHotelRoom(r.kind);
   const status = r.noAccess && !isHall(r.kind) ? { t: 'No access', c: 'bad' }
     : crisis ? { t: emergencies.defOf(crisis.kind).title.replace(/!$/, ''), c: 'bad' }
+    : hotelRoom ? hotelPill(r)
     : r.status === 'vacant' ? (r.closed ? { t: 'Not leasing', c: 'mid' } : { t: 'For lease', c: 'mid' })
     : run && r.closed ? { t: 'Closed by you', c: 'mid' }
     : run && problem ? { t: 'Short-staffed', c: 'bad' }
@@ -48,6 +51,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const train = r.kind === 'metro' ? w.trains.get(r.id) : undefined;
   const inside = r.inside ?? 0;
   const now = r.status === 'vacant' ? null
+    : hotelRoom ? (!r.occupants.length ? null : inside === 0 ? (r.checkedIn ? 'Guests are out' : 'Not arrived yet') : isAsleepHour(h) ? 'Asleep' : 'In the room')
     : isHome(r.kind) ? (inside === 0 ? 'Everyone is out' : isAsleepHour(h) ? 'Asleep' : 'At home')
     : isOffice(r.kind) ? (inside === 0 ? 'Nobody in' : `${inside} at work`)
     : null;
@@ -77,7 +81,9 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         </section>
       )}
       {tenant && <AmenitySection w={w} r={r} />}
-      {r.kind === 'janitor' && <JanitorSection w={w} r={r} />}
+      {hotelRoom && <HotelRoomSection w={w} r={r} />}
+      {r.kind === 'frontDesk' && <FrontDeskSection w={w} r={r} />}
+      {(r.kind === 'janitor' || r.kind === 'linenRoom') && <JanitorSection w={w} r={r} />}
       {(r.kind === 'maintenance' || r.kind === 'security') && <CrewRoomSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
@@ -91,7 +97,8 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         {venue && def.hours && <div><span>Hours</span><b>{def.weekdaysOnly ? 'Mon–Fri ' : ''}{fmtH(def.hours[0])}–{def.hours[1] >= 24 ? 'midnight' : fmtH(def.hours[1])}</b></div>}
         {r.kind === 'carPark' && <div><span>Cars parked</span><b>{r.parked ?? 0} / {def.capacity}</b></div>}
         {r.kind === 'metro' && train && <div><span>Waiting to arrive</span><b>{train.queue.length} people</b></div>}
-        {def.rent > 0 && !run && <div><span>Rent income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}
+        {hotelRoom && <div><span>Sleeps</span><b>{def.capacity}</b></div>}
+        {def.rent > 0 && !run && !hotelRoom && <div><span>Rent income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}
         {run && <div><span>Profit yesterday</span><b class={business.profitOf(r.bizY) < 0 ? 'neg' : ''}>{r.bizY ? money(business.profitOf(r.bizY)) : '—'}</b></div>}
         <div><span>Upkeep</span><b>{dollars(def.upkeep + units.bonus(r, 'upkeep'))}/day</b></div>
       </section>
@@ -105,7 +112,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
           <p class="small muted">{r.closed ? 'No tenant will move in until you open it.' : 'Tenants can move in whenever they like the place.'}</p>
         </section>
       )}
-      {def.rent > 0 && !run && <RentSection w={w} r={r} />}
+      {def.rent > 0 && !run && !hotelRoom && <RentSection w={w} r={r} />}
       <UpgradeSection w={w} r={r} />
       <div class="insp-actions">
         {!isHall(r.kind) && (
@@ -256,12 +263,19 @@ function activity(w: World, p: Person): string {
     const r = w.rooms.get(p.roomId);
     if (r) {
       if (r.id === p.work) return 'At work';
-      if (r.id === p.home) return 'At home';
+      if (r.id === p.home) return p.kind === 'guest' ? 'In their room' : 'At home';
+      if (r.kind === 'frontDesk' && p.kind === 'guest') return p.home !== undefined ? 'Checking in at the Front Desk' : 'Checking out';
       return `At ${ROOMS[r.kind].name} (${levelName(r.level)})`;
     }
   }
   if (p.pending?.startsWith('metro')) return 'On the metro, arriving soon';
   return 'Away from the tower';
+}
+
+/** "2 more nights" / "leaves tomorrow" for a hotel guest. */
+function guestNights(w: World, p: Person): string {
+  const n = (p.until ?? 0) - Math.floor(w.t / w.dayLength());
+  return n <= 0 ? 'leaving today' : n === 1 ? 'leaves tomorrow' : `${n} more nights`;
 }
 
 function PersonView({ w, p }: { w: World; p: Person }) {
@@ -270,7 +284,8 @@ function PersonView({ w, p }: { w: World; p: Person }) {
   const base = work ?? home;
   const job = p.kind === 'staff' && p.job !== undefined ? w.staff.get(p.job) : undefined;
   const kind = p.crew ? crewTitle(p) : p.critic ? `Mystery shopper${w.critic ? ` · ${w.critic.paper}` : ''}` : p.kind === 'staff' ? `${job && work ? (business.role(work, job.role)?.name ?? 'Staff') : 'Staff'} at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}`
-    : p.kind === 'cleaner' ? (p.contract ? 'Contract cleaner' : `Cleaner, based at ${work ? levelName(work.level) : '—'}`)
+    : p.kind === 'cleaner' ? (p.contract ? (p.house ? 'Contract housekeeper' : 'Contract cleaner') : `${p.house ? 'Housekeeper' : 'Cleaner'}, based at ${work ? levelName(work.level) : '—'}`)
+    : p.kind === 'guest' ? (home ? `Hotel guest · ${ROOMS[home.kind].name}, ${levelName(home.level)} · ${guestNights(w, p)}` : 'Hotel guest · checking out')
     : p.kind === 'worker' ? `Works at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}` : p.kind === 'resident' ? `Lives at ${home ? `${levelName(home.level)}` : '—'}${p.commuter ? ' · commutes out' : ''}` : 'Visitor';
   const waited = p.ag ? p.ag.waited + (p.ag.phase === 'wait' ? w.t - p.ag.waitSince : 0) : 0;
   return (
@@ -293,7 +308,7 @@ function PersonView({ w, p }: { w: World; p: Person }) {
       </section>
       <div class="insp-actions">
         <button onClick={() => game.follow(game.following === p.id ? null : p.id)} class={game.following === p.id ? 'on' : ''}><Icon.follow /> {game.following === p.id ? 'Following' : 'Follow'}</button>
-        {base && <button onClick={() => { game.focusOn(base.level, base.x + base.w / 2); game.select({ kind: 'room', id: base.id }); }}>{p.kind === 'worker' ? 'Show office' : work ? 'Show workplace' : 'Show home'}</button>}
+        {base && <button onClick={() => { game.focusOn(base.level, base.x + base.w / 2); game.select({ kind: 'room', id: base.id }); }}>{p.kind === 'worker' ? 'Show office' : work ? 'Show workplace' : p.kind === 'guest' ? 'Show room' : 'Show home'}</button>}
       </div>
     </>
   );

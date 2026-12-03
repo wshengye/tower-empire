@@ -11,6 +11,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'transport', label: 'Transport' },
   { id: 'work', label: 'Work' },
   { id: 'living', label: 'Living' },
+  { id: 'hotel', label: 'Hotel' },
   { id: 'food', label: 'Food' },
   { id: 'retail', label: 'Retail' },
   { id: 'services', label: 'Services' },
@@ -69,7 +70,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
             <div class="card-title">{d.name}</div>
             <div class="card-meta">
               {locked ? `🔒 ★${d.unlockStar}` : `${money(d.cost)}${d.paint ? '/tile' : ''} · ${d.tiles * BALANCE.TILE_M} m`}
-              {!locked && d.rent > 0 && <> · rent {money(d.rent)}{d.rentPerCustomer ? '+' : ''}/d</>}
+              {!locked && d.rent > 0 && (d.category === 'hotel' ? <> · {money(d.rent)}/night</> : <> · rent {money(d.rent)}{d.rentPerCustomer ? '+' : ''}/d</>)}
             </div>
             <div class="card-blurb">{d.blurb}{BUSINESS[k] ? ' Lease it out or run it yourself.' : ''}</div>
           </div>

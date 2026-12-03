@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 6,
+    date: '3 Dec 2026',
+    title: 'Hotels',
+    items: [
+      'New Build → Hotel tab (from 3★): a Front Desk, Standard Rooms, Twin / Family Rooms, Suites and a Linen Room.',
+      'Guests book in the afternoon, queue at the Front Desk to check in, stay 1–3 nights, eat in your restaurants and check out in the morning. They count toward your population.',
+      'Set each room\'s nightly rate. Guests book rooms they like: height, quiet, restaurants nearby, short lift waits and no queue at the desk.',
+      'Rooms need making up after guests leave: hire housekeepers in a Linen Room, or book contract housekeepers in the Cleaning panel.',
+      'A hotel (a Front Desk and 10 rooms) is now on the 4★ checklist.',
+    ],
+  },
+  {
     id: 5,
     date: '3 Dec 2026',
     title: 'Bank loans',

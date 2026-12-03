@@ -55,9 +55,14 @@ export type RoomKind =
   | 'metro'
   | 'janitor'
   | 'maintenance'
-  | 'security';
+  | 'security'
+  | 'hotelStandard'
+  | 'hotelTwin'
+  | 'hotelSuite'
+  | 'frontDesk'
+  | 'linenRoom';
 
-export type RoomCategory = 'core' | 'work' | 'living' | 'food' | 'retail' | 'services' | 'leisure' | 'transit';
+export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit';
 
 /** Where a room may be built. */
 export type FloorRule =
@@ -65,6 +70,7 @@ export type FloorRule =
   | 'skyLobby' // floors 15, 30, 45 …
   | 'upper' // floor 1 and up
   | 'commercial' // floor 1 and up, basements, or floor 0 from ★2
+  | 'lobbyLevel' // the ground floor or a sky lobby floor (15, 30, 45 …)
   | 'basement'; // B1 and below
 
 export interface RoomDef {
@@ -87,10 +93,11 @@ export interface RoomDef {
   /**
    * Fair rent per day at the Standard level, before location (height, amenities, noise, prestige).
    * Shops and restaurants you lease out pay this plus `rentPerCustomer` for each customer they had yesterday.
+   * Hotel rooms: the nightly rate at the Standard level (see data/hotel.ts for the other levels).
    */
   rent: number;
   rentPerCustomer?: number;
-  /** Workers (office), max residents (homes), seats/customers (venues), bays (car park), cleaners (janitor's room). */
+  /** Workers (office), max residents (homes), max guests (hotel rooms), seats/customers (venues), bays (car park), cleaners (janitor's room). */
   capacity: number;
   /** Car park and metro: what you earn per car or passenger. */
   spend?: number;
@@ -393,6 +400,32 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'services', asset: 'security', tiles: 3, unlockStar: 2, floorRule: 'commercial',
     cost: 3_000, upkeep: 40, rent: 0, capacity: 2, noise: 0, noiseSensitivity: 0, draw: 0, color: '#3b5b8a',
   },
+  // Hotel (see data/hotel.ts): guests book rooms, check in at a Front Desk, and need their room made up after they leave.
+  hotelStandard: {
+    kind: 'hotelStandard', name: 'Standard Room', blurb: 'A double bed, a desk and a shower room for 1–2 guests. Guests stay 1–3 nights, eat in your restaurants, and need the room made up after they leave.',
+    category: 'hotel', asset: 'hotel_standard', tiles: 4, unlockStar: 3, floorRule: 'upper',
+    cost: 4_000, upkeep: 6, rent: 140, capacity: 2, noise: 1, noiseSensitivity: 1.2, draw: 0, color: '#b48ead',
+  },
+  hotelTwin: {
+    kind: 'hotelTwin', name: 'Twin / Family Room', blurb: 'Two beds and a sofa bed for up to 4: friends travelling together and families.',
+    category: 'hotel', asset: 'hotel_twin', tiles: 6, unlockStar: 3, floorRule: 'upper',
+    cost: 5_500, upkeep: 8, rent: 200, capacity: 4, noise: 2, noiseSensitivity: 1.2, draw: 0, color: '#a07aa0',
+  },
+  hotelSuite: {
+    kind: 'hotelSuite', name: 'Suite', blurb: 'A bedroom, a lounge and a bath with a view for 1–2 guests. Pays the most, and guests expect quiet and good restaurants.',
+    category: 'hotel', asset: 'hotel_suite', tiles: 10, unlockStar: 3, floorRule: 'upper',
+    cost: 14_000, upkeep: 16, rent: 450, capacity: 2, noise: 1, noiseSensitivity: 1.6, draw: 0, color: '#8a5f94',
+  },
+  frontDesk: {
+    kind: 'frontDesk', name: 'Front Desk', blurb: 'Reception for your hotel: guests check in here when they arrive and check out when they leave. Every hotel needs one, on the ground floor or a sky lobby floor. Two clerks work it day and night; their pay is in the upkeep.',
+    category: 'hotel', asset: 'front_desk', tiles: 6, unlockStar: 3, floorRule: 'lobbyLevel',
+    cost: 8_000, upkeep: 220, rent: 0, capacity: 2, noise: 2, noiseSensitivity: 0, draw: 0, color: '#c08552',
+  },
+  linenRoom: {
+    kind: 'linenRoom', name: 'Linen Room', blurb: 'Base for up to 4 in-house housekeepers, who make up hotel rooms after guests leave. Cheaper than contract housekeepers by the hour.',
+    category: 'hotel', asset: 'linen_room', tiles: 2, unlockStar: 3, floorRule: 'commercial',
+    cost: 1_800, upkeep: 4, rent: 0, capacity: 4, noise: 1, noiseSensitivity: 0, draw: 0, color: '#7f9cb0',
+  },
   metro: {
     kind: 'metro', name: 'Metro Station', blurb: 'A train every 20 minutes delivers crowds. Big boost to visitors, and big rush-hour surges.',
     category: 'transit', asset: 'metro_station', tiles: 24, unlockStar: 3, floorRule: 'basement',
@@ -402,6 +435,7 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
 
 export const ROOM_ORDER: RoomKind[] = [
   'lobby', 'officeSmall', 'office', 'officeExec', 'coworking', 'officeHq', 'aptStudio', 'apt1Bed', 'apartment', 'apt3Bed', 'penthouse',
+  'frontDesk', 'hotelStandard', 'hotelTwin', 'hotelSuite', 'linenRoom',
   'cafe', 'bakery', 'bubbleTea', 'fastFood', 'noodleBar', 'foodCourt',
   'curryHouse', 'restaurant', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'fineDining', 'bar',
   'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
@@ -417,5 +451,7 @@ export const isHome = (k: RoomKind) => ROOMS[k].category === 'living';
 export const isOffice = (k: RoomKind) => ROOMS[k].category === 'work';
 export const isTenantRoom = (k: RoomKind) => isHome(k) || isOffice(k);
 export const isHall = (k: RoomKind) => k === 'lobby' || k === 'skyLobby';
+/** Hotel rooms guests stay in (not the Front Desk or Linen Room). */
+export const isHotelRoom = (k: RoomKind) => k === 'hotelStandard' || k === 'hotelTwin' || k === 'hotelSuite';
 /** Rooms the tower runs itself (no tenants, never for lease). */
-export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security';
+export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || ROOMS[k].category === 'hotel';

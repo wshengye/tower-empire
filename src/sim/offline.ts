@@ -3,9 +3,10 @@
  * worked out in bulk rather than simulating every person.
  */
 import { BALANCE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isOperated } from '../data/rooms';
+import { ROOMS, isHotelRoom, isOperated } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { CLEANING } from '../data/cleaning';
+import { HOTEL } from '../data/hotel';
 import { DAY, HOUR } from './time';
 import type { World } from './world';
 import * as people from './people';
@@ -13,6 +14,7 @@ import * as economy from './economy';
 import * as business from './business';
 import * as units from './units';
 import * as loans from './loans';
+import * as hotel from './hotel';
 
 export interface AwayReport {
   realSeconds: number;
@@ -39,7 +41,8 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
       if (y) { income += y.revenue * days; expenses += (y.stock + y.wages + y.utilities) * days; }
       continue;
     }
-    if (def.rent) income += economy.fairRent(w, r).total * RENT_TIERS[r.tier].income * days;
+    // (hotel rooms earn from guests instead, below)
+    if (def.rent && !isHotelRoom(r.kind)) income += economy.fairRent(w, r).total * RENT_TIERS[r.tier].income * days;
   }
   for (const tr of w.transports.values()) {
     const def = TRANSPORT[tr.kind];
@@ -48,8 +51,13 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   // cleaners keep working their shifts
   for (const c of w.cleaners.values()) expenses += c.wage * 8 * days;
   expenses += w.contract.count * CLEANING.CONTRACT_RATE * 8 * days;
+  expenses += w.hkContract.count * HOTEL.CONTRACT_RATE * 8 * days;
+  // parking, metro and the hotel earn about what they did yesterday
   const last = w.stats[w.stats.length - 1];
-  if (last) income += ((last.breakdown['Parking'] ?? 0) + (last.breakdown['Metro tickets'] ?? 0)) * days;
+  if (last) {
+    income += ((last.breakdown['Parking'] ?? 0) + (last.breakdown['Metro tickets'] ?? 0) + (last.breakdown['Hotel rooms'] ?? 0)) * days;
+    expenses += -(last.breakdown['Hotel supplies'] ?? 0) * days;
+  }
 
   // tenants come and go
   const hours = days * 24;
@@ -73,6 +81,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   w.funds += income - expenses;
   w.t += days * DAY;
   void HOUR;
+  hotel.catchUp(w);
   w.resync();
   w.stateVersion++;
   return { realSeconds, days, income, expenses, movedIn, movedOut };

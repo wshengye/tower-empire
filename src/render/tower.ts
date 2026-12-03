@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALANCE } from '../data/balance';
 import { CREWS, type Crew } from '../data/emergencies';
-import { ROOMS, isHall, isHome, isOperated, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isHall, isHome, isHotelRoom, isOperated, isVenue, type RoomKind } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { hash } from '../sim/rng';
 import { roomPoint } from '../sim/people';
@@ -45,6 +45,8 @@ const UNIFORM: Record<string, string> = {
   convenience: '#2f9e44', pharmacy: '#f8f9fa', bookshop: '#5c4033', florist: '#6a994e', electronics: '#1d4ed8', supermarket: '#e9c46a',
   gym: '#ff6b1a', salon: '#1f1f1f', clinic: '#cfe8ef', laundromat: '#5ea4d6', daycare: '#ffb703', spa: '#e8f1f2',
   cinema: '#7b2cbf', arcade: '#f72585', karaoke: '#560bad', rooftopBar: '#14213d',
+  // the hotel: housekeepers in plum tunics, Front Desk clerks in burgundy blazers
+  housekeeper: '#6d4c7d', frontDesk: '#7a1f2b',
 };
 const CAR_PAINT = ['#e9ecef', '#1b1f24', '#7d8793', '#9c1f2b', '#1f4b7a', '#2e5e4e', '#c9a227', '#5b5f66'];
 
@@ -545,11 +547,11 @@ export class TowerView {
     this.cabin.end(); this.cabinX.end(); this.doors.end();
   }
 
-  /** Shop and restaurant staff aren't simulated; they get a stable made-up look. */
-  private staffPerson(seed: number): Person {
+  /** Shop and restaurant staff aren't simulated; they get a stable made-up look. Front Desk clerks wear the hotel's blazer. */
+  private staffPerson(seed: number, deskId?: number): Person {
     let p = this.staffCache.get(seed);
     if (!p) {
-      p = { id: -1 - seed, kind: 'worker', name: 'Staff', mode: 'walk', look: Math.floor(hash(seed * 5 + 1) * 0xffffff), stress: 0, commuter: false, where: 'room' } as Person;
+      p = { id: -1 - seed, kind: deskId !== undefined ? 'staff' : 'worker', work: deskId, name: 'Staff', mode: 'walk', look: Math.floor(hash(seed * 5 + 1) * 0xffffff), stress: 0, commuter: false, where: 'room' } as Person;
       this.staffCache.set(seed, p);
     }
     return p;
@@ -574,7 +576,7 @@ export class TowerView {
     const h = p.look;
     // the mystery shopper wears a camel trench coat; emergency crews wear their uniforms
     const crew = p.crew ? CREWS[p.crew] : undefined;
-    const uniform = crew ? crew.uniform : p.critic ? '#b5832f' : p.kind === 'cleaner' ? UNIFORM.cleaner : p.kind === 'staff' && p.work !== undefined ? UNIFORM[this.workKind.get(p.work) ?? ''] : undefined;
+    const uniform = crew ? crew.uniform : p.critic ? '#b5832f' : p.kind === 'cleaner' ? (p.house ? UNIFORM.housekeeper : UNIFORM.cleaner) : p.kind === 'staff' && p.work !== undefined ? UNIFORM[this.workKind.get(p.work) ?? ''] : undefined;
     return (part: Part, out: THREE.Color) => {
       if (stressMode && (part.name.includes('top') || part.name.includes('bottom'))) { heat(100 - p.stress, out); return; }
       if (part.name.includes('top') && uniform) out.set(uniform);
@@ -595,7 +597,7 @@ export class TowerView {
     im.visible = show; cart.visible = show;
     if (!show) { im.end(); cart.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
     this.workKind.clear();
-    for (const r of w.rooms.values()) if (business.isRun(r)) this.workKind.set(r.id, r.kind);
+    for (const r of w.rooms.values()) if (business.isRun(r) || r.kind === 'frontDesk') this.workKind.set(r.id, r.kind);
     /** A cleaner's trolley, beside or ahead of them. */
     const putCart = (x: number, y: number, z: number, facing: number) => {
       if (!visible(x, y)) return;
@@ -718,7 +720,8 @@ export class TowerView {
           // your own staff, at the counter while they're in (they commute, so they arrive before opening)
           const team = (staffIn.get(r.id) ?? []).sort((a, b) => a.id - b.id);
           staffPoses(r, w.t, true, team.length).forEach((s, k) => putPose(team[k], s.pose));
-        } else for (const s of staffPoses(r, w.t, business.isOpenNow(w, r))) putPose(this.staffPerson(s.seed), s.pose);
+        } else if (r.kind === 'frontDesk') for (const s of staffPoses(r, w.t, true)) putPose(this.staffPerson(s.seed, r.id), s.pose);
+        else for (const s of staffPoses(r, w.t, business.isOpenNow(w, r))) putPose(this.staffPerson(s.seed), s.pose);
         // daycare: the kids dropped off today, until closing
         if (r.kind === 'daycare' && r.status !== 'vacant' && business.withinHours(r, hourOf(w.t), w.t)) {
           const n = Math.min(kidSpots(r.kind).length, r.customersToday);
@@ -750,7 +753,7 @@ export class TowerView {
         if (!p || p.where !== 'room' || p.roomId === undefined) continue;
         const r = w.rooms.get(p.roomId);
         if (!r) continue;
-        if (r.kind === 'janitor') {
+        if (r.kind === 'janitor' || r.kind === 'linenRoom') {
           const pose = restPose(r, rest++);
           if (pose && visible(pose.x, pose.y)) putPose(p, pose);
           continue;
@@ -820,8 +823,9 @@ export class TowerView {
       }
     } else if (this.overlay === 'dirt') {
       for (const r of w.rooms.values()) {
-        if (isHome(r.kind) || r.kind === 'janitor' || isHall(r.kind)) continue;
-        heat(100 - cleaning.dirtOf(w, r), col);
+        if (isHome(r.kind) || r.kind === 'janitor' || r.kind === 'linenRoom' || r.kind === 'frontDesk' || isHall(r.kind)) continue;
+        // hotel rooms show whether they've been made up
+        heat(100 - (isHotelRoom(r.kind) ? r.dirt ?? 0 : cleaning.dirtOf(w, r)), col);
         put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + ROOM_H - 0.05, 0.03, col);
       }
       for (const [level, d] of w.hallDirt) {

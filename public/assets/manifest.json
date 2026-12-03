@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T01:06:30+00:00",
+  "generated": "2026-12-03T01:35:58+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -1313,6 +1313,216 @@
         {"type": "seat", "x": 19.16, "y": 0.49, "z": -5.51, "yaw": -90.0, "tag": "table"},
         {"type": "staff", "x": 2.6, "y": 0.01, "z": -6.4, "yaw": 0.0, "tag": "kitchen"},
         {"type": "staff", "x": 9.8, "y": 0.01, "z": -3.7, "yaw": 0.0, "tag": "grill"}
+      ]
+    },
+    "hotel_standard": {
+      "file": "models/hotel_standard.glb",
+      "tris": 4828,
+      "size": [
+        8.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ho_sconce",
+        "EMIT_screen",
+        "EMIT_warm",
+        "GLASS_partition",
+        "bedding",
+        "brass",
+        "ho_carpet",
+        "ho_marble",
+        "ho_navy",
+        "ho_runner",
+        "ho_velvet",
+        "ho_wall",
+        "leather_tan",
+        "metal_black",
+        "metal_brushed",
+        "paint_white",
+        "plant",
+        "rug",
+        "screen_bezel",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 4.15, "y": 0.45, "z": -5.42, "yaw": 0.0, "tag": "bench"},
+        {"type": "seat", "x": 1.085, "y": 0.525, "z": -3.3, "yaw": -90.0, "tag": "desk"},
+        {"type": "seat", "x": 6.538, "y": 0.52, "z": -2.307, "yaw": -15.0, "tag": "armchair"},
+        {"type": "stand", "x": 4.0, "y": 0.01, "z": -1.4, "yaw": 0.0, "tag": "window"},
+        {"type": "stand", "x": 1.55, "y": 0.01, "z": -1.45, "yaw": -60.0, "tag": "luggage"}
+      ]
+    },
+    "hotel_twin": {
+      "file": "models/hotel_twin.glb",
+      "tris": 6596,
+      "size": [
+        12.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ho_sconce",
+        "EMIT_screen",
+        "EMIT_warm",
+        "GLASS_partition",
+        "bedding",
+        "brass",
+        "ceramic",
+        "ho_carpet",
+        "ho_marble",
+        "ho_navy",
+        "ho_runner",
+        "ho_velvet",
+        "ho_wall",
+        "leather_tan",
+        "metal_black",
+        "metal_brushed",
+        "paint_white",
+        "plant",
+        "prod_blue",
+        "prod_red",
+        "rug",
+        "screen_bezel",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 1.265, "y": 0.55, "z": -5.205, "yaw": 0.0, "tag": "sofa"},
+        {"type": "seat", "x": 2.035, "y": 0.55, "z": -5.205, "yaw": 0.0, "tag": "sofa"},
+        {"type": "seat", "x": 10.915, "y": 0.525, "z": -2.7, "yaw": 90.0, "tag": "desk"},
+        {"type": "seat", "x": 8.608, "y": 0.52, "z": -2.156, "yaw": 10.0, "tag": "armchair"},
+        {"type": "stand", "x": 5.7, "y": 0.01, "z": -1.5, "yaw": 0.0, "tag": "window"},
+        {"type": "stand", "x": 1.65, "y": 0.01, "z": -1.6, "yaw": -60.0, "tag": "luggage"}
+      ]
+    },
+    "hotel_suite": {
+      "file": "models/hotel_suite.glb",
+      "tris": 9386,
+      "size": [
+        20.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_city",
+        "EMIT_city_blue",
+        "EMIT_screen",
+        "EMIT_warm",
+        "GLASS_partition",
+        "GLASS_window",
+        "bedding",
+        "bottle_amber",
+        "bottle_clear",
+        "bottle_green",
+        "brass",
+        "ceramic",
+        "city_block",
+        "city_night",
+        "ho_carpet",
+        "ho_marble",
+        "ho_navy",
+        "ho_runner",
+        "ho_velvet",
+        "ho_wall",
+        "leather_tan",
+        "metal_black",
+        "metal_brushed",
+        "paint_white",
+        "plant",
+        "prod_red",
+        "prod_yellow",
+        "rug",
+        "screen_bezel",
+        "stone_dark",
+        "walnut",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 2.953, "y": 0.55, "z": -6.105, "yaw": 0.0, "tag": "sofa"},
+        {"type": "seat", "x": 3.7, "y": 0.55, "z": -6.105, "yaw": 0.0, "tag": "sofa"},
+        {"type": "seat", "x": 4.447, "y": 0.55, "z": -6.105, "yaw": 0.0, "tag": "sofa"},
+        {"type": "seat", "x": 1.295, "y": 0.52, "z": -4.55, "yaw": 90.0, "tag": "armchair"},
+        {"type": "seat", "x": 6.105, "y": 0.52, "z": -4.55, "yaw": -90.0, "tag": "armchair"},
+        {"type": "seat", "x": 8.24, "y": 0.49, "z": -4.4, "yaw": 90.0, "tag": "dining"},
+        {"type": "seat", "x": 9.76, "y": 0.49, "z": -4.4, "yaw": -90.0, "tag": "dining"},
+        {"type": "seat", "x": 14.2, "y": 0.45, "z": -4.0, "yaw": 0.0, "tag": "bench"},
+        {"type": "stand", "x": 3.7, "y": 0.01, "z": -2.0, "yaw": 0.0, "tag": "window"},
+        {"type": "stand", "x": 9.0, "y": 0.01, "z": -6.25, "yaw": 0.0, "tag": "bar"},
+        {"type": "stand", "x": 17.6, "y": 0.01, "z": -2.0, "yaw": 0.0, "tag": "luggage"}
+      ]
+    },
+    "front_desk": {
+      "file": "models/front_desk.glb",
+      "tris": 7724,
+      "size": [
+        12.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ho_letters",
+        "EMIT_ho_sconce",
+        "EMIT_warm",
+        "brass",
+        "ceramic",
+        "ho_carpet",
+        "ho_marble",
+        "ho_navy",
+        "ho_velvet",
+        "ho_wall",
+        "leather_tan",
+        "metal_black",
+        "metal_brushed",
+        "paint_white",
+        "plant",
+        "prod_red",
+        "screen_bezel",
+        "walnut",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "staff", "x": 4.8, "y": 0.01, "z": -4.25, "yaw": 0.0, "tag": "clerk"},
+        {"type": "staff", "x": 7.2, "y": 0.01, "z": -4.25, "yaw": 0.0, "tag": "clerk"},
+        {"type": "stand", "x": 4.8, "y": 0.01, "z": -2.5, "yaw": 180.0, "tag": "queue"},
+        {"type": "stand", "x": 4.8, "y": 0.01, "z": -1.8, "yaw": 180.0, "tag": "queue"},
+        {"type": "stand", "x": 7.2, "y": 0.01, "z": -2.5, "yaw": 180.0, "tag": "queue"},
+        {"type": "stand", "x": 7.2, "y": 0.01, "z": -1.8, "yaw": 180.0, "tag": "queue"},
+        {"type": "seat", "x": 1.04, "y": 0.55, "z": -5.505, "yaw": 0.0, "tag": "lounge"},
+        {"type": "seat", "x": 1.86, "y": 0.55, "z": -5.505, "yaw": 0.0, "tag": "lounge"},
+        {"type": "seat", "x": 1.039, "y": 0.52, "z": -3.577, "yaw": 60.0, "tag": "lounge"}
+      ]
+    },
+    "linen_room": {
+      "file": "models/linen_room.glb",
+      "tris": 4012,
+      "size": [
+        4.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "TINT_cart",
+        "bedding",
+        "binbag",
+        "ho_canvas",
+        "ho_marble",
+        "ho_runner",
+        "ho_towel",
+        "metal_black",
+        "metal_brushed",
+        "paint_white",
+        "plastic_white",
+        "prod_blue",
+        "prod_green",
+        "prod_yellow",
+        "screen_bezel",
+        "vinyl_grey"
+      ],
+      "anchors": [
+        {"type": "staff", "x": 1.25, "y": 0.01, "z": -4.1, "yaw": -90.0, "tag": "folding"},
+        {"type": "staff", "x": 2.0, "y": 0.01, "z": -6.6, "yaw": 0.0, "tag": "shelf"},
+        {"type": "stand", "x": 2.6, "y": 0.01, "z": -2.0, "yaw": 60.0, "tag": "trolley"}
       ]
     },
     "fast_food": {

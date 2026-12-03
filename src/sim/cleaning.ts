@@ -9,14 +9,19 @@
  * ride the lifts to it, clean it, then move on. In-house cleaners work from a Janitor's Room and
  * are paid a wage; contract cleaners are booked by the hour and come and go with their shift.
  * Tunables are in data/cleaning.ts.
+ *
+ * Housekeepers work the same way but only make up hotel rooms after guests leave (`p.house`).
+ * In-house ones are based in a Linen Room; contract ones are booked separately (World.hkContract).
+ * Their tunables are in data/hotel.ts.
  */
 import { BALANCE } from '../data/balance';
 import { CLEANING, getsDirty, inShift, shiftDef } from '../data/cleaning';
-import { ROOMS, isHall, isOffice } from '../data/rooms';
+import { HOTEL } from '../data/hotel';
+import { ROOMS, isHall, isHotelRoom, isOffice } from '../data/rooms';
 import { randomName } from './names';
 import { Rng } from './rng';
 import { MIN, dayOf, hourOf } from './time';
-import type { Cleaner, Person, Room, ShiftId } from './types';
+import type { Cleaner, CleaningContract, Person, Room, ShiftId } from './types';
 import type { World } from './world';
 import * as people from './people';
 
@@ -135,14 +140,27 @@ export function hourly(w: World) {
     if (isHall(r.kind)) { if (halls.has(r.level)) continue; halls.add(r.level); }
     addDirt(w, r, perDay / 24);
   }
-  // wages for in-house cleaners on shift during the hour that just ended; contract cleaners by the hour
-  for (const c of w.cleaners.values()) if (inShift(shiftDef(c.shift), hEnded + 0.5)) w.charge(c.wage, 'Cleaning wages');
+  // wages for in-house cleaners and housekeepers on shift during the hour that just ended; contract ones by the hour
+  for (const c of w.cleaners.values()) if (inShift(shiftDef(c.shift), hEnded + 0.5)) w.charge(c.wage, isHouseRoom(w, c.roomId) ? 'Housekeeping wages' : 'Cleaning wages');
   if (w.contract.count > 0 && inShift(shiftDef(w.contract.shift), hEnded + 0.5)) w.charge(w.contract.count * CLEANING.CONTRACT_RATE, 'Cleaning contract');
-  // contract cleaners arrive at the start of their shift and go home at the end
+  if (w.hkContract.count > 0 && inShift(shiftDef(w.hkContract.shift), hEnded + 0.5)) w.charge(w.hkContract.count * HOTEL.CONTRACT_RATE, 'Housekeeping contract');
+  // contract cleaners and housekeepers arrive at the start of their shift and go home at the end
   const h = Math.floor(hourOf(w.t));
-  const sh = shiftDef(w.contract.shift);
-  if (h === sh.from) callContractCleaners(w);
-  if (h === sh.to) sendContractHome(w);
+  for (const house of [false, true]) {
+    const sh = shiftDef(contractOf(w, house).shift);
+    if (h === sh.from) callContractCleaners(w, house);
+    if (h === sh.to) sendContractHome(w, house);
+  }
+}
+
+/** Is this a Linen Room (housekeepers) rather than a Janitor's Room (cleaners)? */
+function isHouseRoom(w: World, roomId: number): boolean {
+  return w.rooms.get(roomId)?.kind === 'linenRoom';
+}
+
+/** The contract for cleaners, or for housekeepers. */
+export function contractOf(w: World, house: boolean): CleaningContract {
+  return house ? w.hkContract : w.contract;
 }
 
 // ───────────────────────── cleaners at work ─────────────────────────
@@ -154,14 +172,22 @@ function release(w: World, p: Person) {
 /** Pick the most worthwhile job: dirty, big, and not too far. */
 function pickJob(w: World, p: Person, from: { level: number; x: number }[]): number | null {
   const cands: number[] = [];
-  for (const r of w.rooms.values()) {
-    if (isHall(r.kind) || r.noAccess || !getsDirty(r.kind) || (r.dirt ?? 0) < CLEANING.MIN_DIRT) continue;
-    if (w.cleanClaims.has(r.id)) continue;
-    cands.push(r.id);
-  }
-  for (const [level, d] of w.hallDirt) {
-    if (d < CLEANING.MIN_DIRT || w.cleanClaims.has(lobbyKey(level))) continue;
-    cands.push(lobbyKey(level));
+  if (p.house) {
+    // housekeepers: hotel rooms the last guests have left
+    for (const r of w.rooms.values()) {
+      if (!isHotelRoom(r.kind) || r.noAccess || r.occupants.length || (r.dirt ?? 0) < 1 || w.cleanClaims.has(r.id)) continue;
+      cands.push(r.id);
+    }
+  } else {
+    for (const r of w.rooms.values()) {
+      if (isHall(r.kind) || r.noAccess || !getsDirty(r.kind) || (r.dirt ?? 0) < CLEANING.MIN_DIRT) continue;
+      if (w.cleanClaims.has(r.id)) continue;
+      cands.push(r.id);
+    }
+    for (const [level, d] of w.hallDirt) {
+      if (d < CLEANING.MIN_DIRT || w.cleanClaims.has(lobbyKey(level))) continue;
+      cands.push(lobbyKey(level));
+    }
   }
   if (!cands.length) return null;
   const tree = w.graph.search(w, from.map((f) => ({ ...f, cost: 0 })));
@@ -188,7 +214,7 @@ function where(w: World, p: Person): { level: number; x: number }[] {
 
 function onShift(w: World, p: Person): boolean {
   const h = hourOf(w.t);
-  if (p.contract) return inShift(shiftDef(w.contract.shift), h);
+  if (p.contract) return inShift(shiftDef(contractOf(w, !!p.house).shift), h);
   const c = p.job !== undefined ? w.cleaners.get(p.job) : undefined;
   return !!c && inShift(shiftDef(c.shift), h);
 }
@@ -238,7 +264,8 @@ export function update(w: World, dt: number) {
       const r = jobRoom(w, p.task);
       if (!r) { release(w, p); continue; }
       if (p.roomId !== r.id) continue;
-      const left = jobDirt(w, p.task) - CLEANING.RATE_PER_MIN * (dt / MIN) / jobSize(w, p.task);
+      const rate = p.house ? HOTEL.MAKE_UP_PER_MIN : CLEANING.RATE_PER_MIN;
+      const left = jobDirt(w, p.task) - rate * (dt / MIN) / jobSize(w, p.task);
       setJobDirt(w, p.task, left);
       if (left <= 1) { setJobDirt(w, p.task, 0); nextJob(w, p); }
       continue;
@@ -255,7 +282,7 @@ export function cleanersOf(w: World, roomId: number): Cleaner[] {
 }
 
 function addPerson(w: World, c: Cleaner, newcomer: boolean): Person {
-  const p = people.newPerson(w, 'cleaner', { work: c.roomId, job: c.id, mode: 'walk', name: c.name });
+  const p = people.newPerson(w, 'cleaner', { work: c.roomId, job: c.id, mode: 'walk', name: c.name, house: isHouseRoom(w, c.roomId) || undefined });
   c.personId = p.id;
   w.cleanerPids.add(p.id);
   people.planPerson(w, p, dayOf(w.t), w.t, newcomer);
@@ -268,11 +295,14 @@ export function applicant(w: World, roomId: number): string {
   return randomName(rng);
 }
 
+/** Hire an in-house cleaner (in a Janitor's Room) or housekeeper (in a Linen Room). */
 export function hireCleaner(w: World, roomId: number, shift: ShiftId): Cleaner | string {
   const r = w.rooms.get(roomId);
-  if (!r || r.kind !== 'janitor') return 'Hire cleaners from a Janitor\'s Room';
-  if (cleanersOf(w, roomId).length >= CLEANING.PER_ROOM) return `A Janitor's Room holds at most ${CLEANING.PER_ROOM} cleaners`;
-  const c: Cleaner = { id: w.nextId++, name: applicant(w, roomId), roomId, shift, wage: CLEANING.WAGE, hiredDay: dayOf(w.t) };
+  if (!r || (r.kind !== 'janitor' && r.kind !== 'linenRoom')) return 'Hire cleaners from a Janitor\'s Room, and housekeepers from a Linen Room';
+  const house = r.kind === 'linenRoom';
+  const max = house ? HOTEL.PER_ROOM : CLEANING.PER_ROOM;
+  if (cleanersOf(w, roomId).length >= max) return house ? `A Linen Room holds at most ${max} housekeepers` : `A Janitor's Room holds at most ${max} cleaners`;
+  const c: Cleaner = { id: w.nextId++, name: applicant(w, roomId), roomId, shift, wage: house ? HOTEL.WAGE : CLEANING.WAGE, hiredDay: dayOf(w.t) };
   w.cleaners.set(c.id, c);
   addPerson(w, c, true);
   w.stateVersion++;
@@ -319,35 +349,39 @@ export function ensureCleanerPeople(w: World) {
   }
 }
 
-// ───────────────────────── contract cleaners ─────────────────────────
-export function setContract(w: World, count: number, shift = w.contract.shift) {
-  const prevShift = w.contract.shift;
-  w.contract = { count: Math.max(0, Math.min(CLEANING.CONTRACT_MAX, Math.round(count))), shift };
-  const now = inShift(shiftDef(shift), hourOf(w.t));
-  if (prevShift !== shift || !now) sendContractHome(w);
-  if (now) callContractCleaners(w);
+// ───────────────────────── contract cleaners & housekeepers ─────────────────────────
+/** Book contract cleaners (or, with `house`, contract housekeepers): how many, and which shift. */
+export function setContract(w: World, count: number, shift?: ShiftId, house = false) {
+  const cur = contractOf(w, house);
+  const sh = shift ?? cur.shift;
+  const next = { count: Math.max(0, Math.min(house ? HOTEL.CONTRACT_MAX : CLEANING.CONTRACT_MAX, Math.round(count))), shift: sh };
+  if (house) w.hkContract = next; else w.contract = next;
+  const now = inShift(shiftDef(sh), hourOf(w.t));
+  if (cur.shift !== sh || !now) sendContractHome(w, house);
+  if (now) callContractCleaners(w, house);
   w.emit('changed');
 }
 
-function contractPeople(w: World): Person[] {
+function contractPeople(w: World, house: boolean): Person[] {
   const out: Person[] = [];
-  for (const pid of w.cleanerPids) { const p = w.persons.get(pid); if (p?.contract) out.push(p); }
+  for (const pid of w.cleanerPids) { const p = w.persons.get(pid); if (p?.contract && !!p.house === house) out.push(p); }
   return out;
 }
 
-/** Bring the booked number of contract cleaners in (or send extras home). */
-export function callContractCleaners(w: World) {
-  const here = contractPeople(w).filter((p) => !(p.ag?.purpose === 'leave'));
-  for (let i = here.length; i < w.contract.count; i++) {
-    const p = people.newPerson(w, 'cleaner', { contract: true, mode: 'walk' });
+/** Bring the booked number of contract cleaners (or housekeepers) in, or send extras home. */
+export function callContractCleaners(w: World, house = false) {
+  const want = contractOf(w, house).count;
+  const here = contractPeople(w, house).filter((p) => !(p.ag?.purpose === 'leave'));
+  for (let i = here.length; i < want; i++) {
+    const p = people.newPerson(w, 'cleaner', { contract: true, mode: 'walk', house: house || undefined });
     w.cleanerPids.add(p.id);
     p.stayUntil = w.t + i * 0.4 * MIN; // they don't all walk in at once
   }
-  for (const p of here.slice(w.contract.count)) { release(w, p); people.goExit(w, p, 'leave'); }
+  for (const p of here.slice(want)) { release(w, p); people.goExit(w, p, 'leave'); }
 }
 
-function sendContractHome(w: World) {
-  for (const p of contractPeople(w)) {
+function sendContractHome(w: World, house = false) {
+  for (const p of contractPeople(w, house)) {
     release(w, p);
     if (p.where === 'outside' && !p.ag) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); }
     else people.goExit(w, p, 'leave');
@@ -358,8 +392,16 @@ function sendContractHome(w: World) {
 export function resync(w: World) {
   w.cleanClaims.clear();
   w.cleanerPids.clear();
-  for (const p of w.persons.values()) if (p.kind === 'cleaner') { p.task = undefined; w.cleanerPids.add(p.id); }
-  if (w.contract.count > 0 && inShift(shiftDef(w.contract.shift), hourOf(w.t))) callContractCleaners(w);
+  for (const p of w.persons.values()) {
+    if (p.kind !== 'cleaner') continue;
+    p.task = undefined;
+    if (!p.contract) p.house = (p.work !== undefined && isHouseRoom(w, p.work)) || undefined;
+    w.cleanerPids.add(p.id);
+  }
+  for (const house of [false, true]) {
+    const c = contractOf(w, house);
+    if (c.count > 0 && inShift(shiftDef(c.shift), hourOf(w.t))) callContractCleaners(w, house);
+  }
 }
 
 /** What a cleaner is up to, for the inspector. */
@@ -368,5 +410,6 @@ export function activity(w: World, p: Person): string | null {
   const r = jobRoom(w, p.task);
   if (!r) return null;
   const name = p.task < 0 ? (keyLevel(p.task) === 0 ? 'the lobby' : 'the sky lobby') : ROOMS[r.kind].name.toLowerCase();
+  if (p.house) return p.where === 'room' && p.roomId === r.id ? `Making up a ${name}` : `On the way to make up a ${name}`;
   return p.where === 'room' && p.roomId === r.id ? `Cleaning ${name}` : `On the way to clean ${name}`;
 }
