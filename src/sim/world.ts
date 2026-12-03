@@ -9,6 +9,7 @@ import type { Cleaner, CleaningContract, CriticVisit, DayStats, IncidentState, N
 import { RouteGraph } from './routing';
 import { LiftBank } from './lifts';
 import * as people from './people';
+import type { Loan } from './loans';
 import * as economy from './economy';
 import * as business from './business';
 import * as cleaning from './cleaning';
@@ -78,6 +79,8 @@ export interface SaveData {
   reviews?: ReviewState;
   /** Event cards: the next one, one waiting for a decision, and effects still running. */
   incidents?: IncidentState;
+  /** The bank loan being repaid, if any. */
+  loan?: Loan | null;
 }
 
 export class World {
@@ -110,6 +113,8 @@ export class World {
   reviews: ReviewState = { nextT: Infinity, reason: 'surprise', buzz: 0, history: [], nextId: 1 };
   /** Event cards and their lingering effects. */
   incidents: IncidentState = { nextT: Infinity, mods: [], followUps: [], recent: [], crisisT: Infinity, crises: [] };
+  /** The bank loan being repaid, if any (see sim/loans.ts). */
+  loan: Loan | null = null;
   /** Emergency responders in the building (not saved). */
   crewPids = new Set<number>();
 
@@ -860,6 +865,7 @@ export class World {
       contract: { ...this.contract }, hallDirt: [...this.hallDirt], stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
       reviews: { ...this.reviews, history: this.reviews.history.slice() },
       incidents: JSON.parse(JSON.stringify(this.incidents)),
+      loan: this.loan ? { ...this.loan } : null,
     };
   }
 
@@ -889,6 +895,7 @@ export class World {
     w.ledger = d.ledger ?? emptyLedger();
     w.reviews = d.reviews ? { ...d.reviews, history: d.reviews.history ?? [] } : reviews.freshState(w);
     w.incidents = d.incidents ? { ...incidents.freshState(w), ...d.incidents } : incidents.freshState(w);
+    w.loan = d.loan ? { ...d.loan } : null;
     if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();

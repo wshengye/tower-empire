@@ -13,6 +13,7 @@ import * as people from './people';
 import * as business from './business';
 import * as cleaning from './cleaning';
 import * as units from './units';
+import * as loans from './loans';
 import * as reviews from './reviews';
 import * as incidents from './incidents';
 
@@ -212,6 +213,9 @@ export function endOfDay(w: World, day: number) {
     const def = TRANSPORT[tr.kind];
     cost('Transport upkeep', def.upkeep * (def.isLift ? tr.cars : 1));
   }
+  // the bank loan's daily repayment
+  const repaid = loans.endOfDay(w);
+  if (repaid) cost('Loan repayment', repaid);
   // parking & metro income were recorded during the day but not yet paid out
   const intraday = (L.income['Parking'] ?? 0) + (L.income['Metro tickets'] ?? 0);
   w.funds += settle + intraday;

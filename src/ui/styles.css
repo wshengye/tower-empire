@@ -398,3 +398,4 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 .whats-new h2 { margin: 4px 0 2px; }
 .whats-new ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.45; }
 .whats-new .row { margin-top: 16px; }
+.loan-choice button.on { border-color: var(--accent, #4aa3ff); box-shadow: 0 0 0 1px var(--accent, #4aa3ff) inset; }

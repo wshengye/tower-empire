@@ -12,6 +12,7 @@ import * as people from './people';
 import * as economy from './economy';
 import * as business from './business';
 import * as units from './units';
+import * as loans from './loans';
 
 export interface AwayReport {
   realSeconds: number;
@@ -68,6 +69,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
       }
     }
   }
+  expenses += loans.catchUp(w, days);
   w.funds += income - expenses;
   w.t += days * DAY;
   void HOUR;

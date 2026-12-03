@@ -19,6 +19,15 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 5,
+    date: '3 Dec 2026',
+    title: 'Bank loans',
+    items: [
+      'Short of money? Finances → Bank loan lets you borrow up to half of what your tower is worth.',
+      'You repay the same amount every midnight for 30 days (about 9.5% interest in all), or pay it off early with no fee.',
+    ],
+  },
+  {
     id: 4,
     date: '3 Dec 2026',
     title: 'Five new restaurants',

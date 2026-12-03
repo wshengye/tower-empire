@@ -84,6 +84,7 @@ All the numbers live in commented data files. Change one, save, and the dev serv
 | [src/data/stars.ts](src/data/stars.ts) | What each star rank needs (population, visitors a day, rooms, and the mystery shopper score) |
 | [src/data/events.ts](src/data/events.ts) | Every event card: its text, when it can happen, the options, their costs, odds and effects, and how often events come |
 | [src/data/emergencies.ts](src/data/emergencies.ts) | Emergencies: how often they come, each crew (uniform, team size, how long they take to drive over), and every emergency's text, hours, harm while it lasts, options, fees, odds and repair costs |
+| [src/data/loans.ts](src/data/loans.ts) | Bank loans: how much you can borrow (share of the tower's value), the term in days and the daily interest |
 | [src/data/updates.ts](src/data/updates.ts) | What's new: the notes players see in a pop-up when the game updates. Add an entry at the top for each update |
 | [src/data/reviews.ts](src/data/reviews.ts) | Mystery shoppers: when they come, what they judge and how much each part counts, what an article does to reputation and visitors, and the headlines and papers |
 | [src/audio/moods.ts](src/audio/moods.ts) | Music and ambience: chords, tempo, instruments and loudness for each time of day, and default volumes |

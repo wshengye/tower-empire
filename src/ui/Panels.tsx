@@ -4,6 +4,8 @@ import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
 import { STAR_RANKS } from '../data/stars';
 import { MAX_FLOORS_BY_STAR, BALANCE } from '../data/balance';
 import { reqStatus } from '../sim/economy';
+import * as loans from '../sim/loans';
+import { LOANS } from '../data/loans';
 import type { Overlay } from '../render/tower';
 import { Stars } from './TopBar';
 import { money, useGame } from './hooks';
@@ -47,6 +49,56 @@ function NetChart({ days }: { days: { day: number; income: number; expenses: num
   );
 }
 
+/** Bank loan: pick an amount and confirm, or see what's still owed and pay it off early. */
+function LoanSection() {
+  const g = useGame(['tick']);
+  const w = g.world;
+  const [pick, setPick] = useState<number | null>(null);
+  const l = w.loan;
+  if (l) {
+    return (
+      <>
+        <h4>Bank loan</h4>
+        <ul class="breakdown">
+          <li><span>Borrowed</span><b>{money(l.amount, false)}</b></li>
+          <li><span>Still owed</span><b class="neg">{money(l.owed, false)}</b></li>
+          <li><span>Repaying</span><b>{money(l.daily, false)} a day · {l.daysLeft} day{l.daysLeft === 1 ? '' : 's'} left</b></li>
+        </ul>
+        <div class="row">
+          <button disabled={w.funds < l.owed} onClick={() => { loans.repayEarly(w); g.emit(); }}>Pay it all off now ({money(l.owed, false)})</button>
+        </div>
+      </>
+    );
+  }
+  const opts = loans.choices(w);
+  return (
+    <>
+      <h4>Bank loan</h4>
+      <p class="muted small">
+        Borrow up to {money(loans.limit(w), false)}, half of what your tower is worth (it grows as you build).
+        You repay the same amount every midnight for {LOANS.TERM_DAYS} days, and can pay it off early with no fee.
+      </p>
+      <div class="choice loan-choice">
+        {opts.map((a) => {
+          const d = loans.dailyFor(a);
+          return (
+            <button class={pick === a ? 'on' : ''} aria-pressed={pick === a} onClick={() => setPick(pick === a ? null : a)}>
+              <b>Borrow {money(a, false)}</b>
+              <span>{money(d, false)} a day for {LOANS.TERM_DAYS} days · {money(d * LOANS.TERM_DAYS, false)} in all</span>
+            </button>
+          );
+        })}
+      </div>
+      {pick !== null && (
+        <div class="row">
+          <button class="primary" onClick={() => { loans.borrow(w, pick); setPick(null); g.emit(); }}>Take the {money(pick, false)} loan</button>
+          <button onClick={() => setPick(null)}>Cancel</button>
+        </div>
+      )}
+    </>
+  );
+}
+
 export function FinancePanel() {
   const g = useGame(['tick']);
   const w = g.world;
@@ -61,6 +113,7 @@ export function FinancePanel() {
         <span class="label">Funds</span>
         <span class={`hero-num ${w.funds < 0 ? 'neg' : ''}`}>{money(w.funds, false)}</span>
       </div>
+      <LoanSection />
       <h4>Net income per day {days.length ? `(last ${days.length})` : ''}</h4>
       {days.length ? <NetChart days={days} /> : <p class="muted">Your first day closes at midnight.</p>}
       {days.length > 0 && (
