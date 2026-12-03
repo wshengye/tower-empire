@@ -12,6 +12,7 @@ import { FinancePanel, OverlayPanel, RanksPanel } from './Panels';
 import { TopBar } from './TopBar';
 import { CleaningPanel } from './CleaningView';
 import { CriticTag, PressPanel } from './PressView';
+import { CrisisChips } from './EventView';
 import { Icon } from './Icons';
 import { isMobile, useGame } from './hooks';
 
@@ -182,6 +183,7 @@ export function App() {
       <Modals />
       {game.following !== null && <button class="follow-chip" onClick={() => g.follow(null)}><Icon.follow /> Following · tap to stop</button>}
       {g.world.incidents.pending && g.peekEvent && <button class="peek-chip primary" onClick={() => g.peek(false)}>Paused · back to the decision</button>}
+      <CrisisChips />
     </div>
   );
 }

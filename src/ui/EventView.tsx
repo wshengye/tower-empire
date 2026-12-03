@@ -1,22 +1,27 @@
 /**
  * The event card: what happened, your options (with hints and costs), then how it turned out.
+ * Emergencies use the same card, plus a status chip while they play out and lines in the inspector.
  */
-import { EVENT_DEFS } from '../data/events';
-import type { PendingEvent } from '../sim/types';
+import { CREWS } from '../data/emergencies';
+import { ROOMS } from '../data/rooms';
+import type { PendingEvent, Room } from '../sim/types';
+import type { World } from '../sim/world';
+import * as emergencies from '../sim/emergencies';
 import * as incidents from '../sim/incidents';
+import { game } from '../game';
 import { money, useGame } from './hooks';
 
 export function EventCard({ p }: { p: PendingEvent }) {
   const g = useGame(['ui', 'tick']);
-  const def = EVENT_DEFS.find((e) => e.id === p.id);
-  if (!def) return null;
+  const head = incidents.cardHead(p);
+  if (!head) return null;
   return (
-    <div class="event-card">
+    <div class={`event-card${p.crisis !== undefined ? ' crisis' : ''}`}>
       <div class="event-head">
-        <span class="event-emoji" aria-hidden="true">{def.emoji}</span>
+        <span class="event-emoji" aria-hidden="true">{head.emoji}</span>
         <div>
-          <div class="event-tag">{def.kind}</div>
-          <h2>{def.title}</h2>
+          <div class="event-tag">{head.tag}</div>
+          <h2>{head.title}</h2>
         </div>
       </div>
       <p class="event-text">{p.text}</p>
@@ -27,12 +32,13 @@ export function EventCard({ p }: { p: PendingEvent }) {
               const ok = incidents.canChoose(g.world, i);
               return (
                 <button class="event-choice" disabled={!ok} onClick={() => g.chooseEvent(i)}>
-                  <span class="ec-top"><b>{c.label}</b>{c.cost > 0 && <span class="ec-cost">{money(c.cost, false)}</span>}</span>
+                  <span class="ec-top"><b>{c.label}</b>{c.cost > 0 ? <span class="ec-cost">{money(c.cost, false)}</span> : p.crisis !== undefined && <span class="ec-free">Free</span>}</span>
                   <span class="ec-hint">{ok ? c.hint : 'You can\'t afford this right now.'}</span>
                 </button>
               );
             })}
           </div>
+          {p.tip && <p class="event-tip small">{p.tip}</p>}
           <div class="event-foot">
             <span class="muted small">The game is paused until you decide.</span>
             {p.focus && <button class="link" onClick={() => g.peek(true)}>Show me where</button>}
@@ -42,9 +48,56 @@ export function EventCard({ p }: { p: PendingEvent }) {
         <div class="event-result">
           <p><b>{p.result.text}</b></p>
           {p.result.lines.length > 0 && <ul class="event-lines">{p.result.lines.map((l) => <li>{l}</li>)}</ul>}
-          <div class="row"><button class="primary" onClick={() => g.dismissEvent()}>{p.result.later ? 'OK, carry on' : 'Back to the tower'}</button></div>
+          <div class="row"><button class="primary" onClick={() => g.dismissEvent()}>{p.result.later ? (p.crisis !== undefined ? 'Watch it play out' : 'OK, carry on') : 'Back to the tower'}</button></div>
         </div>
       )}
     </div>
+  );
+}
+
+/** Emergencies under way (once you've decided): what and where, who's on it, tap to look. */
+export function CrisisChips() {
+  const g = useGame(['tick', 'ui']);
+  const w = g.world;
+  const live = w.incidents.crises.filter((c) => c.choice !== undefined);
+  if (!live.length || (w.incidents.pending && g.peekEvent)) return null;
+  return (
+    <div class={`crisis-chips${g.selection ? ' behind-sheet' : ''}`}>
+      {live.map((c) => {
+        const def = emergencies.defOf(c.kind);
+        const f = emergencies.focusOf(c, w);
+        return (
+          <button class="crisis-chip" onClick={() => game.focusOn(f.focus.level, f.focus.x, f.roomId)}>
+            <span class="cc-emoji" aria-hidden="true">{def.emoji}</span>
+            <span class="cc-text"><b>{def.title.replace(/!$/, '')} · {emergencies.whereText(w, c)}</b><small>{emergencies.statusText(w, c)}</small></span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Inspector: an emergency in this room right now. */
+export function CrisisCallout({ w, r }: { w: World; r: Room }) {
+  const c = w.incidents.crises.find((x) => x.roomId === r.id);
+  if (!c) return null;
+  const def = emergencies.defOf(c.kind);
+  return <div class="callout bad"><span>{def.emoji} <b>{def.title.replace(/!$/, '')}.</b> {emergencies.statusText(w, c)}.</span></div>;
+}
+
+/** Inspector: a Maintenance Room or Security Office and its on-call crew. */
+export function CrewRoomSection({ w, r }: { w: World; r: Room }) {
+  const crew = r.kind === 'maintenance' ? CREWS.maintenance : CREWS.security;
+  const jobs = r.kind === 'maintenance' ? 'burst pipes, stuck lifts and power cuts' : 'kitchen fires and trouble at your venues';
+  const out = emergencies.crewOut(w, r.id);
+  const job = w.incidents.crises.find((c) => c.base === r.id);
+  return (
+    <section>
+      <h4>On-call crew</h4>
+      <p class="small">{crew.size} on call, day and night. When there's an emergency ({jobs}), an option to send them shows on the card. They're free and get there sooner than call-out services. Their pay is in this room's upkeep.</p>
+      <div class="facts">
+        <div><span>Right now</span><b>{job ? `Out at: ${emergencies.defOf(job.kind).title.replace(/!$/, '')}, ${emergencies.whereText(w, job)}` : out ? 'Heading back' : `All ${ROOMS[r.kind].capacity} here`}</b></div>
+      </div>
+    </section>
   );
 }

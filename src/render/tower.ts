@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALANCE } from '../data/balance';
+import { CREWS, type Crew } from '../data/emergencies';
 import { ROOMS, isHall, isHome, isOperated, isVenue, type RoomKind } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { hash } from '../sim/rng';
@@ -21,6 +22,8 @@ import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
 import { RoomFx, roomMood, type RoomMood } from './roomfx';
 import { BuildFx } from './buildfx';
+import { CrisisFx } from './crisisfx';
+import * as emergencies from '../sim/emergencies';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -55,6 +58,17 @@ function heat(v: number, out: THREE.Color) {
   const t = Math.max(0, Math.min(1, v / 100));
   if (t < 0.5) out.setRGB(0.9, 0.2 + t * 1.2, 0.18); else out.setRGB(0.9 - (t - 0.5) * 1.5, 0.8, 0.25);
   return out;
+}
+
+/**
+ * An emergency crew member at work: spread out along the spot, facing into the room (or the lift
+ * doors, or the switchboard), shifting about a little.
+ */
+function crewPose(kind: string, at: { level: number; x: number }, k: number, n: number, t: number, pid: number): Pose {
+  const spread = kind === 'lift' || kind === 'power' ? 0.9 : 1.3;
+  const x = at.x + (k - (n - 1) / 2) * spread + Math.sin(t * 0.7 + k * 2.1) * 0.25;
+  const z = kind === 'lift' ? 0.7 : kind === 'power' ? -2.2 : -1.2 - hash(pid) * 0.8;
+  return { x, y: at.level * F, z, yaw: Math.PI, sit: false, moving: false, busy: 1 };
 }
 
 export class TowerView {
@@ -93,6 +107,7 @@ export class TowerView {
   followPerson: number | null = null;
   private fx: RoomFx;
   private build: BuildFx;
+  private crisis: CrisisFx;
   /** Where people inside rooms were drawn this frame (for picking and follow-cam). */
   private roomPos = new Map<number, THREE.Vector3>();
   private roomSeen = new Set<number>();
@@ -113,6 +128,7 @@ export class TowerView {
     this.fx = new RoomFx(this.group);
     this.dirt = new DirtFx(this.group);
     this.build = new BuildFx(this.group);
+    this.crisis = new CrisisFx(this.group);
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#0d1b24', emissive: '#6fb9d8', emissiveIntensity: 0.4, roughness: 0.3 });
     patchEmissive(this.trimMat);
 
@@ -344,6 +360,13 @@ export class TowerView {
     geos.forEach((g) => g.dispose());
   }
 
+  /** A power cut is on (rooms on emergency lighting, lift cabins dim). */
+  private powerCut = false;
+  /** A room on fire: lit orange from inside. */
+  private fireColor = (p: Part, out: THREE.Color) => { if (p.role === 'emit') out.setRGB(1, 0.42, 0.12); else out.setRGB(1, 0.78, 0.62); };
+  /** A lobby in a power cut. */
+  private darkColor = (p: Part, out: THREE.Color) => { const k = p.role === 'emit' ? 0.08 : 1 - this.night * 0.6; out.setRGB(k, k, k); };
+
   private roomColor(r: Room, mood: RoomMood): (p: Part, out: THREE.Color) => void {
     const vacant = r.status === 'vacant';
     const blocked = !!r.noAccess && !isHall(r.kind);
@@ -368,9 +391,15 @@ export class TowerView {
     const s0 = w.strips.get(0);
     const h = hourOf(w.t);
     const moods: { r: Room; mood: RoomMood }[] = [];
+    // emergencies: a power cut puts every room on emergency lighting; a fire lights its room orange
+    this.powerCut = w.incidents.crises.some((c) => c.kind === 'power');
+    const hit = new Map<number, string>();
+    for (const c of w.incidents.crises) if (c.roomId !== undefined) hit.set(c.roomId, c.kind);
     for (const r of w.rooms.values()) {
       const def = ROOMS[r.kind];
-      const mood = roomMood(r, h, isVenue(r.kind) && r.status !== 'vacant' ? business.isOpenNow(w, r, h) : undefined);
+      let mood = roomMood(r, h, isVenue(r.kind) && r.status !== 'vacant' ? business.isOpenNow(w, r, h) : undefined);
+      if (hit.has(r.id)) mood = { ...mood, light: 1, sign: null, shutter: 0 };
+      else if (this.powerCut) mood = { ...mood, light: Math.min(mood.light, 0.08), sleeping: false };
       if (!isHall(r.kind)) moods.push({ r, mood });
       let asset = def.asset;
       if (isHall(r.kind)) {
@@ -386,7 +415,7 @@ export class TowerView {
         // mirror the right-hand entrance
         tmpM.makeScale(-1, 1, 1).premultiply(new THREE.Matrix4().makeTranslation((r.x + 1) * T, r.level * F, 0));
       }
-      im.add(tmpM, this.roomColor(r, mood));
+      im.add(tmpM, hit.get(r.id) === 'fire' ? this.fireColor : this.powerCut && isHall(r.kind) ? this.darkColor : this.roomColor(r, mood));
     }
     // roof parapets on exposed roof tiles
     if (this.crown) {
@@ -445,6 +474,7 @@ export class TowerView {
     this.dirt.update(w, dt, view.dist < 260 && this.overlay === 'none');
     this.updateSelection(w);
     this.fx.update(dt, this.personAnim.getElapsed(), view.dist < 200);
+    this.crisis.update(w, this.personAnim.getElapsed(), view.dist);
     this.build.updateGuide(w, this.buildMode);
     const ss = this.selectedStrip !== null ? (this.stripPreview ?? w.strips.get(this.selectedStrip)) : undefined;
     this.build.setHandles(ss ? this.selectedStrip : null, ss?.x0, ss?.x1);
@@ -466,8 +496,14 @@ export class TowerView {
 
   /** Lift cabins: soft interior light, walls a little darker at night so they don't glare. */
   private cabinColor = (p: Part, out: THREE.Color) => {
-    const k = p.role === 'emit' ? 0.7 - this.night * 0.15 : 1 - this.night * 0.3;
+    const k = p.role === 'emit' ? (this.powerCut ? 0.18 : 0.7 - this.night * 0.15) : 1 - this.night * 0.3;
     out.setRGB(k, k, k);
+  };
+  /** A jammed car: its lights flash amber. */
+  private brokenCabinColor = (p: Part, out: THREE.Color) => {
+    if (p.role !== 'emit') { const k = 1 - this.night * 0.3; out.setRGB(k, k, k); return; }
+    const on = Math.sin(this.personAnim.getElapsed() * 7) > 0;
+    out.setRGB(on ? 1 : 0.2, on ? 0.55 : 0.1, on ? 0.05 : 0.02);
   };
   /** Lift doors: brushed steel, toned down so it doesn't flare in direct light. */
   private doorColor = (p: Part, out: THREE.Color) => {
@@ -488,7 +524,7 @@ export class TowerView {
       const im = b.def.expressOnly ? this.cabinX : this.cabin;
       for (const c of b.cars) {
         tmpM.makeTranslation(b.carX(c.idx), c.pos * F, -1);
-        im.add(tmpM, this.cabinColor);
+        im.add(tmpM, c.broken ? this.brokenCabinColor : this.cabinColor);
       }
       for (let i = 0; i < tr.cars; i++) {
         const car = b.cars[i];
@@ -518,19 +554,31 @@ export class TowerView {
     return p;
   }
 
+  /** On-call crew waiting in a Maintenance Room or Security Office (not simulated until they're called out). */
+  private crewPerson(roomId: number, k: number, crew: Crew): Person {
+    const seed = 900_000 + roomId * 8 + k;
+    let p = this.staffCache.get(seed);
+    if (!p) {
+      p = { id: -1 - seed, kind: 'responder', crew, name: 'Crew', mode: 'walk', look: Math.floor(hash(seed * 5 + 1) * 0xffffff), stress: 0, commuter: false, where: 'room' } as Person;
+      this.staffCache.set(seed, p);
+    }
+    return p;
+  }
+
   /** Room kind by id, refreshed each frame for staff uniforms. */
   private workKind = new Map<number, string>();
 
   private personColor(p: Person) {
     const stressMode = this.overlay === 'stress';
     const h = p.look;
-    // the mystery shopper wears a camel trench coat
-    const uniform = p.critic ? '#b5832f' : p.kind === 'cleaner' ? UNIFORM.cleaner : p.kind === 'staff' && p.work !== undefined ? UNIFORM[this.workKind.get(p.work) ?? ''] : undefined;
+    // the mystery shopper wears a camel trench coat; emergency crews wear their uniforms
+    const crew = p.crew ? CREWS[p.crew] : undefined;
+    const uniform = crew ? crew.uniform : p.critic ? '#b5832f' : p.kind === 'cleaner' ? UNIFORM.cleaner : p.kind === 'staff' && p.work !== undefined ? UNIFORM[this.workKind.get(p.work) ?? ''] : undefined;
     return (part: Part, out: THREE.Color) => {
       if (stressMode && (part.name.includes('top') || part.name.includes('bottom'))) { heat(100 - p.stress, out); return; }
       if (part.name.includes('top') && uniform) out.set(uniform);
       else if (part.name.includes('top')) out.set(TOPS[h % TOPS.length]);
-      else if (part.name.includes('bottom')) out.set(p.critic ? '#23272f' : BOTTOMS[(h >> 4) % BOTTOMS.length]);
+      else if (part.name.includes('bottom')) out.set(crew ? crew.trousers : p.critic ? '#23272f' : BOTTOMS[(h >> 4) % BOTTOMS.length]);
       else if (part.name.toLowerCase().includes('skin')) out.set(SKINS[(h >> 8) % SKINS.length]);
       else if (part.name.toLowerCase().includes('hair')) out.set(HAIR[(h >> 12) % HAIR.length]);
       else if (part.name === 'placeholder') out.set(p.kind === 'visitor' ? '#f0c27a' : p.kind === 'resident' ? '#8fd18a' : '#8fb8ff');
@@ -610,12 +658,13 @@ export class TowerView {
     // people inside rooms: at desks and tables, browsing racks, moving about (see roomlife.ts)
     const seen = this.roomSeen;
     seen.clear();
+    const burning = new Set(w.incidents.crises.filter((c) => c.kind === 'fire').map((c) => c.roomId));
     if (view.dist < 260) {
       const byRoom = new Map<number, number[]>();
       const staffIn = new Map<number, Person[]>();
       for (const p of w.persons.values()) {
         if (p.where !== 'room' || p.roomId === undefined) continue;
-        if (p.kind === 'cleaner') continue; // drawn below, with their trolley
+        if (p.kind === 'cleaner' || p.kind === 'responder') continue; // drawn below: cleaners with their trolley, crews at the emergency
         if (p.kind === 'staff') { let s = staffIn.get(p.roomId); if (!s) { s = []; staffIn.set(p.roomId, s); } s.push(p); continue; }
         let a = byRoom.get(p.roomId);
         if (!a) { a = []; byRoom.set(p.roomId, a); }
@@ -663,6 +712,7 @@ export class TowerView {
             seen.add(pid);
           });
         }
+        if (burning.has(r.id)) continue; // everyone's out of a burning room
         if (business.isRun(r)) {
           // your own staff, at the counter while they're in (they commute, so they arrive before opening)
           const team = (staffIn.get(r.id) ?? []).sort((a, b) => a.id - b.id);
@@ -672,6 +722,24 @@ export class TowerView {
         if (r.kind === 'daycare' && r.status !== 'vacant' && business.withinHours(r, hourOf(w.t), w.t)) {
           const n = Math.min(kidSpots(r.kind).length, r.customersToday);
           for (let k = 0; k < n; k++) { const kp = kidPose(r, k, w.t); if (kp) putPose(this.staffPerson(r.id * 97 + k + 50_000), kp, KID_SCALE); }
+        }
+      }
+      // emergency crews at work, and the on-call crews waiting in their rooms
+      for (const c of w.incidents.crises) {
+        if (c.arrivedT === undefined) continue;
+        c.pids.forEach((pid, k) => {
+          const p = w.persons.get(pid);
+          if (!p || p.where !== 'room') return;
+          const pose = crewPose(c.kind, c.work, k, c.pids.length, t, pid);
+          if (visible(pose.x, pose.y)) { putPose(p, pose); seen.add(pid); }
+        });
+      }
+      for (const r of w.rooms.values()) {
+        if (r.kind !== 'maintenance' && r.kind !== 'security') continue;
+        const n = ROOMS[r.kind].capacity - emergencies.crewOut(w, r.id);
+        for (let k = 0; k < n; k++) {
+          const pose = restPose(r, k);
+          if (pose && visible(pose.x, pose.y)) putPose(this.crewPerson(r.id, k, r.kind), pose);
         }
       }
       // cleaners: mopping the place they're cleaning, or waiting in the janitor's room

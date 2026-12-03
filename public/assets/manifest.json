@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-02T18:30:19+00:00",
+  "generated": "2026-12-03T00:12:31+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -409,6 +409,75 @@
         {"type": "staff", "x": 2.95, "y": 0.01, "z": -6.6, "yaw": 90.0, "tag": "sink"},
         {"type": "stand", "x": 1.45, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "shelf"},
         {"type": "stand", "x": 3.5, "y": 0.01, "z": -2.25, "yaw": 180.0, "tag": "cart"}
+      ]
+    },
+    "maintenance": {
+      "file": "models/maintenance.glb",
+      "tris": 6092,
+      "size": [
+        6.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_indicator",
+        "concrete_floor",
+        "copper",
+        "hivis",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "oak",
+        "paint_grey",
+        "paint_white",
+        "pegboard",
+        "plastic_white",
+        "prod_blue",
+        "prod_green",
+        "prod_red",
+        "prod_yellow",
+        "screen_bezel",
+        "tactile_yellow",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 1.9, "y": 0.01, "z": -6.8, "yaw": 180.0, "tag": "bench"},
+        {"type": "staff", "x": 0.85, "y": 0.01, "z": -4.2, "yaw": -90.0, "tag": "panel"},
+        {"type": "stand", "x": 4.5, "y": 0.01, "z": -5.6, "yaw": 0.0, "tag": "chest"}
+      ]
+    },
+    "security": {
+      "file": "models/security.glb",
+      "tris": 3476,
+      "size": [
+        6.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_cctv",
+        "EMIT_ceiling",
+        "EMIT_indicator",
+        "EMIT_screen",
+        "carpet_slate",
+        "fabric_charcoal",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "paint_secnavy",
+        "paint_white",
+        "plastic_white",
+        "prod_red",
+        "prod_white",
+        "screen_bezel",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 2.05, "y": 0.525, "z": -6.485, "yaw": 180.0, "tag": "cctv"},
+        {"type": "staff", "x": 5.1, "y": 0.01, "z": -4.4, "yaw": 90.0, "tag": "lockers"},
+        {"type": "stand", "x": 4.6, "y": 0.01, "z": -2.2, "yaw": 0.0, "tag": "door"}
       ]
     },
     "apt_studio": {

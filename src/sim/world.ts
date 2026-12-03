@@ -15,6 +15,7 @@ import * as cleaning from './cleaning';
 import * as units from './units';
 import * as reviews from './reviews';
 import * as incidents from './incidents';
+import * as emergencies from './emergencies';
 
 export interface Check {
   ok: boolean;
@@ -97,7 +98,9 @@ export class World {
   /** Mystery shoppers: when the next one comes, the press buzz, and past articles. */
   reviews: ReviewState = { nextT: Infinity, reason: 'surprise', buzz: 0, history: [], nextId: 1 };
   /** Event cards and their lingering effects. */
-  incidents: IncidentState = { nextT: Infinity, mods: [], followUps: [], recent: [] };
+  incidents: IncidentState = { nextT: Infinity, mods: [], followUps: [], recent: [], crisisT: Infinity, crises: [] };
+  /** Emergency responders in the building (not saved). */
+  crewPids = new Set<number>();
 
   // ── derived / runtime ──
   /** Room occupancy per level: tile → room id (0 = empty). */
@@ -724,7 +727,7 @@ export class World {
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) { economy.hourly(this); reviews.hourly(this); incidents.hourly(this); }
+      if (this.lastHour >= 0) { economy.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -735,6 +738,7 @@ export class World {
     people.updateMetro(this, dt);
     business.update(this, dt);
     cleaning.update(this, dt);
+    emergencies.update(this, dt);
     for (const b of this.banks.values()) b.update(dt, this);
     people.updateAgents(this, dt);
     reviews.update(this);
@@ -755,7 +759,7 @@ export class World {
     });
     const persons: Person[] = [];
     for (const p of this.persons.values()) {
-      if (p.kind === 'visitor' || p.contract) continue;
+      if (p.kind === 'visitor' || p.contract || p.kind === 'responder') continue;
       const { ag, stayUntil, pending, plan, fails, task, ...rest } = p;
       void ag; void stayUntil; void pending; void plan; void fails; void task;
       persons.push(rest as Person);
@@ -828,6 +832,7 @@ export class World {
     people.planDay(this, dayOf(this.t), this.t);
     this.nextTrainT = this.t;
     cleaning.resync(this);
+    emergencies.resync(this);
   }
 
   /** Fresh tower. */

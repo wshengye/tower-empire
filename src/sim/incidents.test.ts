@@ -118,7 +118,8 @@ describe('event cards', () => {
     business.startRunning(w, cafe);
     for (const rd of BUSINESS.cafe!.roles) for (let i = 0; i < Math.max(rd.min, 1); i++) business.hire(w, cafe, rd.id, { ...business.candidates(w, cafe, rd.id)[0], skill: 3, wage: business.fairWage(rd, 3) });
     const days: number[] = [];
-    w.on((type) => { if (type === 'event') days.push(w.t / DAY); });
+    // event cards only (emergencies have their own schedule, see emergencies.test.ts)
+    w.on((type, p) => { if (type === 'event' && (p as { crisis?: number }).crisis === undefined) days.push(w.t / DAY); });
     for (let t = 0; t < 24 * DAY; t += 2) {
       w.advance(2);
       if (w.incidents.pending) { incidents.choose(w, w.incidents.pending.choices.length - 1); incidents.dismiss(w); }

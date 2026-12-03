@@ -48,7 +48,9 @@ export type RoomKind =
   | 'rooftopBar'
   | 'carPark'
   | 'metro'
-  | 'janitor';
+  | 'janitor'
+  | 'maintenance'
+  | 'security';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'food' | 'retail' | 'services' | 'leisure' | 'transit';
 
@@ -337,6 +339,17 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'services', asset: 'janitor', tiles: 2, unlockStar: 1, floorRule: 'commercial',
     cost: 1_500, upkeep: 3, rent: 0, capacity: 4, noise: 1, noiseSensitivity: 0, draw: 0, color: '#4f9d9a',
   },
+  // Optional: on-call crews for emergencies (see data/emergencies.ts). Their pay is in the upkeep.
+  maintenance: {
+    kind: 'maintenance', name: 'Maintenance Room', blurb: 'Workshop for an on-call crew of 2. When a pipe bursts, a lift jams or the power goes, they get there sooner than call-out services, and for free. Their pay is in the upkeep. Handy, never required.',
+    category: 'services', asset: 'maintenance', tiles: 3, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_000, upkeep: 40, rent: 0, capacity: 2, noise: 2, noiseSensitivity: 0, draw: 0, color: '#d98a3a',
+  },
+  security: {
+    kind: 'security', name: 'Security Office', blurb: 'CCTV room for an on-call team of 2. They tackle kitchen fires with extinguishers and show troublemakers out of your venues, sooner than calling for help, and for free. Their pay is in the upkeep. Handy, never required.',
+    category: 'services', asset: 'security', tiles: 3, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_000, upkeep: 40, rent: 0, capacity: 2, noise: 0, noiseSensitivity: 0, draw: 0, color: '#3b5b8a',
+  },
   metro: {
     kind: 'metro', name: 'Metro Station', blurb: 'A train every 20 minutes delivers crowds. Big boost to visitors, and big rush-hour surges.',
     category: 'transit', asset: 'metro_station', tiles: 24, unlockStar: 3, floorRule: 'basement',
@@ -348,7 +361,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'lobby', 'officeSmall', 'office', 'officeExec', 'coworking', 'officeHq', 'aptStudio', 'apt1Bed', 'apartment', 'apt3Bed', 'penthouse',
   'cafe', 'bakery', 'bubbleTea', 'fastFood', 'restaurant', 'noodleBar', 'bar', 'foodCourt', 'fineDining',
   'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
-  'laundromat', 'janitor', 'salon', 'gym', 'clinic', 'daycare', 'spa',
+  'laundromat', 'janitor', 'maintenance', 'security', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
   'skyLobby', 'carPark', 'metro',
 ];
@@ -361,4 +374,4 @@ export const isOffice = (k: RoomKind) => ROOMS[k].category === 'work';
 export const isTenantRoom = (k: RoomKind) => isHome(k) || isOffice(k);
 export const isHall = (k: RoomKind) => k === 'lobby' || k === 'skyLobby';
 /** Rooms the tower runs itself (no tenants, never for lease). */
-export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor';
+export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security';

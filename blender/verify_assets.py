@@ -44,7 +44,7 @@ for s in "abcdef":
     SPEC[f"skyline_{s}"] = (600, None, "bottom")
 # economy update rooms: name -> tiles
 NEW_ROOMS = {
-    "janitor": 2, "apt_studio": 4, "apt_1bed": 6, "apt_3bed": 10, "penthouse": 16,
+    "janitor": 2, "maintenance": 3, "security": 3, "apt_studio": 4, "apt_1bed": 6, "apt_3bed": 10, "penthouse": 16,
     "office_small": 4, "office_exec": 8, "coworking": 10, "office_hq": 16,
     "bakery": 4, "bubble_tea": 2, "noodle_bar": 6, "fast_food": 6, "fine_dining": 12, "bar": 6,
     "convenience": 3, "pharmacy": 4, "bookshop": 4, "florist": 2, "electronics": 6, "supermarket": 12,
@@ -73,6 +73,8 @@ ROOM_ANCHORS = {
     "food_court": dict(seat=26, staff=3, stand=4, table=26),
     # --- economy update (from the brief) ---
     "janitor": _m(staff=2, stand=1),
+    "maintenance": _m(staff=1, stand=2),
+    "security": _m(seat=1, staff=1, stand=1),
     "apt_studio": _m(seat=3, stand=2),
     "apt_1bed": _m(seat=4, stand=2),
     "apt_3bed": _m(seat=7, stand=3, seat__KID=2),

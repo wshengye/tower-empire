@@ -4,6 +4,7 @@
  * one that fits the tower, applies the player's choice, plays out delayed outcomes, and answers
  * "is anything boosting / closing / discounting this room right now?" for the rest of the sim.
  */
+import { EMERGENCY, EMERGENCY_DEFS } from '../data/emergencies';
 import { EVENTS, EVENT_DEFS, type Effect, type EventDef, type Outcome, type Scope, type Subject } from '../data/events';
 import { ROOMS, isHome, isOffice, isTenantRoom, isVenue } from '../data/rooms';
 import { tenantById } from '../data/tenants';
@@ -13,11 +14,12 @@ import type { IncidentState, Mod, PendingEvent, Room } from './types';
 import { levelName, type World } from './world';
 import * as business from './business';
 import * as economy from './economy';
+import * as emergencies from './emergencies';
 import * as people from './people';
 import * as units from './units';
 
 export function freshState(w: World): IncidentState {
-  return { nextT: w.t + EVENTS.FIRST_DAYS * DAY, mods: [], followUps: [], recent: [] };
+  return { nextT: w.t + EVENTS.FIRST_DAYS * DAY, mods: [], followUps: [], recent: [], crisisT: w.t + EMERGENCY.FIRST_DAYS * DAY, crises: [] };
 }
 
 const byId = (id: string) => EVENT_DEFS.find((e) => e.id === id);
@@ -31,6 +33,8 @@ function applies(m: Mod, r: Room): boolean {
   if (m.scope === 'homes') return isHome(r.kind) && r.status !== 'vacant';
   if (m.scope === 'offices') return isOffice(r.kind) && r.status !== 'vacant';
   if (m.scope === 'floor') return r.level === m.level && isTenantRoom(r.kind) && r.status !== 'vacant';
+  if (m.scope === 'near') return Math.abs(r.level - (m.level ?? 0)) <= 1 && isTenantRoom(r.kind) && r.status !== 'vacant';
+  if (m.scope === 'venues') return isVenue(r.kind);
   return false;
 }
 const active = (w: World, kind: Mod['kind']) => w.incidents.mods.filter((m) => m.kind === kind && m.until > w.t);
@@ -52,15 +56,15 @@ export function customerFactor(w: World, r: Room): number {
   if (!w.incidents.mods.length) return 1;
   return active(w, 'customers').filter((m) => applies(m, r)).reduce((f, m) => f * (1 + m.value), 1);
 }
-/** Closed by an event (a walkout, a deep clean, a private party)? */
+/** Closed by an event or emergency (a walkout, a private party, a fire, a power cut)? */
 export function closedNow(w: World, r: Room): boolean {
-  return w.incidents.mods.length > 0 && active(w, 'closed').some((m) => m.roomId === r.id);
+  return w.incidents.mods.length > 0 && active(w, 'closed').some((m) => applies(m, r));
 }
 
 // ───────────────────────── picking an event ─────────────────────────
 const DINING = new Set(['restaurant', 'fineDining', 'foodCourt', 'bar', 'rooftopBar', 'noodleBar']);
 
-function weighted<T>(w: World, items: { v: T; wt: number }[]): T | null {
+export function weighted<T>(w: World, items: { v: T; wt: number }[]): T | null {
   const total = items.reduce((t, i) => t + i.wt, 0);
   if (total <= 0) return null;
   let pick = w.rng.next() * total;
@@ -130,7 +134,7 @@ export function moneyScale(w: World): number {
 }
 
 /** Round to a tidy amount ($10s, $50s or $100s). */
-function tidy(v: number): number {
+export function tidy(v: number): number {
   const a = Math.abs(v), step = a < 1000 ? 10 : a < 10000 ? 50 : 100;
   return Math.sign(v) * Math.round(a / step) * step;
 }
@@ -141,7 +145,7 @@ function who(r?: Room): string {
   if (!t) return 'your tenant';
   return `the ${t.id === 'retirees' ? 'retired couple' : t.name.toLowerCase()}`;
 }
-function place(r?: Room): string {
+export function place(r?: Room): string {
   if (!r) return 'the tower';
   if (r.kind === 'lobby') return 'the lobby';
   return `the ${ROOMS[r.kind].name} on ${levelName(r.level)}`;
@@ -165,7 +169,7 @@ export function hourly(w: World) {
   if (s.mods.some((m) => m.until <= w.t)) { s.mods = s.mods.filter((m) => m.until > w.t); w.stateVersion++; }
   for (const f of s.followUps.filter((f) => f.t <= w.t)) followUp(w, f);
   s.followUps = s.followUps.filter((f) => f.t > w.t);
-  if (s.pending || w.t < s.nextT) return;
+  if (s.pending || w.t < s.nextT || s.crises.length) return;
   const h = hourOf(w.t);
   if (h < EVENTS.HOURS[0] || h >= EVENTS.HOURS[1]) return;
   start(w);
@@ -198,6 +202,16 @@ export function start(w: World, only?: string): boolean {
   return true;
 }
 
+/** What the card's header shows: an event's or an emergency's emoji, title and tag. */
+export function cardHead(p: PendingEvent): { emoji: string; title: string; tag: string } | null {
+  if (p.crisis !== undefined) {
+    const d = EMERGENCY_DEFS.find((e) => e.id === p.id);
+    return d ? { emoji: d.emoji, title: d.title, tag: 'Emergency' } : null;
+  }
+  const d = byId(p.id);
+  return d ? { emoji: d.emoji, title: d.title, tag: d.kind } : null;
+}
+
 /** Can the player afford this option? */
 export function canChoose(w: World, i: number): boolean {
   const c = w.incidents.pending?.choices[i];
@@ -208,6 +222,7 @@ export function canChoose(w: World, i: number): boolean {
 export function choose(w: World, i: number) {
   const s = w.incidents, p = s.pending;
   if (!p || p.result || !canChoose(w, i)) return;
+  if (p.crisis !== undefined) { emergencies.choose(w, p, i); return; }
   const def = byId(p.id), c = def?.choices[i];
   if (!def || !c) { s.pending = undefined; return; }
   const cost = p.choices[i].cost;

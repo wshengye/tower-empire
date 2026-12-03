@@ -1,3 +1,4 @@
+import type { Crew, CrisisKind } from '../data/emergencies';
 import type { RoomKind } from '../data/rooms';
 import type { TransportKind } from '../data/transport';
 
@@ -122,8 +123,8 @@ export interface Transport {
   builtCost: number;
 }
 
-/** Staff work in a business you run; cleaners clean (in-house or on contract). */
-export type PersonKind = 'worker' | 'resident' | 'visitor' | 'staff' | 'cleaner';
+/** Staff work in a business you run; cleaners clean (in-house or on contract); responders come to emergencies. */
+export type PersonKind = 'worker' | 'resident' | 'visitor' | 'staff' | 'cleaner' | 'responder';
 export type ArrivalMode = 'walk' | 'car' | 'metro';
 
 export type Leg =
@@ -196,6 +197,8 @@ export interface Person {
   task?: number;
   /** The mystery shopper (a visitor; not saved). */
   critic?: boolean;
+  /** Responders: which crew they're with (not saved; they come and go with the emergency). */
+  crew?: Crew;
 }
 
 // ───────────────────────── reviews ─────────────────────────
@@ -242,10 +245,13 @@ export interface Mod {
   value: number;
   until: number;
   label: string;
-  /** One room, or a group: every home and office, every home, every office, or one floor's tenants. */
+  /** One room, or a group: every home and office, every home, every office, one floor's tenants,
+   *  the tenants on a floor and the floors either side of it ('near'), or every shop and venue. */
   roomId?: number;
-  scope?: 'tenants' | 'homes' | 'offices' | 'floor';
+  scope?: 'tenants' | 'homes' | 'offices' | 'floor' | 'near' | 'venues';
   level?: number;
+  /** Lasts as long as this emergency does. */
+  crisis?: number;
 }
 
 /** An event card waiting for the player's decision (saved, so a reload doesn't skip it). */
@@ -257,8 +263,12 @@ export interface PendingEvent {
   /** Money multiplier fixed when the card appeared. */
   scale: number;
   text: string;
-  choices: { label: string; hint: string; cost: number }[];
+  choices: { label: string; hint: string; cost: number; /** Emergencies: which response in the data this is. */ ref?: number }[];
   focus?: { level: number; x: number };
+  /** An emergency card: the live emergency it's about. */
+  crisis?: number;
+  /** A line under the options (e.g. a room that would help next time). */
+  tip?: string;
   /** Filled in once a choice is made: what happened (or "we'll see"). */
   result?: { text: string; lines: string[]; later?: boolean };
 }
@@ -273,6 +283,48 @@ export interface IncidentState {
   followUps: FollowUp[];
   /** Recent event ids (not repeated for a while). */
   recent: string[];
+  /** When the next emergency may start, and the ones playing out now. */
+  crisisT: number;
+  crises: Crisis[];
+}
+
+/** An emergency playing out on the tower (saved). Times are sim seconds. */
+export interface Crisis {
+  id: number;
+  kind: CrisisKind;
+  start: number;
+  /** The room it's in (fire, burst pipe, trouble). */
+  roomId?: number;
+  /** A jammed lift: its transport id and car, and how many people were inside. */
+  bank?: number;
+  car?: number;
+  trapped?: number;
+  /** The room the crew walks to, and where they're drawn at work (level, metres). */
+  spot: number;
+  work: { level: number; x: number };
+  /** Money multiplier fixed when it started. */
+  scale: number;
+  /** Your choice (a response index) and how it'll go (an outcome index); unset while the card is up. */
+  choice?: number;
+  outcome?: number;
+  /** The crew on the job, the room they came from (your own team), and how long they need once there (game minutes). */
+  crew?: Crew;
+  base?: number;
+  workM?: number;
+  /** Call-out crews walk in at spawnT; they're late after dueT; they got there at arrivedT and finish at fixT. */
+  spawnT?: number;
+  dueT?: number;
+  arrivedT?: number;
+  fixT?: number;
+  /** Nobody sent: it ends (or gets worse) at this time. */
+  selfT?: number;
+  /** The first try didn't work and someone else was called in. */
+  escalated?: boolean;
+  /** Repair bill so far (unscaled dollars), and call-out fees paid. */
+  damage: number;
+  fees: number;
+  /** The crew's people (not meaningful after a reload; respawned then). */
+  pids: number[];
 }
 
 /** The mystery shopper's visit in progress (not saved: a reload sends a fresh shopper). */

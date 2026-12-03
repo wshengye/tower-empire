@@ -101,6 +101,8 @@ ASSETS = {
     "metro_station": A("rooms.metro_station", "room", 15000, (48, 3.7, 8), thumb=True, cam=METRO_CAM),
     # economy update rooms (one module per batch; W = tiles x 2)
     "janitor":         A("rooms_homes.janitor", "room", 15000, (4, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "maintenance":     A("rooms_service.maintenance", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "security":        A("rooms_service.security", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
     "apt_studio":      A("rooms_homes.apt_studio", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "apt_1bed":        A("rooms_homes.apt_1bed", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "apt_3bed":        A("rooms_homes.apt_3bed", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM),

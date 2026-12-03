@@ -297,7 +297,7 @@ function recordTrip(w: World, p: Person, a: Agent) {
         - Math.max(0, dur - BALANCE.TRIP_LONG_S) * BALANCE.TRIP_LONG_PENALTY));
   if (p.critic) reviews.onTrip(w, p, a, score);
   if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, score - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return; }
-  if (p.kind === 'staff' || p.kind === 'cleaner') return;
+  if (p.kind === 'staff' || p.kind === 'cleaner' || p.kind === 'responder') return;
   const base = baseRoom(w, p);
   if (base) base.tripScore += (score - base.tripScore) * BALANCE.TRIP_EMA;
 }
@@ -391,8 +391,25 @@ export function finishExit(w: World, p: Person) {
     if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
     p.parkedAt = undefined;
   }
-  if (p.kind === 'visitor' || p.contract) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); }
+  if (p.kind === 'visitor' || p.contract || p.kind === 'responder') { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
   else if (p.pending && !p.pending.startsWith('metro')) p.pending = undefined;
+}
+
+/** Put someone straight into a room, wherever they were (an emergency crew that got stuck on the way). */
+export function placeIn(w: World, p: Person, r: Room) {
+  detachAgent(w, p);
+  leavePlace(w, p);
+  enterRoom(w, p, r);
+}
+
+/** Customers leave a venue now (a fire, a power cut) and move on. Staff stay to help. */
+export function evacuate(w: World, r: Room) {
+  for (const p of [...w.persons.values()]) {
+    if (p.where !== 'room' || p.roomId !== r.id) continue;
+    if (p.kind === 'responder' || p.kind === 'staff' || p.kind === 'cleaner') continue;
+    if (p.critic) reviews.onTurnedAway(w, r, 'closed');
+    afterVenue(w, p, [{ level: r.level, x: roomPoint(r, p.id), cost: 0 }], r.id);
+  }
 }
 
 /** Recompute a moving person's route from where they are now. */

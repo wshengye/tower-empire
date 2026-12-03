@@ -49,6 +49,7 @@ export class AudioBridge {
   /** A tower event (from World.on) that might make a sound. */
   onWorldEvent(type: string, payload: unknown) {
     if (type === 'starUp') this.queue('starUp');
+    else if (type === 'event' && (payload as { crisis?: number }).crisis !== undefined) this.queue('warning');
     else if (type === 'notice') {
       const n = payload as Notice;
       if (n.level === 'warn' || n.level === 'bad') this.queue('warning');

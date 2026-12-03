@@ -6,6 +6,7 @@
  *   then reverse. Idle cars return to their home floor.
  */
 import { BALANCE } from '../data/balance';
+import { EMERGENCY } from '../data/emergencies';
 import { TRANSPORT, type TransportDef } from '../data/transport';
 import type { Transport } from './types';
 import type { World } from './world';
@@ -29,6 +30,8 @@ export interface Car {
   /** Times the doors re-opened at the current floor. */
   reopened: number;
   lastLevel: number;
+  /** Jammed (an emergency): it doesn't move or open until it's fixed. */
+  broken?: boolean;
 }
 
 /** Cars brake this many times harder than they accelerate. */
@@ -51,6 +54,8 @@ export class LiftBank {
   servedToday = 0;
   private rebalanceT = 0;
   home = 0;
+  /** Share of normal speed (lower in a power cut, when the cars run on backup batteries). */
+  power = 1;
 
   constructor(public tr: Transport) {
     this.def = TRANSPORT[tr.kind];
@@ -123,9 +128,10 @@ export class LiftBank {
 
   /** Expected wait in sim seconds at a level (used by route planning). */
   estWait(level: number): number {
+    if (this.cars.length && this.cars.every((c) => c.broken)) return EMERGENCY.BROKEN_BANK_WAIT_S;
     const span = Math.max(1, this.tr.top - this.tr.bottom);
-    const cars = Math.max(1, this.cars.length);
-    const roundTrip = (2 * span) / this.def.speed + this.stops.length * 0.6 + 4;
+    const cars = Math.max(1, this.cars.filter((c) => !c.broken).length);
+    const roundTrip = (2 * span) / (this.def.speed * this.power) + this.stops.length * 0.6 + 4;
     const base = Math.max(2, roundTrip / (2 * cars));
     const q = this.queueLen(level);
     return 0.5 * base + 0.5 * Math.min(this.waitEMA, 120) + (q / (this.def.capacity * cars)) * roundTrip;
@@ -165,7 +171,8 @@ export class LiftBank {
   }
 
   private eta(c: Car, level: number, dir: number): number {
-    const sp = this.def.speed;
+    if (c.broken) return Infinity;
+    const sp = this.def.speed * this.power;
     let t: number;
     if (c.state === 'idle' || c.dir === 0) {
       t = Math.abs(c.pos - level) / sp;
@@ -189,7 +196,7 @@ export class LiftBank {
     const rebalance = this.rebalanceT > 3;
     if (rebalance) this.rebalanceT = 0;
     for (const [k, ci] of this.assign) {
-      if (ci >= 0 && !rebalance) continue;
+      if (ci >= 0 && !rebalance && !this.cars[ci]?.broken) continue;
       const level = keyLevel(k), dir = keyDir(k);
       let best = -1, bt = Infinity;
       for (const c of this.cars) {
@@ -213,7 +220,7 @@ export class LiftBank {
     // don't keep re-opening for latecomers once we have people aboard
     if (atFloor && c.riders.length && c.reopened >= 1) reqs = reqs.filter((r) => !(r.hall && r.level === L));
     const moving = c.state === 'move' && c.v > 0.05 && c.dir !== 0;
-    const stopDist = moving ? (c.v * c.v) / (2 * this.def.accel * BRAKE) : 0;
+    const stopDist = moving ? (c.v * c.v) / (2 * this.def.accel * this.power * BRAKE) : 0;
     const canStop = (l: number) => !moving || (l - c.pos) * c.dir >= stopDist - c.v * 0.25 - 0.05;
     if (!reqs.length) return moving ? this.brakeTarget(c, stopDist) : null;
     if (c.dir === 0) {
@@ -266,6 +273,7 @@ export class LiftBank {
 
   private updateCar(c: Car, dt: number, w: World) {
     const def = this.def;
+    if (c.broken) { c.v = 0; c.door = Math.max(0, c.door - dt / Math.max(0.2, def.doorS)); return; }
     const doorTarget = c.state === 'doors' || c.state === 'board' ? 1 : 0;
     c.door += Math.sign(doorTarget - c.door) * Math.min(Math.abs(doorTarget - c.door), dt / Math.max(0.2, def.doorS));
     switch (c.state) {
@@ -317,8 +325,9 @@ export class LiftBank {
     const d = target - c.pos;
     const ad = Math.abs(d);
     if (ad < 0.001) { c.pos = target; c.v = 0; return true; }
-    const vStop = Math.sqrt(2 * this.def.accel * BRAKE * ad);
-    c.v = Math.min(c.v + this.def.accel * dt, this.def.speed, vStop);
+    const accel = this.def.accel * this.power;
+    const vStop = Math.sqrt(2 * accel * BRAKE * ad);
+    c.v = Math.min(c.v + accel * dt, this.def.speed * this.power, vStop);
     const step = Math.max(c.v, 0.08) * dt;
     if (step >= ad) { c.pos = target; c.v = 0; return true; }
     c.pos += Math.sign(d) * step;

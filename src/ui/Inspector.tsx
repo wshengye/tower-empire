@@ -18,6 +18,9 @@ import * as units from '../sim/units';
 import { AmenitySection, UpgradeSection } from './UnitView';
 import { CleanSection, JanitorSection } from './CleaningView';
 import { CLEANING } from '../data/cleaning';
+import { CREWS } from '../data/emergencies';
+import * as emergencies from '../sim/emergencies';
+import { CrewRoomSection, CrisisCallout } from './EventView';
 import { tenantsFor } from '../data/tenants';
 
 const fmtH = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
@@ -33,7 +36,9 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const run = business.isRun(r);
   const inHours = venue && business.withinHours(r, h, w.t);
   const problem = run ? business.staffingProblem(w, r) : null;
+  const crisis = w.incidents.crises.find((c) => c.roomId === r.id);
   const status = r.noAccess && !isHall(r.kind) ? { t: 'No access', c: 'bad' }
+    : crisis ? { t: emergencies.defOf(crisis.kind).title.replace(/!$/, ''), c: 'bad' }
     : r.status === 'vacant' ? (r.closed ? { t: 'Not leasing', c: 'mid' } : { t: 'For lease', c: 'mid' })
     : run && r.closed ? { t: 'Closed by you', c: 'mid' }
     : run && problem ? { t: 'Short-staffed', c: 'bad' }
@@ -58,6 +63,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         <span class={`pill ${status.c}`}>{status.t}</span>
       </div>
       {r.noAccess && !isHall(r.kind) && <div class="callout bad">No route from the street. Connect this floor to the lobby with stairs or a lift.</div>}
+      <CrisisCallout w={w} r={r} />
       <BusinessSection w={w} r={r} />
       {run && <RunTabs w={w} r={r} />}
       {(tenant || venue) && !run && (
@@ -72,6 +78,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       )}
       {tenant && <AmenitySection w={w} r={r} />}
       {r.kind === 'janitor' && <JanitorSection w={w} r={r} />}
+      {(r.kind === 'maintenance' || r.kind === 'security') && <CrewRoomSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
         {now && <div><span>Right now</span><b>{now}</b></div>}
@@ -262,7 +269,7 @@ function PersonView({ w, p }: { w: World; p: Person }) {
   const work = p.work !== undefined ? w.rooms.get(p.work) : undefined;
   const base = work ?? home;
   const job = p.kind === 'staff' && p.job !== undefined ? w.staff.get(p.job) : undefined;
-  const kind = p.critic ? `Mystery shopper${w.critic ? ` · ${w.critic.paper}` : ''}` : p.kind === 'staff' ? `${job && work ? (business.role(work, job.role)?.name ?? 'Staff') : 'Staff'} at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}`
+  const kind = p.crew ? crewTitle(p) : p.critic ? `Mystery shopper${w.critic ? ` · ${w.critic.paper}` : ''}` : p.kind === 'staff' ? `${job && work ? (business.role(work, job.role)?.name ?? 'Staff') : 'Staff'} at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}`
     : p.kind === 'cleaner' ? (p.contract ? 'Contract cleaner' : `Cleaner, based at ${work ? levelName(work.level) : '—'}`)
     : p.kind === 'worker' ? `Works at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}` : p.kind === 'resident' ? `Lives at ${home ? `${levelName(home.level)}` : '—'}${p.commuter ? ' · commutes out' : ''}` : 'Visitor';
   const waited = p.ag ? p.ag.waited + (p.ag.phase === 'wait' ? w.t - p.ag.waitSince : 0) : 0;
@@ -304,8 +311,15 @@ function CriticNotes({ w }: { w: World }) {
   );
 }
 
+/** "Fire brigade", "Maintenance crew", "Police"… */
+function crewTitle(p: Person): string {
+  const n = CREWS[p.crew!].name.replace(/^(the|your) /, '');
+  return n.charAt(0).toUpperCase() + n.slice(1);
+}
+
 function personNow(w: World, p: Person): string {
   if (p.kind === 'cleaner') { const a = cleaning.activity(w, p); if (a) return a; }
+  if (p.kind === 'responder') { const a = emergencies.activity(w, p); if (a) return a; }
   return activity(w, p);
 }
 
