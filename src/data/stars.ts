@@ -40,7 +40,7 @@ export const STAR_RANKS: StarRank[] = [
     stars: 2, title: 'Rising Tower',
     requirements: [
       { label: 'Reach level 5', level: 5 },
-      { label: 'Population 300', population: 300 },
+      { label: 'Population 200', population: 200 },
       { label: 'Visitors a day 100', visitorsPerDay: 100 },
       { label: 'Average satisfaction 50+', avgSatisfaction: 50 },
       { label: 'Mystery shopper review 2.5★+', review: 2.5 },

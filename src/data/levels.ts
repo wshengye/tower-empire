@@ -19,6 +19,15 @@
  *     and data/transport.ts.
  *   • `xp` is the total from the start, so each level's number must be bigger than the one before
  *     (a star-up level repeats the one before it).
+ *
+ * PACING (the rule: by a tier's last level, the next star should be within reach)
+ *   Tuned with a bot that plays a sensible game (2 offices : 1 home, venues, lift cars as needed):
+ *   • ★1: about 650 XP on day 1 (the starting money fills ~50 units), then ~70 a day. Level 3 by the
+ *     end of day 1, level 4 around day 6, level 5 around day 12 — when ★2's checklist is met.
+ *     ★2 came on day 15.
+ *   • ★2: ~100–300 XP a day as the tower grows; levels 7–10 spread over roughly days 20–50.
+ *   • ★3 and up are estimates (about 700–900 XP a day once profit XP hits its cap), set low enough
+ *     that the level shouldn't be what holds a promotion back. Retune once they've been play-tested.
  */
 import type { RoomKind } from './rooms';
 import type { TransportKind } from './transport';
@@ -38,18 +47,19 @@ export interface LevelDef {
 
 /** Where XP comes from. */
 export const XP = {
-  /** A tenant signs a lease: a home, an office, a shop or a venue. */
-  TENANT: 20,
+  /** A tenant signs a lease: a home, an office, a shop or a venue. (Kept small: the starting money
+   *  fills ~50 units on day 1, and a big tenant bonus would hand out the whole first tier at once.) */
+  TENANT: 10,
   /** The first of each kind of room or transport you build. */
   FIRST_BUILD: 15,
   /** A getting-started step done. */
   GOAL: 20,
   /** At midnight: 1 XP per this many dollars of the day's profit … */
-  PROFIT_PER: 100,
+  PROFIT_PER: 50,
   /** … up to this much a day. */
   PROFIT_MAX: 400,
   /** At midnight: 1 XP per this many visitors that day. */
-  VISITORS_PER: 10,
+  VISITORS_PER: 5,
   /** A review: this many XP for each star it gave. */
   REVIEW_PER_STAR: 20,
   /** An emergency dealt with. */
@@ -61,28 +71,28 @@ export const XP = {
 export const LEVELS: LevelDef[] = [
   // ★1 Startup Tower
   { level: 1, xp: 0, star: 1, unlocks: ['lobby', 'stairs', 'liftStd', 'officeSmall', 'aptStudio', 'cafe'] },
-  { level: 2, xp: 50, star: 1, unlocks: ['convenience', 'janitor'] },
-  { level: 3, xp: 150, star: 1, unlocks: ['apt1Bed', 'bubbleTea'] },
-  { level: 4, xp: 320, star: 1, unlocks: ['office', 'bakery'] },
-  { level: 5, xp: 600, star: 1, unlocks: ['apartment', 'fastFood', 'laundromat'] },
+  { level: 2, xp: 100, star: 1, unlocks: ['convenience', 'janitor'] },
+  { level: 3, xp: 450, star: 1, unlocks: ['apt1Bed', 'bubbleTea'] },
+  { level: 4, xp: 900, star: 1, unlocks: ['office', 'bakery'] },
+  { level: 5, xp: 1350, star: 1, unlocks: ['apartment', 'fastFood', 'laundromat'] },
   // ★2 Rising Tower
-  { level: 6, xp: 600, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark'] },
-  { level: 7, xp: 1000, star: 2, unlocks: ['restaurant', 'florist', 'shop'] },
-  { level: 8, xp: 1500, star: 2, unlocks: ['apt3Bed', 'officeExec', 'liftService'] },
-  { level: 9, xp: 2100, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon'] },
-  { level: 10, xp: 2800, star: 2, unlocks: ['substation', 'waterPumps', 'commsRoom', 'escalator'] },
+  { level: 6, xp: 1350, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark'] },
+  { level: 7, xp: 2400, star: 2, unlocks: ['restaurant', 'florist', 'shop'] },
+  { level: 8, xp: 4000, star: 2, unlocks: ['apt3Bed', 'officeExec', 'liftService'] },
+  { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon'] },
+  { level: 10, xp: 8500, star: 2, unlocks: ['substation', 'waterPumps', 'commsRoom', 'escalator'] },
   // ★3 City Landmark
-  { level: 11, xp: 2800, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym'] },
-  { level: 12, xp: 3800, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom'] },
-  { level: 13, xp: 5000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar'] },
-  { level: 14, xp: 6400, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare'] },
-  { level: 15, xp: 8000, star: 3, unlocks: ['securityHq', 'arcade', 'karaoke', 'foodCourt'] },
+  { level: 11, xp: 8500, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym'] },
+  { level: 12, xp: 12000, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom'] },
+  { level: 13, xp: 16000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar'] },
+  { level: 14, xp: 21000, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare'] },
+  { level: 15, xp: 27000, star: 3, unlocks: ['securityHq', 'arcade', 'karaoke', 'foodCourt'] },
   // ★4 Supertall
-  { level: 16, xp: 8000, star: 4, starUp: true, unlocks: ['hotelSuite', 'conferenceRoom', 'electronics'] },
-  { level: 17, xp: 10000, star: 4, unlocks: ['penthouse', 'officeHq', 'supermarket'] },
-  { level: 18, xp: 12500, star: 4, unlocks: ['fineDining', 'steakhouse', 'koreanBbq'] },
-  { level: 19, xp: 15500, star: 4, unlocks: ['spa', 'cinema'] },
-  { level: 20, xp: 19000, star: 4, unlocks: ['rooftopBar', 'ballroom'] },
+  { level: 16, xp: 27000, star: 4, starUp: true, unlocks: ['hotelSuite', 'conferenceRoom', 'electronics'] },
+  { level: 17, xp: 33000, star: 4, unlocks: ['penthouse', 'officeHq', 'supermarket'] },
+  { level: 18, xp: 40000, star: 4, unlocks: ['fineDining', 'steakhouse', 'koreanBbq'] },
+  { level: 19, xp: 48000, star: 4, unlocks: ['spa', 'cinema'] },
+  { level: 20, xp: 57000, star: 4, unlocks: ['rooftopBar', 'ballroom'] },
   // ★5 Megatall: event venues and attractions arrive with Milestone 4
 ];
 

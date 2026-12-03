@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 18,
+    date: '3 Dec 2026',
+    title: 'A smoother climb to ★2',
+    items: [
+      '★2 now needs 200 people instead of 300.',
+      'Levels are spread out: instead of reaching level 5 on your first day, each level arrives every few days, and level 5 comes about when the rest of ★2 is in reach.',
+      'Daily profit and visitors now earn more XP, and each new tenant a little less.',
+    ],
+  },
+  {
     id: 17,
     date: '3 Dec 2026',
     title: 'Levels and unlocks',

@@ -67,13 +67,13 @@ describe('XP and levelling up', () => {
     const w = fresh();
     const ups: number[] = [];
     w.on((type, payload) => { if (type === 'levelUp') ups.push(payload as number); });
-    progress.gain(w, 160, 'test');
+    progress.gain(w, LEVELS[2].xp + 10, 'test');
     expect(w.level).toBe(3);
     expect(ups).toEqual([2, 3]);
     expect(progress.unlocked(w, 'apt1Bed')).toBe(true);
     expect(progress.unlocked(w, 'office')).toBe(false);
     expect(w.notices[0].text).toMatch(/Level 3! New: 1-Bed Apartment, Bubble Tea Bar/);
-    progress.gain(w, 5000, 'test');
+    progress.gain(w, LEVELS[9].xp, 'test');
     expect(w.level).toBe(5); // ★2 needed for level 6
     const b = progress.bar(w);
     expect(b.waitingForStar).toBe(2);

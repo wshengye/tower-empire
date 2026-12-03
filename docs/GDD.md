@@ -127,7 +127,7 @@ If satisfaction stays below 30 for 3 days, the tenant gives notice and moves out
 | Rank | Requirements | Unlocks |
 |---|---|---|
 | ★1 | start | lobby, office, apartment, café, stairs, standard lift |
-| ★2 | population 300, average satisfaction ≥ 50 | restaurant, shop, car park, escalator, express lift, 40 floors |
+| ★2 | level 5, population 200, 100 visitors a day, average satisfaction ≥ 50, a 2.5★ review | restaurant, shop, car park, escalator, express lift, 40 floors |
 | ★3 | population 1,000, 2+ food types, car park, average satisfaction ≥ 55 | food court, metro, sky lobby, 60 floors |
 | ★4 | population 3,000, metro, hotel *(M2)*, security *(M3)* | hotel, venues, 100 floors |
 | ★5 | population 6,000, an event venue, utilities *(M3)* | attractions, drone pads, twin tower |
