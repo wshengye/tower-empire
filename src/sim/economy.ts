@@ -113,10 +113,15 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
   if (business.isRun(r)) {
     return business.runSat(w, r);
   } else if (isVenue(r.kind)) {
-    const target = def.targetCustomers ?? 30;
-    const cust = r.customersYesterday || r.customersToday;
-    const health = 20 + 80 * Math.min(1.25, cust / target);
-    parts.push({ label: `Customers (${cust} / ${target} wanted)`, value: Math.round(health) });
+    // outdoor places: fewer customers expected in a quiet season or bad weather, none on a day it was shut
+    const expect = seasons.outdoorExpect(w, r.kind);
+    if (expect <= 0) parts.push({ label: 'Shut yesterday (season or weather): no complaints', value: 80 });
+    else {
+      const target = Math.max(1, Math.round((def.targetCustomers ?? 30) * expect));
+      const cust = r.customersYesterday || r.customersToday;
+      const health = 20 + 80 * Math.min(1.25, cust / target);
+      parts.push({ label: `Customers (${cust} / ${target} wanted${expect < 1 ? ', a quiet day outdoors' : ''})`, value: Math.round(health) });
+    }
     if (tier.sat) parts.push({ label: `Rent: ${tier.name}`, value: Math.round(tier.sat * 0.5) });
     const dirty = cleaning.roomPenalty(r.dirt ?? 0);
     if (dirty) parts.push({ label: 'Dirty', value: -dirty });

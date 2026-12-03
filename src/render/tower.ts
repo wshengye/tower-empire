@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALANCE } from '../data/balance';
 import { CREWS, type Crew } from '../data/emergencies';
-import { ROOMS, isFunctionRoom, isPlant, isHall, isHome, isHotelRoom, isOperated, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isPlant, isHall, isHome, isHotelRoom, isOperated, isOutdoor, isVenue, needsSky, type RoomKind } from '../data/rooms';
 import * as functions from '../sim/functions';
 import { TRANSPORT } from '../data/transport';
 import { hash } from '../sim/rng';
@@ -15,7 +15,8 @@ import * as business from '../sim/business';
 import type { Person, Room } from '../sim/types';
 import type { World } from '../sim/world';
 import { glow, loadModel, patchEmissive, type Model, type Part } from './assets';
-import { cityGlow } from './environment';
+import { cityGlow, tintLeaves } from './environment';
+import type { SeasonId } from '../data/seasons';
 import { InstancedModel } from './instanced';
 import { HOUR, hourOf } from '../sim/time';
 import { cleanerPose, eventStaffTags, homePool, kidPose, kidSpots, KID_SCALE, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, waitPose, type Anchor, type Pose } from './roomlife';
@@ -98,6 +99,7 @@ export class TowerView {
   group = new THREE.Group();
   private structure = new THREE.Group();
   private rooms = new Map<string, InstancedModel>();
+  private leavesKey = '';
   private models = new Map<string, Model>();
   private crown?: InstancedModel;
   private shaft?: InstancedModel;
@@ -346,8 +348,8 @@ export class TowerView {
       ivs.sort((p, q) => p[0] - q[0]);
       const merged: [number, number][] = [];
       for (const iv of ivs) { const last = merged[merged.length - 1]; if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]); else merged.push([...iv]); }
-      // open sky over rooms that need it (a Drone Port's pad, the Sky Pavilion's glass canopy): no roof slab there
-      const openSky = (x: number) => { const r = w.roomAt(b - 1, x); return !!r && ROOMS[r.kind].floorRule === 'roof' && !w.hasSlab(b, x); };
+      // open sky over rooms that need it (a Drone Port's pad, the Sky Pavilion's glass canopy, terraces, the plaza): no roof slab there
+      const openSky = (x: number) => { const r = w.roomAt(b - 1, x); return !!r && needsSky(r.kind) && !w.hasSlab(b, x); };
       for (const [m0, m1] of merged) {
         let x0 = m0;
         while (x0 < m1) {
@@ -373,8 +375,10 @@ export class TowerView {
           if (!empty && run >= 0) { walls.push(box(run * T, x * T, l * F, l * F + ROOM_H, -D - 0.2, -D)); run = -1; }
         }
         if (l >= 0) {
-          clad.push(box(s0 * T - 0.5, s0 * T, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
-          clad.push(box(s1 * T, s1 * T + 0.5, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
+          // the cladding at each end of the floor (not beside an open-air terrace or plaza: those have low railings)
+          const open = (x: number) => { const k = g?.[x] ? w.rooms.get(g[x])?.kind : undefined; return !!k && isOutdoor(k); };
+          if (!open(s0)) clad.push(box(s0 * T - 0.5, s0 * T, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
+          if (!open(s1 - 1)) clad.push(box(s1 * T, s1 * T + 0.5, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
         }
       }
     }
@@ -397,13 +401,22 @@ export class TowerView {
     const geos: THREE.BufferGeometry[] = [];
     for (const [l, s] of w.strips) {
       if (l < 0) continue;
-      for (const [s0, s1] of segsOf(s)) {
-        const wdt = (s1 - s0) * T;
-        const g = new THREE.PlaneGeometry(wdt, F);
-        g.translate(s0 * T + wdt / 2, l * F + F / 2, WK + 0.05);
-        const uv = g.attributes.uv;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, (s0 * T + uv.getX(i) * wdt) / (8 * T), (l + uv.getY(i)) / 16);
-        geos.push(g);
+      for (const [a0, a1] of segsOf(s)) {
+        // glass across the floor, with gaps where an open-air terrace or plaza is
+        let s0 = a0;
+        while (s0 < a1) {
+          const open = (x: number) => { const k = w.roomAt(l, x)?.kind; return !!k && isOutdoor(k); };
+          if (open(s0)) { s0++; continue; }
+          let s1 = s0;
+          while (s1 < a1 && !open(s1)) s1++;
+          const wdt = (s1 - s0) * T;
+          const g = new THREE.PlaneGeometry(wdt, F);
+          g.translate(s0 * T + wdt / 2, l * F + F / 2, WK + 0.05);
+          const uv = g.attributes.uv;
+          for (let i = 0; i < uv.count; i++) uv.setXY(i, (s0 * T + uv.getX(i) * wdt) / (8 * T), (l + uv.getY(i)) / 16);
+          geos.push(g);
+          s0 = s1;
+        }
       }
     }
     if (!geos.length) { this.facade = undefined; return; }
@@ -442,6 +455,8 @@ export class TowerView {
     for (const im of this.rooms.values()) im.begin();
     this.crown?.begin(); this.shaft?.begin(); this.maglevShaft?.begin(); this.stairs?.begin(); this.escalator?.begin();
     const s0 = w.strips.get(0);
+    // the street: past the ends of the ground floor, or out on the plaza (the lobby has its doors there)
+    const outside = (x: number) => { if (!s0 || x < s0.x0 || x >= s0.x1) return true; const k = w.roomAt(0, x)?.kind; return !!k && isOutdoor(k); };
     const h = hourOf(w.t);
     const moods: { r: Room; mood: RoomMood }[] = [];
     // emergencies: a power cut puts every room on emergency lighting; a fire lights its room orange
@@ -460,12 +475,12 @@ export class TowerView {
         // lifts and stairs stand on lobby tiles — their models replace the lobby there
         const tr = w.transportAt(r.level, r.x);
         if (tr && TRANSPORT[tr.kind].isLift) continue;
-        if (r.kind === 'lobby' && s0 && (r.x === s0.x0 || r.x === s0.x1 - 1)) asset = 'lobby_entrance';
+        if (r.kind === 'lobby' && s0 && (outside(r.x - 1) || outside(r.x + 1))) asset = 'lobby_entrance';
       }
       const im = this.rooms.get(asset);
       if (!im) continue;
       tmpM.makeTranslation(r.x * T, r.level * F, 0);
-      if (asset === 'lobby_entrance' && s0 && r.x === s0.x1 - 1) {
+      if (asset === 'lobby_entrance' && s0 && outside(r.x + 1) && !outside(r.x - 1)) {
         // mirror the right-hand entrance
         tmpM.makeScale(-1, 1, 1).premultiply(new THREE.Matrix4().makeTranslation((r.x + 1) * T, r.level * F, 0));
       }
@@ -479,7 +494,7 @@ export class TowerView {
           for (let x = s0; x < s1; x++) {
             if (w.hasSlab(l + 1, x)) continue;
             const k = w.roomAt(l, x)?.kind;
-            if (k === 'dronePort' || k === 'skyPavilion') continue; // a landing pad or the glass crown has no parapet
+            if (k && needsSky(k)) continue; // a landing pad, the glass crown, a terrace or the plaza has no parapet
             tmpM.makeTranslation((x + 0.5) * T, (l + 1) * F, WK - 0.35);
             this.crown.add(tmpM, this.crownColor);
           }
@@ -556,6 +571,15 @@ export class TowerView {
   handleWorld(side: 'left' | 'right'): THREE.Vector3 | null {
     const h = side === 'left' ? this.build.handleL : this.build.handleR;
     return h.visible ? h.position : null;
+  }
+
+  /** Trees in open-air rooms (the Pocket Park, the Terrace Garden) follow the seasons like the street trees. */
+  setSeason(id: SeasonId) {
+    const key = `${id}|${this.rooms.size}`;
+    if (key === this.leavesKey) return;
+    this.leavesKey = key;
+    const open = new Set((Object.keys(ROOMS) as RoomKind[]).filter(isOutdoor).map((k) => ROOMS[k].asset));
+    for (const [asset, im] of this.rooms) if (open.has(asset)) tintLeaves(im.model.parts, id);
   }
 
   private updateFacade(view: View, night: number) {

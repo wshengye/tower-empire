@@ -1,5 +1,7 @@
 import { BALANCE } from '../data/balance';
-import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isPlant, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isGreenSpace, isHall, isHome, isHotelRoom, isOffice, isOperated, isOutdoor, isPlant, isTenantRoom, isVenue } from '../data/rooms';
+import { OutdoorSection } from './SeasonView';
+import * as seasons from '../sim/seasons';
 import { GeneratorSection, PlantSection, WasteSection } from './UtilitiesView';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
@@ -56,6 +58,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
     : r.status === 'vacant' ? (r.closed ? { t: 'Not leasing', c: 'mid' } : { t: 'For lease', c: 'mid' })
     : run && r.closed ? { t: 'Closed by you', c: 'mid' }
     : run && problem ? { t: 'Short-staffed', c: 'bad' }
+    : venue && (inHours || seasons.closedForSeason(w, r.kind)) && seasons.outdoorClosed(w, r.kind) ? { t: seasons.outdoorClosed(w, r.kind)!, c: 'mid' }
     : run && inHours && !business.isOpenNow(w, r, h) ? { t: 'Waiting for staff', c: 'mid' }
     : venue ? (inHours ? { t: 'Open', c: 'good' } : { t: 'Closed for the night', c: 'mid' })
     : { t: isOperated(r.kind) ? 'Operating' : 'Occupied', c: 'good' };
@@ -96,7 +99,8 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {hotelRoom && <HotelRoomSection w={w} r={r} />}
       {r.kind === 'frontDesk' && <FrontDeskSection w={w} r={r} />}
       {fnRoom && <FunctionRoomSection w={w} r={r} />}
-      {r.kind === 'skyGarden' && (
+      {isOutdoor(r.kind) && <OutdoorSection w={w} kind={r.kind} />}
+      {isGreenSpace(r.kind) && (
         <section>
           <h4>Green space</h4>
           <p class="small muted">Free for everyone. Homes and offices that can reach it within a few minutes count it as green space (families, retirees and big companies care most), and visitors who come for it spend money in your shops and restaurants.</p>

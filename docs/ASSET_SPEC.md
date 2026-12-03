@@ -95,6 +95,25 @@ stays mostly clear so people inside are visible. Generic signage only.
 | `karaoke` | 6 (12 m) | 2 private rooms behind glass with sofas and screens, small bar, disco-style lights |
 | `rooftop_bar` | 10 (20 m) | open-air: no ceiling, a pergola with string lights (`EMIT_warm`), planters, lounge seating, bar counter, low glass balustrade at the back against a sky backdrop |
 
+### Rooms — Milestone 8 outdoors (`W` × 8 m × 3.7 m, open-air)
+
+Open to the sky: no ceiling, no back or side walls, no painted backdrop, so the
+game's sky and skyline show through. Edges stay at 1.1 m or lower: a hedge, parapet
+or glass balustrade along the back (y 7.6–8), planters or glass returns at the side
+ends. Upper-floor rooms also get a slim `GLASS_rail` balustrade along the front
+(1.02 m tall); street-level plazas don't. Some element (lamp post, mast, pergola
+slats, roof ridge, truss tower) tops out at exactly 3.7 m. Code: `blender/tower_assets/rooms_outdoor.py`.
+Budget 15,000 tris (18,000 for `rooftop_pool` and `open_air_cinema`).
+
+| name | tiles (W) | contents |
+|---|---|---|
+| `pocket_park` | 6 (12 m) | street level: paving, a lawn with a picnic rug, 3 small trees (`leaves`), flower beds, 2 three-seat benches, 2 lamp posts with string lights (`EMIT_lamp`/`EMIT_warm`), drinking fountain, bike rack with a bicycle, low hedge along the back |
+| `market_stalls` | 6 (12 m) | street level: cobbles, 3 striped-awning stalls (fruit & veg, flowers, crafts) with sign boards and bulbs, crates, pumpkins, bunting between two front masts, low brick wall at the back |
+| `terrace_cafe` | 6 (12 m) | upper floor: timber deck, 6 bistro tables for 3 (back row under parasols), coffee cart with espresso machine, A-frame board, planters, olive tree, festoon lights on 4 corner posts, glass balustrade on 4 sides |
+| `terrace_garden` | 6 (12 m) | upper floor: raised corten planters with 2 trees and a built-in bench (`EMIT_warm` strip), decking path, slatted open pergola with vines and string lights over 2 sun loungers, path lights, glass balustrade |
+| `rooftop_pool` | 14 (28 m) | rooftop: raised tiled pool across the front-middle with a `GLASS_od_water` volume (floor 0.12, water surface 0.87, coping 0.95), underwater lights (`EMIT_od_pool`), raised teak sun deck behind it (top 0.95) with 8 loungers and 4 parasols, lifeguard chair at the left end, thatched cabana "POOL BAR" at the right end, shower, glass balustrade |
+| `open_air_cinema` | 16 (32 m) | rooftop: big screen (`EMIT_screen`) on two truss towers at the LEFT end facing +X (turned 20° toward the camera), turf with 3 rows of bean bags + 3 rows of deck chairs (36 seats), projector booth, popcorn cart, high tables, "OPEN AIR CINEMA" marquee with bulbs, festoon lights on posts |
+
 ### Tileable segments
 
 | name | tiles | contents |

@@ -160,6 +160,7 @@ export class Renderer {
     this.env.cloud = this.weather.cloud;
     this.env.flash = this.weather.flash;
     this.env.setSeason(seasons.seasonId(w));
+    this.tower.setSeason(seasons.seasonId(w));
     const { night } = this.env.update(hourOf(w.t), this.camera, this.target);
     this.night = night;
     this.env.updateSoil(w);

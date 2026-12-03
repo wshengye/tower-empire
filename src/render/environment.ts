@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { BALANCE } from '../data/balance';
 import type { World } from '../sim/world';
-import { loadModel, type Model } from './assets';
+import { loadModel, type Model, type Part } from './assets';
 import { InstancedModel } from './instanced';
 import { SEASONS, type SeasonId } from '../data/seasons';
 
@@ -249,13 +249,7 @@ export class Environment {
   setSeason(id: SeasonId) {
     if (!this.tree || this.leavesKey === id) return;
     this.leavesKey = id;
-    const c = SEASONS[id].leaves;
-    for (const p of this.tree.parts) {
-      if (!p.name.startsWith('leaves')) continue;
-      const m = p.material as THREE.MeshStandardMaterial;
-      m.visible = !!c;
-      if (c) m.color.set(p.name === 'leaves' ? c[0] : c[1]);
-    }
+    tintLeaves(this.tree.parts, id);
   }
 
   /** Update sky colours and lights for the time of day (greyer under cloud, white in a lightning flash). */
@@ -319,4 +313,15 @@ function mulberry(seed: number) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** The season's leaf colours on a model's parts named 'leaves*' (hidden in winter: bare branches). */
+export function tintLeaves(parts: Part[], id: SeasonId) {
+  const c = SEASONS[id].leaves;
+  for (const p of parts) {
+    if (!p.name.startsWith('leaves')) continue;
+    const m = p.material as THREE.MeshStandardMaterial;
+    m.visible = !!c;
+    if (c) m.color.set(p.name === 'leaves' ? c[0] : c[1]);
+  }
 }

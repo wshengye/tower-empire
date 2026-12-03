@@ -72,6 +72,13 @@ const VENUE_LIFE: Partial<Record<RoomKind, { home: string[]; spill?: string[]; h
   skyGarden: { home: ['stroll', 'bench', 'pond'], hop: true },
   expoHall: { home: ['booth', 'demo'], spill: ['aisle', 'queue', 'registration'], hop: true },
   skyArena: { home: ['table'], spill: ['dance', 'drinks', 'merch'] },
+  // outdoors: park and garden visitors stroll and sit; shoppers drift between stalls; swimmers and sunbathers
+  // swap between the pool and the loungers; film-goers take a deck chair and queue at the snack cart
+  pocketPark: { home: ['stroll', 'bench', 'lawn'], hop: true },
+  terraceGarden: { home: ['stroll', 'bench', 'lounger'], hop: true },
+  marketStalls: { home: ['stall'], hop: true },
+  rooftopPool: { home: ['swim', 'lounger'], spill: ['bar'], hop: true },
+  openAirCinema: { home: ['cinema'], spill: ['snacks'] },
 };
 
 /** Residents are asleep (in bed, not drawn, lights dimmed) between these hours. */

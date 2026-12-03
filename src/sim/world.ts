@@ -1,5 +1,5 @@
 import { BALANCE, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, needsSky, type RoomKind } from '../data/rooms';
 import { TRANSPORT, transportWidth, type TransportKind } from '../data/transport';
 import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
@@ -376,7 +376,7 @@ export class World {
       for (const [a, b] of newTiles(segsOf(this.strips.get(l)), segsOf(r))) {
         for (let x = a; x < b; x++) {
           const room = g[x] ? this.rooms.get(g[x]) : undefined;
-          if (room && ROOMS[room.kind].floorRule === 'roof') return `The ${ROOMS[room.kind].name} below needs open sky`;
+          if (room && needsSky(room.kind)) return `The ${ROOMS[room.kind].name} below needs open sky`;
         }
       }
     }
@@ -440,7 +440,7 @@ export class World {
         for (let i = x; i < x + def.tiles; i++) {
           if (level < 1 || !inGap(st, i)) return { ok: false, reason: 'Sky Bridges go across the open air between twin towers', cost: 0 };
           const below = this.roomAt(level - 1, i);
-          if (below && ROOMS[below.kind].floorRule === 'roof') return { ok: false, reason: `The ${ROOMS[below.kind].name} below needs open sky`, cost: 0 };
+          if (below && needsSky(below.kind)) return { ok: false, reason: `The ${ROOMS[below.kind].name} below needs open sky`, cost: 0 };
         }
         break;
       }
@@ -448,8 +448,12 @@ export class World {
         if (level < 1) return { ok: false, reason: 'Floor 1 and above', cost: 0 };
         for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(level + 1, i)) return { ok: false, reason: 'Needs open sky: nothing can be built above it', cost: 0 };
         break;
+      case 'plaza':
+        if (level !== 0) return { ok: false, reason: 'Street level only: the ground floor beside the tower', cost: 0 };
+        for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(1, i)) return { ok: false, reason: 'Needs open sky: build it beside the tower, where nothing is above', cost: 0 };
+        break;
     }
-    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
+    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street' && def.floorRule !== 'plaza') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
     const w = def.tiles;
     if (x < 0 || x + w > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
     const g = this.grid.get(level), tg = this.tgrid.get(level);

@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 23,
+    date: '3 Dec 2026',
+    title: 'Outdoors',
+    items: [
+      'Build out in the open: a Pocket Park or Market Stalls on the street beside your tower (★1), a Terrace Café or Terrace Garden on any roof or setback (★2), and a Rooftop Pool or Open-Air Cinema up top (★3). Look for the Outdoors headings in Build.',
+      'They follow the seasons: packed in summer, quiet in winter. From ★2 storms shut them for the day, rain cancels the open-air film, and the pool closes all winter.',
+      'Parks and terrace gardens count as green space for the homes and offices nearby, and their trees change with the seasons.',
+      'Fixed: staff of a business you run who were stuck in a long lift queue overnight no longer miss the whole next day.',
+    ],
+  },
+  {
     id: 22,
     date: '3 Dec 2026',
     title: 'Seasons',

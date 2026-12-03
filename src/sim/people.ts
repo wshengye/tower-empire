@@ -543,6 +543,13 @@ export function revalidateAgents(w: World) {
   }
 }
 
+/** Still more than an hour of today's shift left (staff: before closing; office workers: before home time)? */
+function worthComingIn(w: World, p: Person, r: Room): boolean {
+  const h = hourOf(w.t);
+  if (p.kind === 'staff') { const hrs = ROOMS[r.kind].hours; return !!hrs && h < hrs[1] - 1; }
+  return h < (tenantById(r.tenant)?.hours?.[1] ?? 17.5) - 1;
+}
+
 // ───────────────────────── venues ─────────────────────────
 function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: number, exclude?: number): { room: Room; cost: number } | null {
   const h = hourOf(w.t);
@@ -631,7 +638,7 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
     const room = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const job = p.job !== undefined ? w.staff.get(p.job) : undefined;
     const hrs = room ? ROOMS[room.kind].hours : undefined;
-    if (!room || !hrs || !job || room.closed || (weekend && ROOMS[room.kind].weekdaysOnly)) return;
+    if (!room || !hrs || !job || room.closed || (weekend && ROOMS[room.kind].weekdaysOnly) || seasons.outdoorClosed(w, room.kind, day)) return;
     const open = at(day, hrs[0]);
     if (job.trainingUntil && job.trainingUntil > open) return;
     let arr = open - r.range(0.6, 1) * HOUR; // in well before opening (the walk up can take a while)
@@ -698,7 +705,7 @@ export function placeBySchedule(w: World, p: Person) {
     const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const job = p.job !== undefined ? w.staff.get(p.job) : undefined;
     const hrs = r ? ROOMS[r.kind].hours : undefined;
-    if (r && hrs && job && !r.noAccess && !r.closed && !(weekend && ROOMS[r.kind].weekdaysOnly) && !(job.trainingUntil && job.trainingUntil > w.t) && h >= hrs[0] - 0.3 && h < hrs[1]) enterRoom(w, p, r);
+    if (r && hrs && job && !r.noAccess && !r.closed && !(weekend && ROOMS[r.kind].weekdaysOnly) && !(job.trainingUntil && job.trainingUntil > w.t) && !seasons.outdoorClosed(w, r.kind) && h >= hrs[0] - 0.3 && h < hrs[1]) enterRoom(w, p, r);
   } else if (p.kind === 'cleaner') {
     const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const c = p.job !== undefined ? w.cleaners.get(p.job) : undefined;
@@ -717,6 +724,12 @@ export function handleEvent(w: World, ev: SimEvent) {
     if (ev.act === 'leave' || ev.act === 'out' || ev.act === 'venueDone' || ev.act === 'checkout' || ev.act === 'fnEnd') p.pending = ev.act;
     // a parent still on the way in to work: drop the kids at daycare once they're there
     else if (ev.act === 'trip:childcare' && hourOf(w.t) < TRIPS.DAYCARE_LAST) w.events.push(w.t + 0.2 * HOUR, { pid: p.id, act: ev.act });
+    // staff or an office worker still on the way out from last night (stuck in a long lift queue) when
+    // today's shift starts: come in once they're out, instead of missing the whole day
+    else if (ev.act === 'arrive' && p.ag?.purpose === 'leave' && (p.kind === 'staff' || p.kind === 'worker')) {
+      const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+      if (r && worthComingIn(w, p, r)) w.events.push(w.t + 0.2 * HOUR, { pid: p.id, act: ev.act });
+    }
     return;
   }
   const room = p.roomId !== undefined ? w.rooms.get(p.roomId) : undefined;
@@ -823,7 +836,7 @@ export function spawnVisitors(w: World, dt: number) {
     let draw = 0, metro = false, car = false, pads = 0;
     for (const r of w.rooms.values()) {
       if (r.noAccess) continue;
-      if (venueOpen(w, r, h)) draw += drawOf(r);
+      if (venueOpen(w, r, h)) draw += drawOf(r) * seasons.outdoorMul(w, r.kind);
       if (r.kind === 'metro') metro = true;
       if (r.kind === 'carPark') car = true;
       if (r.kind === 'dronePort') pads++;

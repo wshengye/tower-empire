@@ -175,6 +175,13 @@ ASSETS = {
     # Milestone 6 twin tower (the sky bridge segment is with the tileable segments below)
     "sky_pavilion":    A("twin_tower.sky_pavilion", "room", 18000, (40, 3.7, 8), thumb=True,
                          cam=dict(METRO_CAM, extra_lights=VIEW_LIGHTS(40, watts=320))),
+    # Milestone 8 outdoors (open-air: no ceiling, back/side walls or painted sky; low edges only)
+    "pocket_park":     A("rooms_outdoor.pocket_park", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "market_stalls":   A("rooms_outdoor.market_stalls", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "terrace_cafe":    A("rooms_outdoor.terrace_cafe", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "terrace_garden":  A("rooms_outdoor.terrace_garden", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "rooftop_pool":    A("rooms_outdoor.rooftop_pool", "room", 18000, (28, 3.7, 8), thumb=True, cam=XWIDE_CAM),
+    "open_air_cinema": A("rooms_outdoor.open_air_cinema", "room", 18000, (32, 3.7, 8), thumb=True, cam=XWIDE_CAM),
     # tileable segments
     "lobby_segment":     A("rooms.lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                            cam=SEG_CAM),

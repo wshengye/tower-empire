@@ -55,6 +55,13 @@ export const AMENITY_OF: Partial<Record<RoomKind, Amenity[]>> = {
   skyGarden: ['green'],
   observationDeck: ['nightlife'],
   skyPavilion: ['nightlife'],
+  // Milestone 8: outdoors
+  pocketPark: ['green'],
+  terraceGarden: ['green'],
+  marketStalls: ['groceries', 'shops'],
+  terraceCafe: ['coffee', 'food'],
+  rooftopPool: ['fitness'],
+  openAirCinema: ['nightlife'],
 };
 
 /** Business kinds that count as this amenity. */

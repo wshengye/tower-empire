@@ -21,6 +21,11 @@
  *   • GOALS (from `SEASON.GOALS_STAR`): three goals each season, picked to suit your tower (`GOALS`).
  *     Targets are set from how the tower is doing when the season starts, a bit higher (`stretch`).
  *     Every goal met pays cash and XP when the season ends.
+ *   • OUTDOORS (rooms with `outdoor: true` in rooms.ts: the Pocket Park and Market Stalls on the plaza,
+ *     terraces, the Rooftop Pool and the Open-Air Cinema): customers are × the season's `outdoor`
+ *     number from day one, and from ★2 also × the weather's `outdoor` number. From ★2 they shut for
+ *     the day in the weather listed in `OUTDOOR.shutIn` (some also in rain or snow), and some shut for
+ *     a whole season (`OUTDOOR.rooms`). Tenants don't hold a shut day or a quiet season against you.
  *   • FESTIVALS (from `SEASON.FESTIVAL_STAR`): about a week into each season a card offers that season's
  *     festival (events.ts, kind 'Festival'). Host it and the tower fills with visitors for a few days,
  *     with decorations in the lobby and extra customers for the places in `festival.venues`.
@@ -81,6 +86,8 @@ export interface SeasonDef {
   visitors: number;
   /** × how often visitors and residents pick these places. */
   venues: Partial<Record<VenueKey, number>>;
+  /** × customers (and visitors drawn) for every outdoor place: terraces, the plaza, rooftop rooms. */
+  outdoor: number;
   /** Added to hotel bookings (0.3 = +30%). */
   hotel: number;
   /** × how often each kind of event gets booked in function rooms. */
@@ -103,16 +110,18 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
       'Wedding season: Ballrooms get far more weddings.',
       'Florists and gardens are busier.',
       'Spring showers: rain can get into basements, and burst pipes come more often.',
+      'Terraces and the plaza wake up: outdoor places are a little busier.',
     ],
     visitors: 1,
     venues: { florist: 1.8, skyGarden: 1.4 },
+    outdoor: 1.1,
     hotel: 0.05,
     functions: { wedding: 1.7, gala: 1.2 },
     power: 1,
     weather: { clear: 4, cloudy: 3, rain: 3 },
     emergencies: { pipe: 1.6 },
     leaves: ['#86b86a', '#f2b8cb'], // fresh green, and blossom
-    festival: { name: 'Blossom Festival', venues: { florist: 2, skyGarden: 1.6, cafe: 1.3, bakery: 1.3 }, colors: ['#ffb7c5', '#ffffff', '#f4a6c8'] },
+    festival: { name: 'Blossom Festival', venues: { florist: 2, skyGarden: 1.6, pocketPark: 1.6, terraceGarden: 1.6, cafe: 1.3, bakery: 1.3 }, colors: ['#ffb7c5', '#ffffff', '#f4a6c8'] },
   },
   summer: {
     name: 'Summer', emoji: '☀️',
@@ -121,16 +130,18 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
       'Air conditioning: the tower uses more power.',
       'Heatwaves push power use higher still, so power cuts come more often.',
       'Summer storms ground the air taxis for the day.',
+      'Outdoor season: terraces, the plaza, the Rooftop Pool and the Open-Air Cinema are packed.',
     ],
     visitors: 1.15,
     venues: { attraction: 1.4, rooftopBar: 1.3, bubbleTea: 1.5 },
+    outdoor: 1.5,
     hotel: 0.3,
     functions: { concert: 1.3, fanExpo: 1.2, conference: 0.8, training: 0.8 },
     power: 1.15,
     weather: { clear: 6, cloudy: 1, heat: 2.5, storm: 1 },
     emergencies: { power: 1.8, fire: 1.3 },
     leaves: ['#4f8f3a', '#3c7330'],
-    festival: { name: 'Summer Nights', venues: { rooftopBar: 1.6, bar: 1.4, attraction: 1.5, fastFood: 1.3 }, colors: ['#ffd166', '#06d6a0', '#ef476f'] },
+    festival: { name: 'Summer Nights', venues: { rooftopBar: 1.6, bar: 1.4, attraction: 1.5, fastFood: 1.3, openAirCinema: 1.6, rooftopPool: 1.3 }, colors: ['#ffd166', '#06d6a0', '#ef476f'] },
   },
   autumn: {
     name: 'Autumn', emoji: '🍂',
@@ -138,16 +149,18 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
       'Back to work: conferences, training days and careers fairs get booked more.',
       'Cafés and bookshops are busier; hotels are quieter.',
       'Autumn storms ground the air taxis and can knock the power out.',
+      'Outdoor places get quieter as the evenings draw in.',
     ],
     visitors: 0.95,
     venues: { cafe: 1.15, bookshop: 1.4 },
+    outdoor: 0.85,
     hotel: -0.05,
     functions: { conference: 1.4, training: 1.3, careersFair: 1.6, tradeFair: 1.3, wedding: 0.8 },
     power: 1,
     weather: { clear: 3.5, cloudy: 3, rain: 2, storm: 1.5 },
     emergencies: { power: 1.3, pipe: 1.2 },
     leaves: ['#e0892e', '#b8442a'],
-    festival: { name: 'Harvest Market', venues: { food: 1.35, bakery: 1.6, convenience: 1.3 }, colors: ['#e07a2f', '#c9a227', '#8c3b1f'] },
+    festival: { name: 'Harvest Market', venues: { food: 1.35, bakery: 1.6, convenience: 1.3, marketStalls: 2 }, colors: ['#e07a2f', '#c9a227', '#8c3b1f'] },
   },
   winter: {
     name: 'Winter', emoji: '❄️',
@@ -155,16 +168,18 @@ export const SEASONS: Record<SeasonId, SeasonDef> = {
       'Holiday shopping: shops are much busier, and parties and galas fill the Ballroom.',
       'Heating: the tower uses more power. Fewer people visit the Observation Deck and Sky Garden.',
       'Snow keeps visitors away, makes commuters late, freezes pipes and sends people slipping.',
+      'Outdoor places are half as busy, and the Rooftop Pool closes until spring.',
     ],
     visitors: 1.05,
     venues: { retail: 1.5, food: 1.1, attraction: 0.7 },
+    outdoor: 0.5,
     hotel: -0.1,
     functions: { party: 1.5, gala: 1.4, awards: 1.4, wedding: 0.5 },
     power: 1.1,
     weather: { clear: 3, cloudy: 3, snow: 3.5, storm: 0.5 },
     emergencies: { pipe: 1.8, collapse: 1.4, power: 1.2 },
     leaves: null, // bare branches
-    festival: { name: 'Winter Lights', venues: { retail: 1.4, cafe: 1.3, restaurant: 1.2 }, colors: ['#ffe8a3', '#ff4d4d', '#4dd2ff'] },
+    festival: { name: 'Winter Lights', venues: { retail: 1.4, cafe: 1.3, restaurant: 1.2, marketStalls: 1.6 }, colors: ['#ffe8a3', '#ff4d4d', '#4dd2ff'] },
   },
 };
 
@@ -181,15 +196,40 @@ export interface WeatherDef {
   power?: number;
   /** From ★2: commuters arrive up to this many hours late. */
   late?: number;
+  /** From ★2: × customers for outdoor places (on top of the season's `outdoor`). */
+  outdoor: number;
 }
 
 export const WEATHER: Record<Weather, WeatherDef> = {
-  clear: { name: 'Sunny', emoji: '☀️', note: 'Nothing to worry about.', visitors: 1 },
-  cloudy: { name: 'Cloudy', emoji: '☁️', note: 'Grey, but harmless.', visitors: 1 },
-  rain: { name: 'Rain', emoji: '🌧️', note: '15% fewer visitors. Water can get into basements.', visitors: 0.85 },
-  storm: { name: 'Storm', emoji: '⛈️', note: '30% fewer visitors, and the air taxis are grounded all day.', visitors: 0.7, grounded: true },
-  heat: { name: 'Heatwave', emoji: '🥵', note: 'Air conditioning flat out: 15% more power use. Power cuts come more often.', visitors: 0.95, power: 1.15 },
-  snow: { name: 'Snow', emoji: '🌨️', note: '25% fewer visitors, commuters up to half an hour late, and heating uses 5% more power.', visitors: 0.75, power: 1.05, late: 0.5 },
+  clear: { name: 'Sunny', emoji: '☀️', note: 'Nothing to worry about, and terraces are busy.', visitors: 1, outdoor: 1.15 },
+  cloudy: { name: 'Cloudy', emoji: '☁️', note: 'Grey, but harmless.', visitors: 1, outdoor: 0.9 },
+  rain: { name: 'Rain', emoji: '🌧️', note: '15% fewer visitors, outdoor places nearly empty (the Open-Air Cinema is rained off). Water can get into basements.', visitors: 0.85, outdoor: 0.35 },
+  storm: { name: 'Storm', emoji: '⛈️', note: '30% fewer visitors, outdoor places shut for the day, and the air taxis are grounded.', visitors: 0.7, grounded: true, outdoor: 0 },
+  heat: { name: 'Heatwave', emoji: '🥵', note: 'Air conditioning flat out: 15% more power use, and power cuts come more often. Terraces wilt, but the Rooftop Pool is packed.', visitors: 0.95, power: 1.15, outdoor: 0.75 },
+  snow: { name: 'Snow', emoji: '🌨️', note: '25% fewer visitors, commuters up to half an hour late, heating uses 5% more power, and outdoor places are nearly empty.', visitors: 0.75, power: 1.05, late: 0.5, outdoor: 0.4 },
+};
+
+/**
+ * OUTDOORS: when open-air places shut, and the exceptions to the weather's `outdoor` numbers.
+ *   • `shutIn`: every outdoor place shuts for the day in this weather (from ★2).
+ *   • `rooms`: per room kind, seasons it's shut all season (`closedIn`, from day one), more weather that
+ *     shuts it (`shutIn`, from ★2), and its own number for some weather instead of the one above (`weather`).
+ */
+export interface OutdoorRule {
+  closedIn?: SeasonId[];
+  shutIn?: Weather[];
+  weather?: Partial<Record<Weather, number>>;
+}
+export const OUTDOOR: { shutIn: Weather[]; rooms: Partial<Record<RoomKind, OutdoorRule>> } = {
+  shutIn: ['storm'],
+  rooms: {
+    // too cold to swim in winter; a heatwave sends everyone up to the pool
+    rooftopPool: { closedIn: ['winter'], weather: { heat: 1.8, cloudy: 0.7 } },
+    // a film can't be shown in the rain or snow
+    openAirCinema: { shutIn: ['rain', 'snow'] },
+    // the stalls pack up in snow too
+    marketStalls: { shutIn: ['snow'] },
+  },
 };
 
 /** What a seasonal goal counts. */

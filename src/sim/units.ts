@@ -10,6 +10,7 @@ import type { Room } from './types';
 import type { World } from './world';
 import * as business from './business';
 import { segsOf } from './floors';
+import * as seasons from './seasons';
 
 const T = BALANCE.TILE_M;
 
@@ -38,7 +39,7 @@ export function guessTenant(r: Room): TenantType | undefined {
 // ───────────────────────── amenities ─────────────────────────
 /** Is this business open for trade (so it counts as an amenity)? */
 function trading(w: World, r: Room): boolean {
-  if (r.status === 'vacant' || r.noAccess) return false;
+  if (r.status === 'vacant' || r.noAccess || seasons.closedForSeason(w, r.kind)) return false;
   if (business.isRun(r)) return !r.closed && !business.staffingProblem(w, r);
   return true;
 }

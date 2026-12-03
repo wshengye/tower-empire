@@ -208,4 +208,16 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - Season goals from ★2: three per season picked to suit the tower (visitors, profit, leases, happiness, nobody moving out, no power cut, hotel nights, weddings, booked events, shoppers, sightseers); targets from the tower's recent numbers; cash and XP when the season ends.
   - Festivals from ★3: Blossom Festival, Summer Nights, Harvest Market, Winter Lights, offered about day 8 of the season; hosting brings crowds, extra customers for the season's places and lights along the lobby.
   - Looks and sound: blossom, green, autumn and bare trees; grey skies, rain, lightning, falling and lying snow (ground and roofs); rain and thunder in the ambience.
-- **Next:** M8 Outdoors (terraces on setbacks, rooftop rooms, a street plaza), then M9 Pets and M10 Kids. The tutorial coach stays paused.
+- **M8: done.**
+  - Six open-air rooms (`outdoor: true` in rooms.ts), none of which can have anything built above them:
+    - Street plaza, on the ground floor beside the tower where there's open sky (new floor rule `plaza`, allowed from ★1): Pocket Park (free green space, level 2) and Market Stalls (groceries and shops, level 4).
+    - Terraces, on any roof or setback (floor rule `roof`): Terrace Café (coffee and food, level 7) and Terrace Garden (free green space, level 9).
+    - Rooftop rooms (also `roof`): Rooftop Pool (counts as a gym, level 13) and Open-Air Cinema (evenings, nightlife, level 15).
+  - The season sets how busy they are from day one: spring ×1.1, summer ×1.5, autumn ×0.85, winter ×0.5 (customers, and the visitors they draw).
+  - From ★2 the weather matters too: sunny ×1.15, cloudy ×0.9, rain ×0.35, heatwave ×0.75 (the pool ×1.8), snow ×0.4. Storms shut every outdoor place for the day; rain and snow also cancel the open-air film, and snow packs up the market. The pool is shut all winter.
+  - Shut days cost no wages (staff stay home), and a leased place isn't judged on a shut day; on a quiet day its tenant expects fewer customers. A place shut for the season doesn't count as an amenity.
+  - Festivals favour them: Blossom Festival the parks and gardens, Summer Nights the pool and cinema, Harvest Market and Winter Lights the market.
+  - Two event cards: Caught in the rain (rainy days) and Sunrise yoga (spring and summer offer).
+  - Looks: no roof slab, parapet, end cladding or far-zoom glass over them; no shutter when closed; the lobby keeps its doors next to the plaza; park and garden trees blossom, turn and go bare with the seasons.
+  - Fix: staff (and office workers) still on their way out from the night before when their shift starts now come in once they're out, instead of missing the whole day.
+- **Next:** M9 Pets, then M10 Kids. The tutorial coach stays paused.

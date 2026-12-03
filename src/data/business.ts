@@ -474,6 +474,60 @@ export const BUSINESS: Partial<Record<RoomKind, BusinessDef>> = {
     ],
     utilities: 420, supplies: 0.025,
   },
+  // Milestone 8: outdoors (shut days cost no wages: staff stay home)
+  marketStalls: {
+    menu: [
+      { id: 'produce', name: 'Bag of fruit & veg', cost: 3, price: 7, pop: 0.5 },
+      { id: 'streetFood', name: 'Street food', cost: 2.2, price: 7.5, pop: 0.45 },
+      { id: 'flowers', name: 'Bunch of flowers', cost: 3, price: 9, pop: 0.2 },
+      { id: 'craft', name: 'Handmade craft', cost: 5, price: 16, pop: 0.12 },
+    ],
+    roles: [
+      { id: 'stallholder', name: 'Stallholder', wage: 15, rate: 16, min: 1, max: 3 },
+    ],
+    utilities: 8, supplies: 0.04,
+  },
+  terraceCafe: {
+    menu: [
+      { id: 'espresso', name: 'Espresso', cost: 0.6, price: 3.4, pop: 0.4 },
+      { id: 'iced', name: 'Iced coffee', cost: 1, price: 5.2, pop: 0.45 },
+      { id: 'spritz', name: 'Spritz', cost: 2, price: 9.5, pop: 0.25 },
+      { id: 'brunch', name: 'Brunch plate', cost: 4, price: 14, pop: 0.3 },
+    ],
+    roles: [
+      { id: 'barista', name: 'Barista', wage: 17, rate: 12, min: 1, max: 3 },
+      { id: 'server', name: 'Server', wage: 15, rate: 0, min: 0, max: 2, priceBonus: 0.06 },
+    ],
+    utilities: 20, supplies: 0.05,
+  },
+  rooftopPool: {
+    menu: [
+      { id: 'pass', name: 'Day pass', cost: 2, price: 22, pop: 0.92 },
+      { id: 'lounger', name: 'Lounger & towel', cost: 1.5, price: 10, pop: 0.35 },
+      { id: 'lolly', name: 'Ice lolly', cost: 0.5, price: 4, pop: 0.4 },
+      { id: 'cocktail', name: 'Poolside cocktail', cost: 3, price: 14, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'attendant', name: 'Attendant', wage: 15, rate: 40, min: 1, max: 2 },
+      { id: 'lifeguard', name: 'Lifeguard', wage: 19, rate: 0, min: 1, max: 2 },
+      { id: 'bar', name: 'Cabana bar', wage: 17, rate: 0, min: 0, max: 1, priceBonus: 0.05 },
+    ],
+    utilities: 220, supplies: 0.02,
+  },
+  openAirCinema: {
+    menu: [
+      { id: 'ticket', name: 'Ticket', cost: 6, price: 13, pop: 0.92 },
+      { id: 'blanket', name: 'Blanket hire', cost: 0.8, price: 5, pop: 0.3 },
+      { id: 'popcorn', name: 'Popcorn', cost: 0.8, price: 6.5, pop: 0.45 },
+      { id: 'drink', name: 'Drink', cost: 0.4, price: 4.5, pop: 0.45 },
+    ],
+    roles: [
+      { id: 'boxOffice', name: 'Box office', wage: 15, rate: 40, min: 1, max: 2 },
+      { id: 'projectionist', name: 'Projectionist', wage: 20, rate: 0, min: 1, max: 1 },
+      { id: 'concessions', name: 'Concessions', wage: 15, rate: 0, min: 0, max: 2, priceBonus: 0.04 },
+    ],
+    utilities: 120, supplies: 0.03,
+  },
 };
 
 export const STAFF = {

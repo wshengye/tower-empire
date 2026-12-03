@@ -20,6 +20,7 @@ import type { World } from './world';
 import * as people from './people';
 import * as units from './units';
 import * as incidents from './incidents';
+import * as seasons from './seasons';
 import { CARGO } from '../data/cargo';
 
 export const emptyDay = (): BizDay => ({ revenue: 0, stock: 0, wages: 0, utilities: 0, served: 0, lost: 0, noSale: 0, sold: {} });
@@ -62,7 +63,7 @@ export function ensureStaffPeople(w: World) {
 
 /** The business reopened (or a course ended): staff who should be at work head in. */
 export function callStaffIn(w: World, r: Room) {
-  if (!withinHours(r, hourOf(w.t), w.t) || r.closed) return;
+  if (!withinHours(r, hourOf(w.t), w.t) || r.closed || seasons.outdoorClosed(w, r.kind)) return;
   for (const s of staffOf(w, r.id)) {
     const p = s.personId !== undefined ? w.persons.get(s.personId) : undefined;
     if (p && p.where === 'outside' && !p.pending && !(s.trainingUntil && s.trainingUntil > w.t)) people.arriveFromOutside(w, p, r, 'arrive');
@@ -123,7 +124,7 @@ export function staffedNow(w: World, r: Room): boolean {
 
 /** Is this business trading right now? */
 export function isOpenNow(w: World, r: Room, h = hourOf(w.t)): boolean {
-  if (!isVenue(r.kind) || !withinHours(r, h, w.t) || incidents.closedNow(w, r)) return false;
+  if (!isVenue(r.kind) || !withinHours(r, h, w.t) || incidents.closedNow(w, r) || seasons.outdoorClosed(w, r.kind)) return false;
   if (isRun(r)) return !r.closed && staffedNow(w, r);
   return r.status !== 'vacant';
 }
@@ -242,7 +243,7 @@ export function update(w: World, dt: number) {
     if (!isRun(r)) continue;
     const def = bizDef(r)!;
     const hrs = ROOMS[r.kind].hours!;
-    if (!withinHours(r, h, w.t) || r.closed) { r.serveTokens = undefined; continue; }
+    if (!withinHours(r, h, w.t) || r.closed || seasons.outdoorClosed(w, r.kind)) { r.serveTokens = undefined; continue; }
     const d = (r.biz ??= emptyDay());
     for (const s of staffOf(w, r.id)) if (!away(w, s)) d.wages += s.wage * frac;
     if (!staffedNow(w, r)) { r.serveTokens = undefined; continue; }

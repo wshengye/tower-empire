@@ -22,6 +22,8 @@ export const CLEANING = {
     conferenceRoom: 2, ballroom: 0.8,
     // Milestone 4: per visitor (a busy Expo day or a full arena leaves a real mess)
     observationDeck: 0.4, skyGarden: 0.6, expoHall: 0.35, skyArena: 0.3, skyPavilion: 0.4,
+    // outdoors: leaves, crumbs and wet footprints
+    pocketPark: 0.5, marketStalls: 0.6, terraceCafe: 0.8, terraceGarden: 0.5, rooftopPool: 0.5, openAirCinema: 0.4,
   } as Partial<Record<RoomKind, number>>,
   /** Offices: dirt per worker for each hour they're at their desk (6 workers × 9 h ≈ 50 a day). */
   PER_WORKER_HOUR: 0.9,

@@ -74,6 +74,13 @@ SPEC["sky_pavilion"] = (18000, (40, 3.7, 8), "corner")
 SPEC["cleaning_cart"] = (800, None, "bottom")
 SPEC["bin_truck"] = (4000, None, "bottom")
 SPEC["bin_bag"] = (400, None, "bottom")
+# Milestone 8 outdoors (open-air rooms)
+SPEC["pocket_park"] = (ROOM, (12, 3.7, 8), "corner")
+SPEC["market_stalls"] = (ROOM, (12, 3.7, 8), "corner")
+SPEC["terrace_cafe"] = (ROOM, (12, 3.7, 8), "corner")
+SPEC["terrace_garden"] = (ROOM, (12, 3.7, 8), "corner")
+SPEC["rooftop_pool"] = (18000, (28, 3.7, 8), "corner")
+SPEC["open_air_cinema"] = (18000, (32, 3.7, 8), "corner")
 THUMBS = [n for n in SPEC if SPEC[n][2] in ("corner", "inside4", "cabin")
           and n not in ("facade_panel", "roof_crown")]
 # Minimum anchors per room. Keys: a type ("seat", "stand", "browse", "staff";
@@ -149,6 +156,13 @@ ROOM_ANCHORS = {
     "cargo_hub": _m(staff=3),
     "sky_pavilion": _m(stand__view=10, stand__drinks=4, seat__lounge=6, seat__bar=4, staff__bartender=1,
                        staff__host=1),
+    # --- Milestone 8 outdoors ---
+    "pocket_park": _m(seat__bench=4, seat__lawn=2, stand__stroll=4),
+    "market_stalls": _m(browse__stall=6, staff__stall=3),
+    "terrace_cafe": _m(seat__table=10, staff__counter=1, table=10),
+    "terrace_garden": _m(stand__stroll=4, seat__bench=2, seat__lounger=2),
+    "rooftop_pool": _m(stand__swim=6, seat__lounger=8, stand__bar=2, staff__lifeguard=1, staff__bar=1),
+    "open_air_cinema": _m(seat__cinema=30, stand__snacks=3, staff__snacks=1, staff__projector=1),
 }
 KID_SCALE = 0.6      # the game draws kids as a 0.6-scale person (1.05 m; seated hips 0.28 m)
 LEGS_FREE = ("BIKE",)  # straddled seats: legs go either side of the frame, so only the

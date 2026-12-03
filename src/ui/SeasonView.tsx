@@ -2,7 +2,8 @@
  * Seasons in the UI: the season chip by the clock, the Season panel (forecast, what the season
  * brings, goals, festival) and the card when a new season starts. Numbers are in data/seasons.ts.
  */
-import { SEASON, SEASONS, WEATHER, type SeasonId } from '../data/seasons';
+import { OUTDOOR, SEASON, SEASONS, WEATHER, type SeasonId } from '../data/seasons';
+import type { RoomKind } from '../data/rooms';
 import * as seasons from '../sim/seasons';
 import type { World } from '../sim/world';
 import { useGame, money } from './hooks';
@@ -109,5 +110,29 @@ export function SeasonCard({ id, onClose }: { id: SeasonId; onClose: () => void 
       )}
       <button class="primary" onClick={onClose}>On we go</button>
     </div>
+  );
+}
+
+/** Inspector: how the season and today's weather treat an open-air place, and when it shuts. */
+export function OutdoorSection({ w, kind }: { w: World; kind: RoomKind }) {
+  const s = seasons.season(w);
+  const trouble = seasons.trouble(w);
+  const wx = WEATHER[seasons.weather(w)];
+  const rule = OUTDOOR.rooms[kind];
+  const shut = seasons.outdoorClosed(w, kind);
+  const pct = (m: number) => (m >= 1 ? `+${Math.round((m - 1) * 100)}%` : `−${Math.round((1 - m) * 100)}%`);
+  const shutWx = [...OUTDOOR.shutIn, ...(rule?.shutIn ?? [])].map((x) => WEATHER[x].name.toLowerCase());
+  return (
+    <section>
+      <h4>Outdoors</h4>
+      {shut && <div class="callout warn">{shut}.</div>}
+      <p class="small muted">
+        Open to the sky. {s.name}: {s.outdoor === 1 ? 'a normal season' : `${pct(s.outdoor)} customers`}
+        {trouble ? <>; today ({wx.emoji} {wx.name}): {seasons.outdoorMul(w, kind) === 0 || shut ? 'shut' : `${pct(seasons.outdoorMul(w, kind) / s.outdoor)} on top`}.</> : '. From ★2 the weather matters too.'}
+      </p>
+      <p class="small muted">
+        Shuts for the day in {shutWx.join(', ').replace(/, ([^,]*)$/, ' or $1')} (from ★2){rule?.closedIn?.length ? `, and all ${rule.closedIn.join(' and ')}` : ''}. Tenants don't hold a shut day or a quiet season against you.
+      </p>
+    </section>
   );
 }

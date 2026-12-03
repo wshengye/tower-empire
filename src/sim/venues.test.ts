@@ -94,6 +94,23 @@ describe('new business types', () => {
     expect(venue.bizY!.wages).toBe(0);
   });
 
+  it('staff still on their way out from last night when the shift starts come in once they\'re out', () => {
+    const { w, venue } = street('fastFood');
+    runWithCrew(w, venue);
+    runDays(w, 1);
+    // just before the crew's morning call, put them all back in and send them home again, as if
+    // they'd been stuck in a lift queue since closing
+    while (hourOf(w.t) < 6.9) w.advance(2);
+    for (const s of business.staffOf(w, venue.id)) {
+      const p = w.persons.get(s.personId!)!;
+      people.placeIn(w, p, venue);
+      people.goExit(w, p, 'leave');
+    }
+    expect(business.staffOf(w, venue.id).some((s) => w.persons.get(s.personId!)!.where === 'moving')).toBe(true);
+    while (hourOf(w.t) < 12) w.advance(2);
+    expect(business.isOpenNow(w, venue)).toBe(true);
+  });
+
   it('office workers go for a drink after work', () => {
     const w = World.create('Bar');
     w.funds = 1e7; w.stars = 3; w.rng.state = 3;

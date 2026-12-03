@@ -71,22 +71,22 @@ export const XP = {
 export const LEVELS: LevelDef[] = [
   // ★1 Startup Tower
   { level: 1, xp: 0, star: 1, unlocks: ['lobby', 'stairs', 'liftStd', 'officeSmall', 'aptStudio', 'cafe'] },
-  { level: 2, xp: 100, star: 1, unlocks: ['convenience', 'janitor'] },
+  { level: 2, xp: 100, star: 1, unlocks: ['convenience', 'janitor', 'pocketPark'] },
   { level: 3, xp: 450, star: 1, unlocks: ['apt1Bed', 'bubbleTea'] },
-  { level: 4, xp: 900, star: 1, unlocks: ['office', 'bakery'] },
+  { level: 4, xp: 900, star: 1, unlocks: ['office', 'bakery', 'marketStalls'] },
   { level: 5, xp: 1350, star: 1, unlocks: ['apartment', 'fastFood', 'laundromat'] },
   // ★2 Rising Tower
   { level: 6, xp: 1350, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark'] },
-  { level: 7, xp: 2400, star: 2, unlocks: ['restaurant', 'florist', 'shop'] },
+  { level: 7, xp: 2400, star: 2, unlocks: ['restaurant', 'florist', 'shop', 'terraceCafe'] },
   { level: 8, xp: 4000, star: 2, unlocks: ['apt3Bed', 'officeExec', 'liftService'] },
-  { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon'] },
+  { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon', 'terraceGarden'] },
   { level: 10, xp: 8500, star: 2, unlocks: ['substation', 'waterPumps', 'commsRoom', 'escalator'] },
   // ★3 City Landmark
   { level: 11, xp: 8500, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym'] },
   { level: 12, xp: 12000, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom'] },
-  { level: 13, xp: 16000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar'] },
+  { level: 13, xp: 16000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar', 'rooftopPool'] },
   { level: 14, xp: 21000, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare'] },
-  { level: 15, xp: 27000, star: 3, unlocks: ['securityHq', 'arcade', 'karaoke', 'foodCourt'] },
+  { level: 15, xp: 27000, star: 3, unlocks: ['securityHq', 'arcade', 'karaoke', 'foodCourt', 'openAirCinema'] },
   // ★4 Supertall
   { level: 16, xp: 27000, star: 4, starUp: true, unlocks: ['hotelSuite', 'conferenceRoom', 'electronics'] },
   { level: 17, xp: 33000, star: 4, unlocks: ['penthouse', 'officeHq', 'supermarket', 'observationDeck'] },
@@ -138,7 +138,7 @@ export const STAR_CHANGES: Record<number, string[]> = {
     'Event cards begin: tenant drama, city news, offers and gambles.',
     'Rubbish is yours to deal with now: build a Bin Store, or bags pile up at the kerb.',
     'Lift cars wear out as they work, and worn cars get stuck more often.',
-    'The weather turns: rain and snow keep visitors away, storms ground air taxis, heatwaves and cold snaps push power use up.',
+    'The weather turns: rain and snow keep visitors away, storms ground air taxis and shut outdoor places for the day, heatwaves and cold snaps push power use up.',
     'Season goals begin: three goals each season, paid in cash and XP when it ends.',
     'Shops can open on the ground floor.',
   ],

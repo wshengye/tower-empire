@@ -8,7 +8,7 @@ import { XP } from '../data/levels';
 import * as progress from './progress';
 import { EMERGENCY, EMERGENCY_DEFS } from '../data/emergencies';
 import { EVENTS, EVENT_DEFS, type Effect, type EventDef, type Outcome, type Scope, type Subject } from '../data/events';
-import { ROOMS, isFunctionRoom, isHome, isHotelRoom, isOffice, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHome, isHotelRoom, isOffice, isOutdoor, isTenantRoom, isVenue } from '../data/rooms';
 import { tenantById } from '../data/tenants';
 import { upgradeById } from '../data/upgrades';
 import { DAY, HOUR, dayOf, hourOf, weekdayOf } from './time';
@@ -124,6 +124,7 @@ function findSubject(w: World, s: Subject): { room?: Room; other?: Room } | null
     case 'dining': return pick(rooms.filter((r) => DINING.has(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'vacantHome': return pick(rooms.filter((r) => isHome(r.kind) && r.status === 'vacant' && !r.noAccess && !r.closed).map((r) => ({ v: r, wt: 1 + r.level / 10 })));
     case 'basementRoom': return pick(rooms.filter((r) => r.level < 0 && (isTenantRoom(r.kind) || isVenue(r.kind)) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
+    case 'outdoorPlace': return pick(rooms.filter((r) => isOutdoor(r.kind) && r.status !== 'vacant' && !r.noAccess && !seasons.closedForSeason(w, r.kind)).map((r) => ({ v: r, wt: 1 })));
     case 'shop': return pick(rooms.filter((r) => ROOMS[r.kind].category === 'retail' && isVenue(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'office': return pick(rooms.filter((r) => isOffice(r.kind) && r.status === 'occupied' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'startupOffice': return pick(rooms.filter((r) => isOffice(r.kind) && r.status === 'occupied' && r.tenant === 'startup').map((r) => ({ v: r, wt: 1 })));

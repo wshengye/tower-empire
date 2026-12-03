@@ -11,6 +11,7 @@ import { SEASONS, type Weather } from '../data/seasons';
 import * as seasons from '../sim/seasons';
 import type { World } from '../sim/world';
 import { segsOf } from '../sim/floors';
+import { needsSky } from '../data/rooms';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, WK = BALANCE.WALKWAY_M;
 
@@ -137,7 +138,7 @@ export class WeatherFx {
     this.updateBulbs(w);
   }
 
-  /** A layer of snow on every roof open to the sky (not on landing pads or glass crowns). */
+  /** A layer of snow on every roof open to the sky (not on landing pads, glass crowns, terraces or the plaza). */
   private rebuildRoofs(w: World, snow: number) {
     if (this.roofs) { this.group.remove(this.roofs); this.roofs.geometry.dispose(); this.roofs = null; }
     if (!this.roofKey) return;
@@ -154,7 +155,7 @@ export class WeatherFx {
         let run = -1;
         for (let x = s0; x <= s1; x++) {
           const k = x < s1 ? w.roomAt(l, x)?.kind : undefined;
-          const open = x < s1 && !w.hasSlab(l + 1, x) && k !== 'dronePort' && k !== 'skyPavilion';
+          const open = x < s1 && !w.hasSlab(l + 1, x) && !(k && needsSky(k));
           if (open && run < 0) run = x;
           if (!open && run >= 0) { box(run * T + 0.05, x * T - 0.05, (l + 1) * F); run = -1; }
         }

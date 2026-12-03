@@ -131,6 +131,7 @@ export type Subject =
   | 'expoFree' // an Expo Hall with two free days in the next 10
   | 'shop' // a shop that's trading (not a café or restaurant)
   | 'basementRoom' // a let unit or venue on a basement floor
+  | 'outdoorPlace' // a terrace, plaza or rooftop place that's open for business (data/seasons.ts OUTDOOR)
   | 'office'; // an office with tenants
 
 export interface EventDef {
@@ -631,7 +632,32 @@ export const EVENT_DEFS: EventDef[] = [
         ] },
     ],
   },
+  {
+    id: 'caughtInRain', kind: 'Weather', emoji: '☔', title: 'Caught in the rain', subject: 'outdoorPlace', weather: ['rain'], weight: 3,
+    text: 'A downpour caught everyone at {place} by surprise. Soaked customers are dripping through the lobby, and nobody is staying out there.',
+    choices: [
+      { label: 'Hand out umbrellas', hint: 'A kind gesture people remember.', cost: 250,
+        outcomes: [{ chance: 1, text: 'Staff handed out umbrellas with the tower\'s name on them. People are still talking about it.', effects: [{ rep: 2 }] }] },
+      { label: 'Fit a big canopy', hint: 'People will sit out under it in a drizzle.', cost: 2500,
+        outcomes: [{ chance: 1, text: 'A canopy now shelters part of {place}, and customers linger even when the sky is grey.', effects: [{ customers: 0.25, on: 'subject', days: 30 }] }] },
+      { label: 'Let them run for it', hint: 'Free. It\'s only water.',
+        outcomes: [
+          { chance: 2, text: 'Everyone dashed inside, laughing. No harm done.', effects: [] },
+          { chance: 1, text: 'Wet footprints everywhere, and a few grumbles about the lack of shelter.', effects: [{ dirt: 30, on: 'lobby' }, { rep: -1 }] },
+        ] },
+    ],
+  },
   // ───────────── seasonal (only in their season) ─────────────
+  {
+    id: 'sunriseYoga', kind: 'Offer', emoji: '🧘', title: 'Sunrise yoga', subject: 'outdoorPlace', seasons: ['spring', 'summer'], weight: 1.5,
+    text: 'A yoga teacher wants to run sunrise classes at {place} for the next week or so, and will pay for the space.',
+    choices: [
+      { label: 'Say yes', hint: 'A little money, and new faces.',
+        outcomes: [{ chance: 1, text: 'The classes are a hit: people stay on for coffee and come back later in the day.', effects: [{ money: 300 }, { customers: 0.2, on: 'subject', days: 10 }] }] },
+      { label: 'Say no', hint: 'Keep it quiet in the mornings.',
+        outcomes: [{ chance: 1, text: 'The teacher found a park down the road instead.', effects: [] }] },
+    ],
+  },
   {
     id: 'lobbyTree', kind: 'Season', emoji: '🎄', title: 'A tree for the lobby?', subject: 'lobby', seasons: ['winter'], min: { tenants: 6 }, weight: 2,
     text: 'Residents are asking whether the tower will put up a tree in the lobby this winter.',

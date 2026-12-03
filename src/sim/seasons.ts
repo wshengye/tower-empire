@@ -6,13 +6,15 @@
  * - Weather is a pure function of the tower's seed and the day, so the forecast never changes and
  *   nothing needs saving for it.
  * - Demand swings apply from day one; weather trouble from ★2 (`progress.has(w, 'weather')`).
+ * - Outdoor places (terraces, the plaza, rooftop rooms) follow the season from day one and the weather
+ *   from ★2, and can shut for a day or a whole season (`outdoorClosed`).
  * - Goals are set when a season starts (or at promotion to ★2, if enough of the season is left) and
  *   paid out when it ends. `count` keeps what each goal measures, reset every season.
  */
-import { GOALS, SEASON, SEASONS, WEATHER, type GoalDef, type GoalMeasure, type SeasonDef, type SeasonId, type VenueKey, type Weather } from '../data/seasons';
+import { GOALS, OUTDOOR, SEASON, SEASONS, WEATHER, type GoalDef, type GoalMeasure, type SeasonDef, type SeasonId, type VenueKey, type Weather } from '../data/seasons';
 import { EVENTS, EVENT_DEFS } from '../data/events';
 import type { CrisisKind } from '../data/emergencies';
-import { ROOMS, isAttraction, isFunctionRoom, isHotelRoom, isTenantRoom, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isAttraction, isFunctionRoom, isHotelRoom, isOutdoor, isTenantRoom, isVenue, type RoomKind } from '../data/rooms';
 import { hash } from './rng';
 import { DAY, dayOf, hourOf } from './time';
 import type { World } from './world';
@@ -107,7 +109,39 @@ function lookup(m: Partial<Record<VenueKey, number>>, k: RoomKind): number {
 export function venueMul(w: World, k: RoomKind): number {
   if (!on(w)) return 1;
   const s = season(w);
-  return lookup(s.venues, k) * (festivalOn(w) ? lookup(s.festival.venues, k) : 1);
+  return lookup(s.venues, k) * (festivalOn(w) ? lookup(s.festival.venues, k) : 1) * outdoorMul(w, k);
+}
+
+// ───────────────────────── outdoors ─────────────────────────
+/** An outdoor place's number for some weather (its own, or the weather's). */
+const outdoorWeather = (k: RoomKind, wx: Weather) => OUTDOOR.rooms[k]?.weather?.[wx] ?? WEATHER[wx].outdoor;
+/** × customers and visitors drawn for an outdoor place: the season, and from ★2 the weather. 1 for indoor rooms. */
+export function outdoorMul(w: World, k: RoomKind, day = dayOf(w.t)): number {
+  if (!on(w) || !isOutdoor(k)) return 1;
+  return SEASONS[seasonOfDay(day)].outdoor * (trouble(w) ? outdoorWeather(k, weatherOn(w, day)) : 1);
+}
+/** Shut for the whole season (the Rooftop Pool in winter)? */
+export function closedForSeason(w: World, k: RoomKind, day = dayOf(w.t)): boolean {
+  return on(w) && isOutdoor(k) && !!OUTDOOR.rooms[k]?.closedIn?.includes(seasonOfDay(day));
+}
+/** Why an outdoor place is shut on a day (the season, or from ★2 the weather), or null if it can open. */
+export function outdoorClosed(w: World, k: RoomKind, day = dayOf(w.t)): string | null {
+  if (!on(w) || !isOutdoor(k)) return null;
+  if (closedForSeason(w, k, day)) return `Closed for the ${seasonOfDay(day)}`;
+  if (!trouble(w)) return null;
+  const wx = weatherOn(w, day);
+  if (OUTDOOR.shutIn.includes(wx) || OUTDOOR.rooms[k]?.shutIn?.includes(wx)) return `Closed today: ${WEATHER[wx].name.toLowerCase()}`;
+  return null;
+}
+/**
+ * How many of its usual customers a leased outdoor place could expect yesterday (0–1), so tenants
+ * don't blame you for the weather or a quiet season: 0 = it was shut, 1 = a normal day (or indoors).
+ */
+export function outdoorExpect(w: World, k: RoomKind): number {
+  if (!on(w) || !isOutdoor(k)) return 1;
+  const day = Math.max(0, dayOf(w.t) - 1);
+  if (outdoorClosed(w, k, day)) return 0;
+  return Math.min(1, outdoorMul(w, k, day));
 }
 /** Added to hotel bookings (0.3 = +30%). */
 export const hotelBoost = (w: World) => (on(w) ? season(w).hotel : 0);
