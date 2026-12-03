@@ -17,8 +17,8 @@ npm run build      # production build in dist/
 |---|---|---|
 | Pan | Drag (right-drag while building), or W A S D | One-finger drag |
 | Zoom | Mouse wheel, or + − | Pinch |
-| Build | Pick an item in Build, then click (lobbies, floors and lifts are drags) | Pick, place, then tap ✓ |
-| Inspect | Click a room, lift or person | Tap |
+| Build | Pick an item in Build, then click (lobbies, floors and lifts are drags) | Pick, tap where it goes, drag it into place (pull the ◀ ▶ or ▲ ▼ ends of a lobby, floor or lift to stretch it), then tap ✓. One finger on empty space still moves the view. The ↶ button in the build bar undoes the last build |
+| Inspect | Click a room, lift or person | Tap. Drag a panel down by its top edge to close it |
 | Learn the basics | New towers start with a "Getting started" goal list (bottom right; above the tab bar on phones). Each goal has a hint and a button that picks what to build. Fold it to a chip, skip it, or bring it back from Menu → Getting started goals | Same |
 | Move an empty room | Inspect it, then Move | Same |
 | Open or close a room for rent | Inspect it, then Open for rent / Not leasing | Same |

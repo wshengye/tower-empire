@@ -2,6 +2,7 @@
  * Game: ties together the simulation (World), the renderer, input, build tools and saving.
  * The UI reads from the single `game` instance and listens for changes.
  */
+import * as THREE from 'three';
 import { BALANCE } from './data/balance';
 import { ROOMS, isHall, type RoomKind } from './data/rooms';
 import { TRANSPORT, type TransportKind } from './data/transport';
@@ -21,6 +22,9 @@ import { AudioBridge } from './audioBridge';
 import { lastSlot, loadLocal, saveLocal, syncSlot, type SyncResult } from './save/saves';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, ROOM_H = F - BALANCE.SLAB_M;
+type Anchor = { start: { level: number; x: number }; cur: { level: number; x: number } };
+/** Touch: how far (pixels) a finger can be from a preview's end handle, or outside the preview, and still grab it. */
+const GRAB_PX = 40, GHOST_PAD_PX = 22;
 
 export type Tool =
   | { kind: 'inspect' }
@@ -62,6 +66,10 @@ export class Game {
   placement: Placement | null = null;
   /** Touch: placement waiting for ✓ confirmation. */
   pendingConfirm = false;
+  /** Touch: what the build preview was worked out from, so it can be dragged and stretched before ✓. */
+  private anchor: Anchor | null = null;
+  /** The kind of pointer used last ('mouse', 'touch' or 'pen'): touch gets bigger targets. */
+  lastPointer = 'mouse';
   slot = 1;
   saveState: 'saved' | 'saving' | 'dirty' | 'error' = 'saved';
   lastSaved = 0;
@@ -239,10 +247,16 @@ export class Game {
       if (type === 'event') { this.peekEvent = false; this.emit('ui'); }
       this.sound.onWorldEvent(type, payload);
     });
-    // frame the tower
+    // frame the tower; an empty lot is shown with the ground floor in the middle of the screen, about 60 m of it across
     const s0 = w.strips.get(0);
-    this.renderer.target.set(s0 ? ((s0.x0 + s0.x1) / 2) * T : BALANCE.LOT_TILES, Math.max(12, w.floorsAbove * F * 0.4), 0);
-    this.renderer.dist = Math.max(90, Math.min(400, w.floorsAbove * F * 1.6));
+    if (w.rooms.size === 0 && !s0) {
+      const perDist = this.renderer.halfW / Math.max(1, this.renderer.dist);
+      this.renderer.target.set((BALANCE.LOT_TILES * T) / 2, F * 1.2, 0);
+      this.renderer.dist = Math.max(55, Math.min(220, 30 / Math.max(0.01, perDist)));
+    } else {
+      this.renderer.target.set(s0 ? ((s0.x0 + s0.x1) / 2) * T : BALANCE.LOT_TILES, Math.max(12, w.floorsAbove * F * 0.4), 0);
+      this.renderer.dist = Math.max(90, Math.min(400, w.floorsAbove * F * 1.6));
+    }
     this.renderer.clampCamera(w);
     this.emit('world');
   }
@@ -300,6 +314,7 @@ export class Game {
     this.tool = t;
     this.placement = null;
     this.pendingConfirm = false;
+    this.anchor = null;
     this.renderer.tower.hideGhost();
     this.renderer.tower.buildMode = t.kind === 'room' || t.kind === 'floor' || t.kind === 'transport' || t.kind === 'move';
     if (t.kind !== 'inspect') this.select(null);
@@ -366,6 +381,11 @@ export class Game {
     if (this.world.undo()) this.showToast('Undone — fully refunded.');
   }
 
+  /** The welcome screen is up (first visit, empty lot): the clock waits. */
+  private welcomed = !!localStorage.getItem('tower-empire:welcomed');
+  welcoming(w = this.world) { return !this.welcomed && w.rooms.size === 0; }
+  markWelcomed() { this.welcomed = true; localStorage.setItem('tower-empire:welcomed', '1'); }
+
   // ───────────────────────── placement ─────────────────────────
   private tileAt(px: number, py: number) {
     const p = this.renderer.screenToWorld(px, py);
@@ -419,7 +439,7 @@ export class Game {
   private showPlacement(p: Placement | null) {
     this.placement = p;
     const tv = this.renderer.tower;
-    if (!p) { tv.hideGhost(); tv.stripPreview = null; this.emit('placement'); return; }
+    if (!p) { this.anchor = null; tv.hideGhost(); tv.stripPreview = null; this.emit('placement'); return; }
     tv.showFloorGhosts(p.check.ok ? this.newFloorSpans(p.check.floors) : []);
     if (p.resize) {
       // green = new floor, amber = tiles trimmed off, red = not allowed
@@ -435,7 +455,80 @@ export class Game {
     const h = isTransport ? (p.level2 - p.level) * F + ROOM_H : ROOM_H;
     tv.showGhost(p.x * T, p.level * F, (p.x2 - p.x + 1) * T, h, p.check.ok && t.kind !== 'demolish');
     if (t.kind === 'demolish' && p.check.ok) tv.showGhost(p.x * T, p.level * F, (p.x2 - p.x + 1) * T, (p.level2 - p.level) * F + ROOM_H, false);
+    this.updateGhostHandles();
     this.emit('placement');
+  }
+
+  // ── touch building: tap to drop a preview, drag it or its ends, then ✓ ──
+  /** Does the current tool build a run of tiles (lobby, floor: 'h') or a span of floors (lift: 'v')? */
+  spanKind(): 'h' | 'v' | null {
+    const t = this.tool;
+    if (t.kind === 'floor' || (t.kind === 'room' && ROOMS[t.room].paint)) return 'h';
+    if (t.kind === 'transport' && TRANSPORT[t.transport].isLift) return 'v';
+    return null;
+  }
+
+  /** Where a tap drops the preview: runs start 10 tiles wide, lifts reach the top floor (as far as they can). */
+  private dropAnchor(tile: { level: number; x: number }): Anchor {
+    const k = this.spanKind(), level = tile.level, t = this.tool;
+    if (k === 'h') {
+      const n = 10, max = BALANCE.LOT_TILES - 1;
+      const a = Math.max(0, Math.min(max - n + 1, Math.floor(tile.x) - n / 2));
+      return { start: { level, x: a + 0.5 }, cur: { level, x: a + n - 0.5 } };
+    }
+    if (k === 'v' && t.kind === 'transport') {
+      // floorsAbove counts floors from the ground up, so the top floor is one less
+      const top = Math.max(level + 1, Math.min(this.world.floorsAbove - 1, level + TRANSPORT[t.transport].maxSpan - 1));
+      return { start: { level, x: tile.x }, cur: { level: top, x: tile.x } };
+    }
+    return { start: { level, x: tile.x }, cur: { level, x: tile.x } };
+  }
+
+  /** Show the preview for the current anchor, waiting for ✓. */
+  private applyAnchor(px: number, py: number) {
+    const a = this.anchor;
+    if (!a) return;
+    const p = this.computePlacement(a.start, a.cur, px, py);
+    if (!p) return;
+    this.pendingConfirm = true;
+    this.showPlacement(p);
+  }
+
+  /** The ◀ ▶ (or ▲ ▼) handles at the ends of a touch preview of a lobby, floor or lift. */
+  private updateGhostHandles() {
+    const p = this.placement, k = this.spanKind(), tv = this.renderer.tower;
+    if (!p || !this.anchor || !k || p.resize) { tv.setGhostHandles(null); return; }
+    const z = BALANCE.WALKWAY_M + 0.3;
+    if (k === 'h') {
+      const y = p.level * F + ROOM_H / 2;
+      tv.setGhostHandles('h', new THREE.Vector3(p.x * T - 1.6, y, z), new THREE.Vector3((p.x2 + 1) * T + 1.6, y, z));
+    } else {
+      const x = ((p.x + p.x2 + 1) / 2) * T;
+      tv.setGhostHandles('v', new THREE.Vector3(x, p.level * F - 1.6, z), new THREE.Vector3(x, p.level2 * F + ROOM_H + 1.6, z));
+    }
+  }
+
+  /** Which end handle of the touch preview (if any) is under this screen point. */
+  private ghostHandleHit(px: number, py: number): 'a' | 'b' | null {
+    let best: 'a' | 'b' | null = null, bd = GRAB_PX;
+    for (const end of ['a', 'b'] as const) {
+      const p = this.renderer.tower.ghostHandleWorld(end);
+      if (!p) continue;
+      const s = this.renderer.worldToScreen(p);
+      const d = Math.hypot(s.x - px, s.y - py);
+      if (d < bd) { bd = d; best = end; }
+    }
+    return best;
+  }
+
+  /** Is this screen point on (or just around) the preview? */
+  private onGhost(px: number, py: number): boolean {
+    const p = this.placement;
+    if (!p) return false;
+    const a = this.renderer.worldToScreen(new THREE.Vector3(p.x * T, p.level * F, 0));
+    const b = this.renderer.worldToScreen(new THREE.Vector3((p.x2 + 1) * T, p.level2 * F + ROOM_H, 0));
+    return px >= Math.min(a.x, b.x) - GHOST_PAD_PX && px <= Math.max(a.x, b.x) + GHOST_PAD_PX
+      && py >= Math.min(a.y, b.y) - GHOST_PAD_PX && py <= Math.max(a.y, b.y) + GHOST_PAD_PX;
   }
 
   commitPlacement() {
@@ -513,8 +606,11 @@ export class Game {
   private bindInput() {
     const c = this.canvas;
     const pointers = new Map<number, { x: number; y: number; sx: number; sy: number; button: number; type: string }>();
-    let mode: 'none' | 'pan' | 'build' | 'pinch' | 'tap' | 'resize' = 'none';
+    let mode: 'none' | 'pan' | 'build' | 'pinch' | 'tap' | 'resize' | 'ghost-move' | 'ghost-end' = 'none';
     let resizeSide: 'left' | 'right' = 'right';
+    // touch: dragging the preview (from where, and what it was) or one of its ends (which anchor point)
+    let ghostFrom: { tile: { level: number; x: number; wy: number }; a: Anchor } | null = null;
+    let ghostEnd: 'start' | 'cur' = 'cur';
     let buildStart: { level: number; x: number } | null = null;
     let pinch = { d: 0, mx: 0, my: 0 };
     let moved = false;
@@ -525,6 +621,7 @@ export class Game {
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, type: e.pointerType });
+      this.lastPointer = e.pointerType;
       moved = false;
       if (pointers.size === 2) {
         const [a, b] = [...pointers.values()];
@@ -541,6 +638,31 @@ export class Game {
         resizeSide = hit;
         this.pendingConfirm = false;
         this.showPlacement(this.resizePlacement(hit, e.clientX, e.clientY));
+        return;
+      }
+      if (building() && e.pointerType !== 'mouse') {
+        // touch: one finger moves the view and a tap drops the preview; the preview (or its ends) can be dragged before ✓
+        const a = this.anchor;
+        if (this.pendingConfirm && a) {
+          const end = this.ghostHandleHit(e.clientX, e.clientY);
+          if (end) {
+            const k = this.spanKind();
+            const low: 'start' | 'cur' = (k === 'v' ? a.start.level <= a.cur.level : a.start.x <= a.cur.x) ? 'start' : 'cur';
+            ghostEnd = end === 'a' ? low : low === 'start' ? 'cur' : 'start';
+            const tile = this.tileAt(e.clientX, e.clientY);
+            if (!tile) return;
+            ghostFrom = { tile, a: { start: { ...a.start }, cur: { ...a.cur } } };
+            mode = 'ghost-end';
+            return;
+          }
+          const tile = this.tileAt(e.clientX, e.clientY);
+          if (tile && this.onGhost(e.clientX, e.clientY)) {
+            ghostFrom = { tile, a: { start: { ...a.start }, cur: { ...a.cur } } };
+            mode = 'ghost-move';
+            return;
+          }
+        }
+        mode = 'tap';
         return;
       }
       if (building()) {
@@ -587,6 +709,21 @@ export class Game {
       } else if (mode === 'resize') {
         const pl = this.resizePlacement(resizeSide, e.clientX, e.clientY);
         if (pl) this.showPlacement(pl);
+      } else if (mode === 'ghost-move' && ghostFrom) {
+        const tile = this.tileAt(e.clientX, e.clientY);
+        if (!tile) return;
+        const dx = Math.round(tile.x - ghostFrom.tile.x), dl = tile.level - ghostFrom.tile.level, a = ghostFrom.a;
+        this.anchor = { start: { level: a.start.level + dl, x: a.start.x + dx }, cur: { level: a.cur.level + dl, x: a.cur.x + dx } };
+        this.applyAnchor(e.clientX, e.clientY);
+      } else if (mode === 'ghost-end' && this.anchor && ghostFrom) {
+        // the end moves as far as the finger has, in whole floors or tiles
+        const tile = this.tileAt(e.clientX, e.clientY);
+        if (!tile) return;
+        const pt = ghostFrom.a[ghostEnd];
+        this.anchor[ghostEnd] = this.spanKind() === 'v'
+          ? { level: pt.level + Math.round((tile.wy - ghostFrom.tile.wy) / F), x: pt.x }
+          : { level: pt.level, x: pt.x + Math.round(tile.x - ghostFrom.tile.x) };
+        this.applyAnchor(e.clientX, e.clientY);
       }
     });
 
@@ -595,12 +732,17 @@ export class Game {
       pointers.delete(e.pointerId);
       if (!p) return;
       if (mode === 'pinch') { if (pointers.size === 0) mode = 'none'; return; }
+      if (mode === 'ghost-move' || mode === 'ghost-end') { mode = 'none'; ghostFrom = null; return; } // the preview waits for ✓
       if ((mode === 'build' || mode === 'resize') && this.placement) {
         if (mode === 'resize' && !this.placement.resize?.added && !this.placement.resize?.removed) this.cancelPlacement();
         else if (p.type === 'mouse') this.commitPlacement();
         else this.pendingConfirm = true, this.emit('placement');
       } else if (mode === 'tap' && !moved) {
-        this.pick(e.clientX, e.clientY);
+        if (building()) {
+          // touch: drop the preview here (or move it here, if one is already waiting)
+          const tile = this.tileAt(e.clientX, e.clientY);
+          if (tile) { this.anchor = this.dropAnchor(tile); this.applyAnchor(e.clientX, e.clientY); audio.play('click'); }
+        } else this.pick(e.clientX, e.clientY);
       }
       mode = 'none';
       buildStart = null;
@@ -639,7 +781,9 @@ export class Game {
     const tile = this.tileAt(px, py);
     if (!tile) return;
     const w = this.world;
-    const pid = this.renderer.dist < 200 ? this.renderer.tower.pickPerson(w, tile.wx, tile.wy, Math.max(0.6, this.renderer.dist / 140)) : null;
+    // a fingertip covers more of the screen than a mouse pointer: about 22 px either way
+    const finger = this.lastPointer === 'mouse' ? 0 : (22 * 2 * this.renderer.halfH) / Math.max(1, this.canvas.clientHeight);
+    const pid = this.renderer.dist < 200 ? this.renderer.tower.pickPerson(w, tile.wx, tile.wy, Math.max(0.6, this.renderer.dist / 140, finger)) : null;
     if (pid !== null) { this.select({ kind: 'person', id: pid }); return; }
     const tx = Math.floor(tile.x);
     const tr = w.transportAt(tile.level, tx);
@@ -655,7 +799,7 @@ export class Game {
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     const w = this.world;
-    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !w.incidents.pending) w.advance(dt * this.speed);
+    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !w.incidents.pending && !this.welcoming(w)) w.advance(dt * this.speed);
     // keyboard panning
     const k = this.panKeys, r = this.renderer;
     const sp = r.dist * 0.9 * dt;

@@ -1,4 +1,4 @@
-import { useEffect, useReducer } from 'preact/hooks';
+import { useEffect, useReducer, useRef } from 'preact/hooks';
 import { game } from '../game';
 
 /** Re-render when the game emits any of the given events (default: everything). */
@@ -28,3 +28,33 @@ export function ago(ts: number): string {
 }
 
 export const isMobile = () => window.matchMedia('(max-width: 760px)').matches;
+
+/**
+ * Phones: drag a bottom sheet down by its top strip to close it. Spread the result onto a `.grab`
+ * element inside the sheet; the sheet follows the finger and closes if it's pulled down far enough.
+ */
+export function useSwipeDown(onClose: () => void) {
+  const s = useRef<{ id: number; y: number; el: HTMLElement | null } | null>(null);
+  const reset = () => { const el = s.current?.el; if (el) { el.style.transform = ''; el.style.transition = ''; } s.current = null; };
+  return {
+    onPointerDown: (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      const el = (e.currentTarget as HTMLElement).parentElement;
+      s.current = { id: e.pointerId, y: e.clientY, el };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      if (el) el.style.transition = 'none';
+    },
+    onPointerMove: (e: PointerEvent) => {
+      const v = s.current;
+      if (!v || v.id !== e.pointerId || !v.el) return;
+      v.el.style.transform = `translateY(${Math.max(0, e.clientY - v.y)}px)`;
+    },
+    onPointerUp: (e: PointerEvent) => {
+      const v = s.current;
+      const pulled = v && v.id === e.pointerId ? e.clientY - v.y : 0;
+      reset();
+      if (pulled > 60) onClose();
+    },
+    onPointerCancel: reset,
+  };
+}

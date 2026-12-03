@@ -10,7 +10,7 @@ import { levelName, type World } from '../sim/world';
 import { audio } from '../audio';
 import { game } from '../game';
 import { Icon } from './Icons';
-import { money, useGame } from './hooks';
+import { money, useGame, useSwipeDown } from './hooks';
 import { Bar } from './Meter';
 import { BusinessSection, RentSection, RunTabs, dollars } from './BusinessView';
 import * as business from '../sim/business';
@@ -370,6 +370,7 @@ function personNow(w: World, p: Person): string {
 
 export function Inspector() {
   const g = useGame(['tick', 'select', 'world', 'placement']);
+  const swipe = useSwipeDown(() => g.select(null));
   const sel = g.selection;
   const w = g.world;
   if (!sel) return null;
@@ -384,6 +385,7 @@ export function Inspector() {
   void MIN;
   return (
     <aside class={`inspector panel ${sel.kind === 'strip' ? 'compact' : ''}`} aria-label="Inspector">
+      <div class="grab" aria-hidden="true" {...swipe} />
       <button class="x" onClick={() => g.select(null)} aria-label="Close"><Icon.close /></button>
       {body}
     </aside>

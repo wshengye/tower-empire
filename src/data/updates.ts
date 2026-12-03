@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 16,
+    date: '3 Dec 2026',
+    title: 'Easier building on phones and tablets',
+    items: [
+      'Tap where you want to build: a preview appears. Drag it into place, pull the ends of a lobby, floor or lift to stretch it, then tap ✓.',
+      'One finger on empty space always moves the view, even while building. There\'s an undo button in the build bar.',
+      'Drag a panel down by its top edge to close it.',
+      'A new tower now opens looking straight at your lot, and the clock waits while you name it.',
+    ],
+  },
+  {
     id: 15,
     date: '3 Dec 2026',
     title: 'Lift servicing',

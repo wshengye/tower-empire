@@ -3,6 +3,8 @@
  *  - the dig guide: while a build tool is active, basement levels are outlined on the soil
  *    (B1, B2 …) so you can see where each level sits and where you're allowed to dig next
  *  - the ◀ ▶ handles at the ends of a selected floor or lobby, dragged to resize it
+ *  - on touch screens, handles at the ends of a build preview waiting for ✓ (◀ ▶ for a lobby or
+ *    floor, ▲ ▼ for a lift), dragged to stretch it before building
  */
 import * as THREE from 'three';
 import { BALANCE } from '../data/balance';
@@ -53,6 +55,9 @@ export class BuildFx {
   private fillMat = new THREE.MeshBasicMaterial({ color: GUIDE, transparent: true, opacity: 0.07, depthTest: false, depthWrite: false });
   readonly handleL: THREE.Sprite;
   readonly handleR: THREE.Sprite;
+  /** Build preview ends (touch): A is left or bottom, B is right or top. */
+  readonly ghostA: THREE.Sprite;
+  readonly ghostB: THREE.Sprite;
 
   constructor(parent: THREE.Object3D) {
     parent.add(this.group);
@@ -68,6 +73,21 @@ export class BuildFx {
     };
     this.handleL = mk(-1);
     this.handleR = mk(1);
+    this.ghostA = mk(-1);
+    this.ghostB = mk(1);
+    this.ghostA.scale.set(0.033, 0.033, 1);
+    this.ghostB.scale.set(0.033, 0.033, 1);
+  }
+
+  /** Handles at the ends of a touch build preview: 'h' = left/right of a run of tiles, 'v' = bottom/top of a lift. */
+  setGhostHandles(kind: 'h' | 'v' | null, a?: THREE.Vector3, b?: THREE.Vector3) {
+    const on = !!kind && !!a && !!b;
+    this.ghostA.visible = on; this.ghostB.visible = on;
+    if (!on) return;
+    // the arrows point outwards: left/right, or (turned a quarter) down/up
+    const rot = kind === 'v' ? Math.PI / 2 : 0;
+    this.ghostA.material.rotation = rot; this.ghostB.material.rotation = rot;
+    this.ghostA.position.copy(a!); this.ghostB.position.copy(b!);
   }
 
   private label(l: number) {

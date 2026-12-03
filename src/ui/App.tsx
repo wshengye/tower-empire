@@ -3,7 +3,7 @@ import { ROOMS } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { clockText } from '../sim/time';
 import type { Notice } from '../sim/types';
-import { game } from '../game';
+import { game, isTouchDevice } from '../game';
 import { BuildMenu } from './BuildMenu';
 import { Inspector } from './Inspector';
 import { MenuPanel } from './Menu';
@@ -16,7 +16,7 @@ import { CrisisChips } from './EventView';
 import { GoalCard } from './GoalsView';
 import * as tutorial from '../sim/tutorial';
 import { Icon } from './Icons';
-import { isMobile, useGame } from './hooks';
+import { isMobile, useGame, useSwipeDown } from './hooks';
 
 type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'press' | 'menu' | 'feed' | null;
 
@@ -43,6 +43,30 @@ function ToolLabel() {
   }
   const moving = t.kind === 'move' ? g.world.rooms.get(t.roomId) : undefined;
   const name = t.kind === 'room' ? ROOMS[t.room].name : t.kind === 'transport' ? TRANSPORT[t.transport].name : t.kind === 'floor' ? 'Empty Floor' : t.kind === 'move' ? `Move ${moving ? ROOMS[moving.kind].name : 'room'}` : 'Demolish';
+  const stop = () => { const id = t.kind === 'move' ? t.roomId : null; g.setTool({ kind: 'inspect' }); if (id !== null) g.select({ kind: 'room', id }); };
+  if (isTouchDevice()) {
+    // touch: tap to drop the preview, drag it (or a lobby's, floor's or lift's ends) into place, then ✓
+    const span = g.spanKind();
+    const hint = !p ? (t.kind === 'demolish' ? 'Tap what to demolish' : 'Tap where it should go')
+      : t.kind === 'demolish' ? 'Tap ✓ to demolish'
+      : span === 'h' ? 'Drag it, or pull its ◀ ▶ ends' : span === 'v' ? 'Drag it, or pull its ▲ ▼ ends' : 'Drag it to move it';
+    return (
+      <div class={`toolbanner touch ${t.kind === 'demolish' ? 'danger' : ''}`}>
+        <div class="tb-row">
+          <span class="tb-text"><b>{name}</b> {p && <span class={p.check.ok ? '' : 'neg'}>· {g.describePlacement()}</span>}</span>
+          <button class="ghost" onClick={stop} aria-label={t.kind === 'move' ? 'Cancel move' : 'Stop building'}>{t.kind === 'move' ? 'Cancel' : 'Done'}</button>
+        </div>
+        <div class="tb-row">
+          <span class="tb-hint muted">{hint}</span>
+          <span class="confirm">
+            {g.pendingConfirm && p && <button class="primary" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>}
+            {g.pendingConfirm && p && <button onClick={() => g.cancelPlacement()} aria-label="Cancel placement"><Icon.close /></button>}
+            {!g.pendingConfirm && <button onClick={() => g.undo()} disabled={!g.world.lastUndo} aria-label="Undo last build"><Icon.undo /></button>}
+          </span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div class={`toolbanner ${t.kind === 'demolish' ? 'danger' : ''}`}>
       <span><b>{name}</b> {p ? <span class={p.check.ok ? '' : 'neg'}>· {g.describePlacement()}</span> : <span class="muted">· {t.kind === 'transport' && TRANSPORT[t.transport].isLift ? 'drag up/down' : 'tap the tower'}</span>}</span>
@@ -52,7 +76,7 @@ function ToolLabel() {
           <button onClick={() => g.cancelPlacement()} aria-label="Cancel placement"><Icon.close /></button>
         </span>
       )}
-      <button class="ghost" onClick={() => { const id = t.kind === 'move' ? t.roomId : null; g.setTool({ kind: 'inspect' }); if (id !== null) g.select({ kind: 'room', id }); }} aria-label={t.kind === 'move' ? 'Cancel move' : 'Stop building'}>{t.kind === 'move' ? 'Cancel' : 'Done'}</button>
+      <button class="ghost" onClick={stop} aria-label={t.kind === 'move' ? 'Cancel move' : 'Stop building'}>{t.kind === 'move' ? 'Cancel' : 'Done'}</button>
     </div>
   );
 }
@@ -125,6 +149,7 @@ export function App() {
   const toggle = (p: PanelId) => setPanel(panel === p ? null : p);
   const tool = g.tool.kind;
   const closeOnMobile = () => { if (mobile) setPanel(null); };
+  const swipe = useSwipeDown(() => setPanel(null));
 
   useEffect(() => { if (g.selection && mobile) setPanel(null); }, [g.selection]);
   // the goal list's "Open Finances / Open Rank" buttons
@@ -158,6 +183,7 @@ export function App() {
       </nav>
       {panel && (
         <section class={`side panel ${panel}`} aria-label={TITLES[panel]}>
+          <div class="grab" aria-hidden="true" {...swipe} />
           <div class="side-head">
             <h3>{TITLES[panel]}</h3>
             {mobile && panel === 'menu' && (

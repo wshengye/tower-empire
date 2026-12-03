@@ -504,6 +504,14 @@ export class TowerView {
     this.build.setHandles(ss ? this.selectedStrip : null, ss?.x0, ss?.x1);
   }
 
+  /** Touch build preview: show its end handles (or hide them with null). */
+  setGhostHandles(kind: 'h' | 'v' | null, a?: THREE.Vector3, b?: THREE.Vector3) { this.build.setGhostHandles(kind, a, b); }
+  /** World position of a build preview's end handle (A = left/bottom, B = right/top), if shown. */
+  ghostHandleWorld(end: 'a' | 'b'): THREE.Vector3 | null {
+    const h = end === 'a' ? this.build.ghostA : this.build.ghostB;
+    return h.visible ? h.position : null;
+  }
+
   /** World position of a floor-resize handle, if shown. */
   handleWorld(side: 'left' | 'right'): THREE.Vector3 | null {
     const h = side === 'left' ? this.build.handleL : this.build.handleR;
@@ -1047,7 +1055,7 @@ export class TowerView {
     (this.ghost.material as THREE.MeshBasicMaterial).color.set(c);
     (this.ghostEdges.material as THREE.LineBasicMaterial).color.set(c);
   }
-  hideGhost() { this.ghost.visible = false; this.showFloorGhosts([]); }
+  hideGhost() { this.ghost.visible = false; this.showFloorGhosts([]); this.build.setGhostHandles(null); }
 
   private floorGhosts: THREE.Mesh[] = [];
   /** Floor the game will build for you along with the thing being placed: see-through blue slabs. */

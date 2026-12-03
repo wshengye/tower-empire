@@ -135,7 +135,7 @@ export function Modals() {
           e.preventDefault();
           const w = g.world;
           w.name = welcomeName.trim() || 'My Tower';
-          localStorage.setItem('tower-empire:welcomed', '1');
+          g.markWelcomed();
           // the goal list takes over from the welcome tip, or the tip stays if they'd rather go it alone
           if (guided && !tutorial.active(w)) tutorial.restart(w);
           if (!guided && w.tutorial) { tutorial.close(w); g.goalsDone(); }
