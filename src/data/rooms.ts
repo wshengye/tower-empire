@@ -76,7 +76,9 @@ export type RoomKind =
   | 'expoHall'
   | 'skyArena'
   | 'dronePort'
-  | 'cargoHub';
+  | 'cargoHub'
+  | 'skyBridge'
+  | 'skyPavilion';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
 
@@ -89,7 +91,8 @@ export type FloorRule =
   | 'lobbyLevel' // the ground floor or a sky lobby floor (15, 30, 45 …)
   | 'basement' // B1 and below
   | 'street' // the ground floor or a basement (the rubbish truck has to reach it)
-  | 'roof'; // floor 1 and up, with open sky above: nothing may be built over it (a landing pad)
+  | 'roof' // floor 1 and up, with open sky above: nothing may be built over it (a landing pad)
+  | 'bridge'; // only across the open air between twin towers (data/twin.ts)
 
 export interface RoomDef {
   kind: RoomKind;
@@ -542,6 +545,20 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'utility', asset: 'cargo_hub', tiles: 8, unlockStar: 5, floorRule: 'basement',
     cost: 80_000, upkeep: 120, rent: 0, capacity: 0, noise: 6, noiseSensitivity: 0, draw: 0, color: '#c7a76b',
   },
+  // Milestone 6: the twin tower (data/twin.ts)
+  skyBridge: {
+    kind: 'skyBridge', name: 'Sky Bridge',
+    blurb: 'A glass walkway across the open air between your twin towers. Paint it across the whole gap on a floor and people can walk from one tower to the other there. To start a twin tower, lay Empty Floor at least 6 tiles away from your tower, on floor 1 or higher.',
+    category: 'core', asset: 'sky_bridge_segment', tiles: 1, paint: true, unlockStar: 5, floorRule: 'bridge',
+    cost: 3_000, upkeep: 4, rent: 0, capacity: 0, noise: 0, noiseSensitivity: 0, draw: 0, color: '#bfe6ff',
+  },
+  skyPavilion: {
+    kind: 'skyPavilion', name: 'Sky Pavilion', group: 'Destinations',
+    blurb: 'A sculptural glass crown for the very top of your tower: a viewing lounge and bar that makes the skyline yours. A landmark that draws visitors from all over the city, more the higher it is, and the landmark Icon (★6) asks for. Needs open sky: nothing can be built above it.',
+    category: 'leisure', asset: 'sky_pavilion', tiles: 20, unlockStar: 5, floorRule: 'roof',
+    cost: 400_000, upkeep: 260, rent: 1_400, rentPerCustomer: 4, capacity: 60, hours: [10, 24], stayMinutes: 60,
+    targetCustomers: 260, noise: 6, noiseSensitivity: 0, draw: 12, drawPerFloor: 0.04, color: '#e9d8a6',
+  },
 };
 
 export const ROOM_ORDER: RoomKind[] = [
@@ -552,8 +569,8 @@ export const ROOM_ORDER: RoomKind[] = [
   'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
   'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'medicalBay', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
-  'observationDeck', 'skyGarden', 'expoHall', 'skyArena',
-  'skyLobby', 'carPark', 'metro', 'dronePort',
+  'observationDeck', 'skyGarden', 'expoHall', 'skyArena', 'skyPavilion',
+  'skyLobby', 'skyBridge', 'carPark', 'metro', 'dronePort',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore', 'cargoHub',
 ];
 
@@ -571,10 +588,10 @@ export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === '
 /** The big event venues (Milestone 4): one of them is needed for ★5. */
 export const isEventVenue = (k: RoomKind) => k === 'expoHall' || k === 'skyArena';
 /** Attractions: free-standing draws for visitors. */
-export const isAttraction = (k: RoomKind) => k === 'observationDeck' || k === 'skyGarden';
+export const isAttraction = (k: RoomKind) => k === 'observationDeck' || k === 'skyGarden' || k === 'skyPavilion';
 /** Back-of-house rooms: only staff need to get there, so a Service Lift alone is enough to reach them. */
 export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || isPlant(k);
 /** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
 /** Rooms the tower runs itself (no tenants, never for lease). */
-export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || k === 'skyGarden' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || k === 'skyGarden' || k === 'skyBridge' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

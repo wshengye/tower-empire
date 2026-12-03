@@ -7,6 +7,7 @@ import { FUNCTION_TYPES } from '../data/functions';
 import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
 import { BALANCE } from '../data/balance';
 import { BUSINESS } from '../data/business';
+import { TWIN } from '../data/twin';
 import { money, useGame } from './hooks';
 
 /** Smallest and biggest event fee a function room takes (Standard price level). */
@@ -112,7 +113,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
           <div class="card-body">
             <div class="card-title">Empty Floor</div>
             <div class="card-meta">{money(BALANCE.SLAB_COST)}/tile · basement {money(BALANCE.DIG_COST)}</div>
-            <div class="card-blurb">Bare floor space for lifts and stairs, or to dig basements. Drag to build.</div>
+            <div class="card-blurb">Bare floor space for lifts and stairs, or to dig basements. Drag to build.{g.world.twinOpen() ? ` On floor 1 or higher, floor laid at least ${TWIN.GAP_MIN} tiles from your tower starts a twin tower.` : ''}</div>
           </div>
         </button>,
       );

@@ -459,6 +459,21 @@ export const BUSINESS: Partial<Record<RoomKind, BusinessDef>> = {
     ],
     utilities: 260, supplies: 0.02,
   },
+  // Milestone 6: the landmark crown
+  skyPavilion: {
+    menu: [
+      { id: 'entry', name: 'Pavilion entry', cost: 1.5, price: 28, pop: 0.9 },
+      { id: 'cocktail', name: 'Sunset cocktail', cost: 3.5, price: 19, pop: 0.45 },
+      { id: 'tasting', name: 'Tasting plate', cost: 6, price: 26, pop: 0.2 },
+      { id: 'portrait', name: 'Skyline portrait', cost: 2, price: 22, pop: 0.12 },
+    ],
+    roles: [
+      { id: 'host', name: 'Host', wage: 18, rate: 50, min: 1, max: 3 },
+      { id: 'bartender', name: 'Bartender', wage: 20, rate: 14, min: 1, max: 4 },
+      { id: 'guide', name: 'Guide', wage: 18, rate: 0, min: 0, max: 2, priceBonus: 0.06 },
+    ],
+    utilities: 420, supplies: 0.025,
+  },
 };
 
 export const STAFF = {

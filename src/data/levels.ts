@@ -93,10 +93,13 @@ export const LEVELS: LevelDef[] = [
   { level: 18, xp: 40000, star: 4, unlocks: ['fineDining', 'steakhouse', 'koreanBbq', 'expoHall'] },
   { level: 19, xp: 48000, star: 4, unlocks: ['spa', 'cinema', 'skyGarden'] },
   { level: 20, xp: 57000, star: 4, unlocks: ['rooftopBar', 'ballroom', 'skyArena'] },
-  // ★5 Megatall: future transit (Milestone 5). Levels 24–25 arrive with the twin tower (Milestone 6).
+  // ★5 Megatall: future transit (Milestone 5), then the twin tower and its crown (Milestone 6)
   { level: 21, xp: 57000, star: 5, starUp: true, unlocks: ['maglev'] },
   { level: 22, xp: 66000, star: 5, unlocks: ['dronePort'] },
   { level: 23, xp: 76000, star: 5, unlocks: ['cargoHub'] },
+  { level: 24, xp: 87000, star: 5, unlocks: ['skyBridge'] },
+  { level: 25, xp: 99000, star: 5, unlocks: ['skyPavilion'] },
+  // ★6 Icon is the top rank: no levels after 25
 ];
 
 /** Systems that switch on at a star. */
@@ -147,5 +150,9 @@ export const STAR_CHANGES: Record<number, string[]> = {
   ],
   5: [
     'Future transit opens as you level up: the Maglev Lift (many cabins circulating in two shafts), the Drone Port (air taxis fly visitors in) and the Cargo Hub (cargo tubes to every floor).',
+    'At level 24 you can raise a twin tower: lay Empty Floor (Build → Lobbies) at least 6 tiles from your tower to start a second one, and join them with Sky Bridges. At level 25 a Sky Pavilion can crown the tower.',
+  ],
+  6: [
+    'Your tower is an Icon of the skyline: the top rank. Keep growing it, and keep the reviews glowing.',
   ],
 };

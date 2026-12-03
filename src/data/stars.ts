@@ -7,6 +7,7 @@
  * on the list is met; see data/reviews.ts for timings.
  */
 import type { RoomKind } from './rooms';
+import { TWIN } from './twin';
 
 export interface StarRequirement {
   label: string;
@@ -26,6 +27,8 @@ export interface StarRequirement {
   utilities?: boolean;
   /** The tower's level (data/levels.ts): the last level of the tier below. */
   level?: number;
+  /** Twin towers: at least this many floors with both towers side by side, and a Sky Bridge joining them (data/twin.ts). */
+  twin?: number;
   future?: boolean;
 }
 
@@ -86,10 +89,12 @@ export const STAR_RANKS: StarRank[] = [
   {
     stars: 6, title: 'Icon',
     requirements: [
+      { label: 'Reach level 25', level: 25 },
       { label: 'Population 12,000', population: 12000 },
       { label: 'Visitors a day 3,000', visitorsPerDay: 3000 },
       { label: '100+ floors', minFloors: 100 },
-      { label: 'Twin tower (Milestone 6)', future: true },
+      { label: 'A twin tower: 20 floors side by side, joined by a Sky Bridge', twin: TWIN.ICON_FLOORS },
+      { label: 'A landmark: the Sky Pavilion', hasRoom: 'skyPavilion' },
       { label: 'Mystery shopper review 4.5★+', review: 4.5 },
     ],
   },

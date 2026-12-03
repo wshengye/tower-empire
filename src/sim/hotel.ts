@@ -86,7 +86,7 @@ export interface AmenityLine { amenity: Amenity; label: string; want: number; ha
 
 /** What guests think of the places to eat and drink near this room (`wants`: how much they care about each). */
 export function amenityLines(w: World, r: Room, wants: Partial<Record<Amenity, number>> = HOTEL.WANTS): AmenityLine[] {
-  const costs = w.amenity.get(r.level) ?? {};
+  const costs = w.amenity.get(w.amenityKey(r.level, r.x)) ?? {};
   const out: AmenityLine[] = [];
   for (const [a, want] of Object.entries(wants) as [Amenity, number][]) {
     const have = units.closeness(costs[a]);

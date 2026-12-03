@@ -371,6 +371,16 @@ export function reqStatus(w: World, q: StarRequirement): { met: boolean; progres
     return { met: n >= q.hotelRooms, progress: Math.min(1, n / q.hotelRooms), text: desk ? `${n} / ${q.hotelRooms} rooms` : 'Needs a Front Desk' };
   }
   if (q.utilities) return utilities.selfSufficient(w);
+  if (q.twin !== undefined) {
+    let side = 0, bridge = false;
+    for (const [l, s] of w.strips) {
+      if (l < 1 || !s.gap) continue;
+      side++;
+      if (w.bridged(l)) bridge = true;
+    }
+    const text = side ? `${side} / ${q.twin} floors${bridge ? ', bridged' : ', needs a Sky Bridge'}` : 'No twin tower yet';
+    return { met: side >= q.twin && bridge, progress: Math.min(side / q.twin, bridge ? 1 : 0.95), text };
+  }
   if (q.minFloors !== undefined) {
     const f = w.floorsAbove;
     return { met: f >= q.minFloors, progress: Math.min(1, f / q.minFloors), text: `${f} / ${q.minFloors}` };

@@ -192,7 +192,12 @@ Population counts residents plus office workers (plus hotel guests from Mileston
 - **Also: levels.** Every star tier has five levels; XP from tenants, profit, visitors, reviews and emergencies opens rooms level by level, and each star switches on new systems (see src/data/levels.ts).
 - **M5: done.**
   - Maglev Lift: cabins circulate in a loop of two shafts (up one, across, down the other), up to 12 cabins in 4 tiles, 200 floors, no wear; empty cabins hold back to stay evenly spaced; a jammed cabin is passed by the others.
-  - Drone Port: a rooftop air-taxi terminal (open sky above). A share of visitors fly in to its floor and leave the same way; landing fees; adds to the tower's reach.
+  - Drone Port: an air-taxi terminal with an open-air pad (nothing may be built above it). A share of visitors fly in to its floor and leave the same way; landing fees; adds to the tower's reach.
   - Cargo Hub (basement): Bin Stores hold twice as much; run businesses' stock 15% cheaper.
   - ★5 levels 21–23 open them; levels 24–25 come with M6.
-- **Next: M6 (Twin tower).**
+- **M6: done.**
+  - Twin tower: from ★5 level 24, the Floor tool laying floor at least 6 tiles from a floor's existing floor (floor 1 up) starts a second tower; the ground floor stays one shared podium. Rooms built over the open air carry the twin up; placing rooms never starts one, so towers aren't split by accident. Each floor's strip keeps one gap (src/sim/floors.ts).
+  - People walk between the towers only on the ground floor or across a Sky Bridge painted over the whole gap on a floor; route planning, amenity times (per tower on split floors) and replanning all respect the gap. Plant rooms serve both towers' floors (shared services).
+  - Sky Pavilion (level 25): a landmark crown with open sky above; a run-or-lease venue that draws visitors, more the higher it is.
+  - Icon (★6) asks for level 25, 12,000 people, 3,000 visitors a day, 100+ floors, 20 twin floors joined by a sky bridge, and the Sky Pavilion.
+- **Next:** the tutorial coach (paused at the user's request), then the next round of ideas.

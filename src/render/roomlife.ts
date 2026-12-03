@@ -68,6 +68,7 @@ const VENUE_LIFE: Partial<Record<RoomKind, { home: string[]; spill?: string[]; h
   // destinations: deck visitors drift between the windows and telescopes, garden visitors stroll,
   // expo visitors browse the booths; arena fans have a seat and get up to dance
   observationDeck: { home: ['view', 'telescope'], spill: ['bench', 'queue', 'souvenir'], hop: true },
+  skyPavilion: { home: ['view', 'lounge', 'bar'], spill: ['drinks'], hop: true },
   skyGarden: { home: ['stroll', 'bench', 'pond'], hop: true },
   expoHall: { home: ['booth', 'demo'], spill: ['aisle', 'queue', 'registration'], hop: true },
   skyArena: { home: ['table'], spill: ['dance', 'drinks', 'merch'] },

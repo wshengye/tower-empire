@@ -9,6 +9,7 @@ import { ROOMS, isFunctionRoom, isHotelRoom, isTenantRoom, isVenue } from '../da
 import type { Room } from './types';
 import type { World } from './world';
 import * as business from './business';
+import { segsOf } from './floors';
 
 const T = BALANCE.TILE_M;
 
@@ -45,27 +46,29 @@ function trading(w: World, r: Room): boolean {
 /** Route time from each floor with homes, offices or hotel rooms to the nearest amenity of each kind. */
 export function refreshAmenities(w: World) {
   w.amenity.clear();
-  const levels = new Set<number>();
-  for (const r of w.rooms.values()) if (isTenantRoom(r.kind) || isHotelRoom(r.kind) || isFunctionRoom(r.kind)) levels.add(r.level);
+  // one search per floor, or per tower on a floor split between twin towers (w.amenityKey)
+  const keys = new Map<number, [number, number]>();
+  for (const r of w.rooms.values()) if (isTenantRoom(r.kind) || isHotelRoom(r.kind) || isFunctionRoom(r.kind)) keys.set(w.amenityKey(r.level, r.x), [r.level, r.x]);
   const by = new Map<Amenity, Room[]>();
   for (const r of w.rooms.values()) {
     const cats = AMENITY_OF[r.kind];
     if (!cats || !trading(w, r)) continue;
     for (const c of cats) { let a = by.get(c); if (!a) { a = []; by.set(c, a); } a.push(r); }
   }
-  for (const level of levels) {
+  for (const [key, [level, x]] of keys) {
     const s = w.strips.get(level);
     if (!s) continue;
+    const seg = segsOf(s).find(([a, b]) => x >= a && x < b) ?? [s.x0, s.x1];
     const out: Partial<Record<Amenity, number>> = {};
     if (by.size) {
-      const tree = w.graph.search(w, [{ level, x: ((s.x0 + s.x1) / 2) * T, cost: 0 }]);
+      const tree = w.graph.search(w, [{ level, x: ((seg[0] + seg[1]) / 2) * T, cost: 0 }]);
       for (const [c, rooms] of by) {
         let best = Infinity;
         for (const r of rooms) best = Math.min(best, tree.costTo(r.level, (r.x + r.w / 2) * T).cost);
         out[c] = best;
       }
     }
-    w.amenity.set(level, out);
+    w.amenity.set(key, out);
   }
 }
 
@@ -82,7 +85,7 @@ export interface AmenityLine { amenity: Amenity; label: string; want: number; ha
 export function amenityLines(w: World, r: Room): AmenityLine[] {
   const t = tenantOf(r);
   if (!t) return [];
-  const costs = w.amenity.get(r.level) ?? {};
+  const costs = w.amenity.get(w.amenityKey(r.level, r.x)) ?? {};
   const out: AmenityLine[] = [];
   for (const [a, want] of Object.entries(t.wants) as [Amenity, number][]) {
     const sec = costs[a] ?? Infinity;

@@ -3,6 +3,7 @@
  * The UI reads from the single `game` instance and listens for changes.
  */
 import * as THREE from 'three';
+import { newTiles, segsOf } from './sim/floors';
 import { BALANCE } from './data/balance';
 import { ROOMS, isHall, type RoomKind } from './data/rooms';
 import { TRANSPORT, type TransportKind } from './data/transport';
@@ -871,15 +872,12 @@ export class Game {
     this.emit('ui');
   }
 
-  /** The tiles a floor plan adds, level by level (at most one run on each side of the floor already there). */
+  /** The tiles a floor plan adds, level by level (runs beside the floor already there, or a new twin tower's). */
   private newFloorSpans(plan?: FloorPlan) {
     const out: { level: number; x0: number; x1: number }[] = [];
     if (!plan) return out;
     for (const [level, h] of plan.add) {
-      const s = this.world.strips.get(level);
-      if (!s) { out.push({ level, x0: h.x0, x1: h.x1 }); continue; }
-      if (h.x0 < s.x0) out.push({ level, x0: h.x0, x1: s.x0 });
-      if (h.x1 > s.x1) out.push({ level, x0: s.x1, x1: h.x1 });
+      for (const [x0, x1] of newTiles(segsOf(this.world.strips.get(level)), segsOf(h))) out.push({ level, x0, x1 });
     }
     return out;
   }
@@ -898,7 +896,9 @@ export class Game {
     if (this.tool.kind === 'move') return `Move here · $${Math.round(p.check.cost).toLocaleString()}${floors}`;
     const where = p.level === p.level2 ? levelName(p.level) : `${levelName(p.level)}–${levelName(p.level2)}`;
     if (this.tool.kind === 'demolish') return `Demolish · refund $${Math.round(-p.check.cost).toLocaleString()}`;
-    return `${where} · $${Math.round(p.check.cost).toLocaleString()}${floors}`;
+    // the Floor tool far enough from the tower starts a twin tower (sim/floors.ts): say so before it happens
+    const twin = [...(p.check.floors?.add ?? [])].some(([l, s]) => s.gap && !this.world.strips.get(l)?.gap);
+    return `${where} · $${Math.round(p.check.cost).toLocaleString()}${floors}${twin ? ' · starts a twin tower' : ''}`;
   }
 }
 

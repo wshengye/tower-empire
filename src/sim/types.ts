@@ -5,7 +5,12 @@ import type { TransportKind } from '../data/transport';
 export type RentTier = 0 | 1 | 2 | 3;
 
 /** A floor is one continuous strip of tiles [x0, x1). */
-export interface Strip { x0: number; x1: number }
+export interface Strip {
+  x0: number;
+  x1: number;
+  /** Twin towers: the open air between the two towers on this floor (tiles gap[0] … gap[1]-1). Floor 1 and up only (sim/floors.ts). */
+  gap?: [number, number];
+}
 
 export type RoomStatus = 'vacant' | 'occupied' | 'leaving';
 

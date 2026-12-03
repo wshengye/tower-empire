@@ -523,11 +523,20 @@ export function revalidateAgents(w: World) {
     if (!p || !a) { w.active.delete(pid); continue; }
     if (a.phase === 'ride' || a.phase === 'platform') continue;
     let bad = false;
+    let lv = a.level, x = a.x; // where they'll be at the start of each leg
     for (let i = Math.max(0, a.li); i < a.legs.length; i++) {
       const l = a.legs[i];
       if (l.t === 'lift') { const b = w.banks.get(l.tr); if (!b || !b.stopSet.has(l.from) || !b.stopSet.has(l.to)) { bad = true; break; } }
       if (l.t === 'stair' && !w.transports.has(l.tr)) { bad = true; break; }
       if (l.t === 'walk' && !w.strips.has(l.level) && l.level !== 0) { bad = true; break; }
+      // twin towers: a walk across open air (its Sky Bridge was taken away)
+      if (l.t === 'walk') {
+        if (l.level === lv && w.graph.apart(lv, x, l.x)) { bad = true; break; }
+        lv = l.level; x = l.x;
+      } else {
+        const tr = w.transports.get(l.tr);
+        lv = l.to; x = tr ? (tr.x + tr.w / 2) * T : x;
+      }
     }
     if (bad) replan(w, p);
   }

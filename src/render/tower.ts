@@ -32,6 +32,7 @@ import { WASTE } from '../data/waste';
 import { SECURITY } from '../data/security';
 import { DRONES } from '../data/drones';
 import type { LiftBank } from '../sim/lifts';
+import { segsOf } from '../sim/floors';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -59,6 +60,7 @@ const UNIFORM: Record<string, string> = {
   conferenceRoom: '#24324f', ballroom: '#16181d',
   // destinations: deck guides in teal, gardeners in green, expo and arena crews in black
   observationDeck: '#1f6f8b', skyGarden: '#3e7d3a', expoHall: '#2d3142', skyArena: '#111111',
+  skyPavilion: '#e0c36a', // pavilion hosts in champagne
 };
 /** Where the air taxi lands in the drone_port model (metres from the room's left edge, floor level, depth). */
 const PAD_X = 14.3, PAD_Y = 0.15, PAD_Z = -4.0;
@@ -339,10 +341,8 @@ export class TowerView {
       return g;
     };
     for (let b = minL; b <= maxL + 1; b++) {
-      const a = w.strips.get(b - 1), c = w.strips.get(b);
-      const ivs: [number, number][] = [];
-      if (a) ivs.push([a.x0, a.x1]);
-      if (c) ivs.push([c.x0, c.x1]);
+      // a slab under level b's floor and over level b-1's (twin towers: open air between them has none)
+      const ivs: [number, number][] = [...segsOf(w.strips.get(b - 1)), ...segsOf(w.strips.get(b))];
       ivs.sort((p, q) => p[0] - q[0]);
       const merged: [number, number][] = [];
       for (const iv of ivs) { const last = merged[merged.length - 1]; if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]); else merged.push([...iv]); }
@@ -362,18 +362,20 @@ export class TowerView {
       }
     }
     for (const [l, s] of w.strips) {
-      // back walls on tiles without a room or lift shaft
+      // back walls on tiles without a room or lift shaft (each tower on a floor split between twin towers)
       const g = w.grid.get(l), tg = w.tgrid.get(l);
-      let run = -1;
-      for (let x = s.x0; x <= s.x1; x++) {
-        const tr = tg && x < s.x1 && tg[x] ? w.transports.get(tg[x]) : undefined;
-        const empty = x < s.x1 && !(g && g[x]) && !(tr && TRANSPORT[tr.kind].isLift);
-        if (empty && run < 0) run = x;
-        if (!empty && run >= 0) { walls.push(box(run * T, x * T, l * F, l * F + ROOM_H, -D - 0.2, -D)); run = -1; }
-      }
-      if (l >= 0) {
-        clad.push(box(s.x0 * T - 0.5, s.x0 * T, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
-        clad.push(box(s.x1 * T, s.x1 * T + 0.5, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
+      for (const [s0, s1] of segsOf(s)) {
+        let run = -1;
+        for (let x = s0; x <= s1; x++) {
+          const tr = tg && x < s1 && tg[x] ? w.transports.get(tg[x]) : undefined;
+          const empty = x < s1 && !(g && g[x]) && !(tr && TRANSPORT[tr.kind].isLift);
+          if (empty && run < 0) run = x;
+          if (!empty && run >= 0) { walls.push(box(run * T, x * T, l * F, l * F + ROOM_H, -D - 0.2, -D)); run = -1; }
+        }
+        if (l >= 0) {
+          clad.push(box(s0 * T - 0.5, s0 * T, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
+          clad.push(box(s1 * T, s1 * T + 0.5, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
+        }
       }
     }
     const add = (geos: THREE.BufferGeometry[], mat: THREE.Material, shadow = false) => {
@@ -395,12 +397,14 @@ export class TowerView {
     const geos: THREE.BufferGeometry[] = [];
     for (const [l, s] of w.strips) {
       if (l < 0) continue;
-      const wdt = (s.x1 - s.x0) * T;
-      const g = new THREE.PlaneGeometry(wdt, F);
-      g.translate(s.x0 * T + wdt / 2, l * F + F / 2, WK + 0.05);
-      const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, (s.x0 * T + uv.getX(i) * wdt) / (8 * T), (l + uv.getY(i)) / 16);
-      geos.push(g);
+      for (const [s0, s1] of segsOf(s)) {
+        const wdt = (s1 - s0) * T;
+        const g = new THREE.PlaneGeometry(wdt, F);
+        g.translate(s0 * T + wdt / 2, l * F + F / 2, WK + 0.05);
+        const uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, (s0 * T + uv.getX(i) * wdt) / (8 * T), (l + uv.getY(i)) / 16);
+        geos.push(g);
+      }
     }
     if (!geos.length) { this.facade = undefined; return; }
     this.facade = new THREE.Mesh(mergeGeometries(geos, false)!, this.facadeMat);
@@ -471,12 +475,14 @@ export class TowerView {
     if (this.crown) {
       for (const [l, s] of w.strips) {
         if (l < 0) continue;
-        const up = w.strips.get(l + 1);
-        for (let x = s.x0; x < s.x1; x++) {
-          if (up && x >= up.x0 && x < up.x1) continue;
-          if (w.roomAt(l, x)?.kind === 'dronePort') continue; // a landing pad has no parapet (the air taxi would hide behind it)
-          tmpM.makeTranslation((x + 0.5) * T, (l + 1) * F, WK - 0.35);
-          this.crown.add(tmpM, this.crownColor);
+        for (const [s0, s1] of segsOf(s)) {
+          for (let x = s0; x < s1; x++) {
+            if (w.hasSlab(l + 1, x)) continue;
+            const k = w.roomAt(l, x)?.kind;
+            if (k === 'dronePort' || k === 'skyPavilion') continue; // a landing pad or the glass crown has no parapet
+            tmpM.makeTranslation((x + 0.5) * T, (l + 1) * F, WK - 0.35);
+            this.crown.add(tmpM, this.crownColor);
+          }
         }
       }
     }
@@ -879,8 +885,7 @@ export class TowerView {
         if (!p || p.where !== 'room' || p.roomId === undefined) continue;
         const r = w.rooms.get(p.roomId);
         if (!r || r.kind === 'securityHq') continue;
-        let xa = r.x * T, xb = (r.x + r.w) * T;
-        if (isHall(r.kind)) { const st = w.strips.get(r.level); if (st) { xa = st.x0 * T; xb = st.x1 * T; } }
+        const [xa, xb] = this.walkSpan(w, r);
         const { pose } = cleanerPose(p.id * 7 + 3, w.t, r.level, xa, xb);
         if (!visible(pose.x, pose.y)) continue;
         putPose(p, pose);
@@ -898,8 +903,7 @@ export class TowerView {
           if (pose && visible(pose.x, pose.y)) putPose(p, pose);
           continue;
         }
-        let xa = r.x * T, xb = (r.x + r.w) * T;
-        if (isHall(r.kind)) { const st = w.strips.get(r.level); if (st) { xa = st.x0 * T; xb = st.x1 * T; } }
+        const [xa, xb] = this.walkSpan(w, r);
         const { pose, facing } = cleanerPose(p.id, w.t, r.level, xa, xb);
         if (!visible(pose.x, pose.y)) continue;
         putPose(p, pose);
@@ -910,6 +914,13 @@ export class TowerView {
     for (const pid of this.roomPos.keys()) if (!seen.has(pid)) this.roomPos.delete(pid);
     this.visiblePeople = im.size;
     im.end(); cart.end();
+  }
+
+  /** The stretch (metres) a patrol or cleaner walks in a room: a lobby's whole floor (their tower's part, on a split floor). */
+  private walkSpan(w: World, r: Room): [number, number] {
+    if (!isHall(r.kind)) return [r.x * T, (r.x + r.w) * T];
+    const seg = segsOf(w.strips.get(r.level)).find(([a, b]) => r.x >= a && r.x < b);
+    return seg ? [seg[0] * T, seg[1] * T] : [r.x * T, (r.x + r.w) * T];
   }
 
   private updateVehicles(w: World) {

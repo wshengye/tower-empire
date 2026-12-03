@@ -28,6 +28,8 @@ import * as security from './security';
 import * as liftService from './liftService';
 import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
+import { TWIN } from '../data/twin';
+import { inGap, joinFloor, newTiles, sameStrip, segsOf, stripOf, tilesOf, type Seg } from './floors';
 import { TUTORIAL } from '../data/tutorial';
 
 export interface Check {
@@ -46,6 +48,8 @@ export interface FloorPlan {
   tiles: number;
   cost: number;
 }
+/** No floor to build (a Sky Bridge brings its own deck). */
+const NO_FLOORS = (): FloorPlan => ({ add: new Map(), tiles: 0, cost: 0 });
 
 export interface SimEvent { pid: number; act: string }
 
@@ -76,7 +80,8 @@ export interface SaveData {
   rng: number;
   nextId: number;
   bankruptDays: number;
-  strips: [number, number, number][];
+  /** [level, x0, x1] or, for a floor split between twin towers, [level, x0, x1, gap start, gap end]. */
+  strips: number[][];
   rooms: Room[];
   transports: Transport[];
   persons: Person[];
@@ -255,8 +260,25 @@ export class World {
   }
   hasSlab(level: number, x: number): boolean {
     const s = this.strips.get(level);
-    return !!s && x >= s.x0 && x < s.x1;
+    if (!s || x < s.x0 || x >= s.x1) return false;
+    return !inGap(s, x) || this.roomAt(level, x)?.kind === 'skyBridge'; // open air between twin towers, unless bridged
   }
+  /** Twin towers are open (★5 and the Sky Bridge's level): floor built far enough away starts a second tower. */
+  twinOpen(): boolean { return this.stars >= 5 && !progress.lockReason(this, 'skyBridge'); }
+  /** Is the open air between the twin towers on this floor bridged all the way across? */
+  bridged(level: number): boolean {
+    const s = this.strips.get(level);
+    if (!s?.gap) return false;
+    for (let x = s.gap[0]; x < s.gap[1]; x++) if (this.roomAt(level, x)?.kind !== 'skyBridge') return false;
+    return true;
+  }
+  /** Which of the twin towers a tile is in on a split floor (0 = the left one, 1 = the right); 0 on floors in one piece. */
+  sideOf(level: number, x: number): 0 | 1 {
+    const s = this.strips.get(level);
+    return s?.gap && x >= (s.gap[0] + s.gap[1]) / 2 ? 1 : 0;
+  }
+  /** The key `amenity` is stored under: per floor, and per tower on a split floor. */
+  amenityKey(level: number, x: number): number { return this.sideOf(level, x) ? level + 0.5 : level; }
   /** Levels where express lifts stop: ground, sky lobbies, transit basements. */
   isHubLevel(level: number): boolean {
     if (level === 0) return true;
@@ -288,31 +310,48 @@ export class World {
    * the floor already there, then builds whatever holds it up: floors underneath down to the ground,
    * or basement levels above up to B1. Nothing is refused; the price just goes up.
    */
-  planFloors(need: Map<number, [number, number]>): FloorPlan {
+  /**
+   * `twinStart`: the Floor tool, the one way to start a twin tower: floor laid at least TWIN.GAP_MIN tiles
+   * from a floor's existing floor (floor 1 up, once twin towers are open) leaves open air in between.
+   * Otherwise open air is only kept where it continues the open air between twin towers lower down.
+   */
+  planFloors(need: Map<number, [number, number]>, twinStart = false): FloorPlan {
     const plan: FloorPlan = { add: new Map(), tiles: 0, cost: 0 };
-    const want = new Map<number, [number, number]>();
+    const want = new Map<number, Seg[]>();
     const ask = (l: number, a: number, b: number) => {
-      const cur = want.get(l);
-      want.set(l, cur ? [Math.min(cur[0], a), Math.max(cur[1], b)] : [a, b]);
+      if (b <= a) return;
+      let cur = want.get(l);
+      if (!cur) { cur = []; want.set(l, cur); }
+      cur.push([a, b]);
     };
     for (const [l, [a, b]] of need) ask(l, Math.max(0, a), Math.min(BALANCE.LOT_TILES, b));
     const top = Math.max(0, ...want.keys()), bottom = Math.min(-1, ...want.keys());
+    const twin = this.twinOpen();
+    // open air between twin towers already there, by floor: a twin tower carries on up over it
+    const gaps: [number, Seg][] = [];
+    if (twin) for (const [l, s] of this.strips) if (s.gap) gaps.push([l, s.gap]);
     const visit = (l: number) => {
-      const r = want.get(l);
-      if (!r || r[1] <= r[0]) return;
-      const s = this.strips.get(l);
-      const x0 = s ? Math.min(s.x0, r[0]) : r[0], x1 = s ? Math.max(s.x1, r[1]) : r[1];
-      const added = (x1 - x0) - (s ? s.x1 - s.x0 : 0);
-      if (added <= 0) return;
-      plan.add.set(l, { x0, x1 });
-      plan.tiles += added;
-      plan.cost += added * (l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
+      const rs = want.get(l);
+      if (!rs?.length) return;
+      const before = segsOf(this.strips.get(l));
+      let after: Seg[];
+      if (!twin || l < 1) after = joinFloor([...before, ...rs]);
+      else if (twinStart) after = joinFloor([...before, ...rs], TWIN.GAP_MIN);
+      else {
+        const near = gaps.filter(([gl]) => gl <= l).map(([, g]) => g);
+        after = near.length ? joinFloor([...before, ...rs], TWIN.GAP_MIN, near) : joinFloor([...before, ...rs]);
+      }
+      const added = newTiles(before, after);
+      if (!added.length) return;
+      plan.add.set(l, stripOf(after));
+      for (const [a, b] of added) {
+        plan.tiles += b - a;
+        plan.cost += (b - a) * (l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
+      }
       // what holds the new tiles up: the floor below (upper floors) or the level above (deeper basements)
       const support = l > 0 ? l - 1 : l < -1 ? l + 1 : null;
       if (support === null) return;
-      const n0 = s && x0 >= s.x0 ? s.x1 : x0;
-      const n1 = s && x1 <= s.x1 ? s.x0 : x1;
-      ask(support, n0, n1);
+      for (const [a, b] of added) ask(support, a, b);
     };
     for (let l = top; l >= 0; l--) visit(l);
     for (let l = bottom; l <= -1; l++) visit(l);
@@ -322,23 +361,24 @@ export class World {
   /** Floor that would roof over a Drone Port (its landing pad needs open sky): why it can't be built, or null. */
   skyBlock(plan: FloorPlan): string | null {
     for (const [l, r] of plan.add) {
-      const g = this.grid.get(l - 1), s = this.strips.get(l);
+      const g = this.grid.get(l - 1);
       if (!g) continue;
-      for (let x = r.x0; x < r.x1; x++) {
-        if (s && x >= s.x0 && x < s.x1) continue; // floor already there
-        const room = g[x] ? this.rooms.get(g[x]) : undefined;
-        if (room && ROOMS[room.kind].floorRule === 'roof') return `The ${ROOMS[room.kind].name} below needs open sky`;
+      for (const [a, b] of newTiles(segsOf(this.strips.get(l)), segsOf(r))) {
+        for (let x = a; x < b; x++) {
+          const room = g[x] ? this.rooms.get(g[x]) : undefined;
+          if (room && ROOMS[room.kind].floorRule === 'roof') return `The ${ROOMS[room.kind].name} below needs open sky`;
+        }
       }
     }
     return null;
   }
 
   private applyFloors(plan: FloorPlan) {
-    for (const [l, r] of plan.add) this.addSlab(l, r.x0, r.x1);
+    for (const [l, r] of plan.add) this.setSlab(l, r);
   }
 
   private snapStrips(): Map<number, Strip> {
-    return new Map([...this.strips].map(([l, s]) => [l, { ...s }]));
+    return new Map([...this.strips].map(([l, s]) => [l, { ...s, gap: s.gap ? [s.gap[0], s.gap[1]] : undefined }]));
   }
 
   /**
@@ -349,16 +389,17 @@ export class World {
     const changes: [number, Strip | undefined, Strip][] = [];
     for (const [l, s] of this.strips) {
       const p = prev.get(l);
-      if (!p || p.x0 !== s.x0 || p.x1 !== s.x1) changes.push([l, p, s]);
+      if (!sameStrip(p, s)) changes.push([l, p, s]);
     }
     let refund = 0;
     for (const [l, p, s] of changes) {
-      if (p && (p.x0 < s.x0 || p.x1 > s.x1)) return 0;
+      if (p && newTiles(segsOf(s), segsOf(p)).length) return 0; // had floor it doesn't have now
       const g = this.grid.get(l), tg = this.tgrid.get(l);
-      for (let x = s.x0; x < s.x1; x++) {
-        if (p && x >= p.x0 && x < p.x1) continue;
-        if (g?.[x] || tg?.[x]) return 0;
-        refund += l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
+      for (const [a, b] of newTiles(segsOf(p), segsOf(s))) {
+        for (let x = a; x < b; x++) {
+          if (g?.[x] || tg?.[x]) return 0;
+          refund += l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
+        }
       }
     }
     for (const [l, p] of changes) {
@@ -384,6 +425,15 @@ export class World {
       case 'commercial': if (level === 0 && this.stars < 2) return { ok: false, reason: 'Ground floor shops unlock at ★2', cost: 0 }; break;
       case 'lobbyLevel': if (level !== 0 && (level < 15 || level % 15 !== 0)) return { ok: false, reason: 'Ground floor or a sky lobby floor (15, 30, 45 …)', cost: 0 }; break;
       case 'street': if (level > 0) return { ok: false, reason: 'Ground floor or a basement (the rubbish truck has to reach it)', cost: 0 }; break;
+      case 'bridge': {
+        const st = this.strips.get(level);
+        for (let i = x; i < x + def.tiles; i++) {
+          if (level < 1 || !inGap(st, i)) return { ok: false, reason: 'Sky Bridges go across the open air between twin towers', cost: 0 };
+          const below = this.roomAt(level - 1, i);
+          if (below && ROOMS[below.kind].floorRule === 'roof') return { ok: false, reason: `The ${ROOMS[below.kind].name} below needs open sky`, cost: 0 };
+        }
+        break;
+      }
       case 'roof':
         if (level < 1) return { ok: false, reason: 'Floor 1 and above', cost: 0 };
         for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(level + 1, i)) return { ok: false, reason: 'Needs open sky: nothing can be built above it', cost: 0 };
@@ -397,7 +447,7 @@ export class World {
       if (g && g[i] && g[i] !== opt.ignoreId) return { ok: false, reason: 'Space is taken', cost: 0 };
       if (tg && tg[i] && !isHall(kind)) return { ok: false, reason: 'Blocked by stairs or a lift', cost: 0 };
     }
-    const fp = this.planFloors(new Map([[level, [x, x + w]]]));
+    const fp = def.floorRule === 'bridge' ? NO_FLOORS() : this.planFloors(new Map([[level, [x, x + w]]]));
     const sky = this.skyBlock(fp);
     if (sky) return { ok: false, reason: sky, cost: 0 };
     const cost = (opt.baseCost ?? def.cost) + fp.cost;
@@ -442,6 +492,7 @@ export class World {
     const res = { x0, x1, added: 0, removed: 0 };
     if (x1 - x0 < 1) return { ok: false, reason: 'A floor needs at least one tile', cost: 0, ...res };
     if (x0 === s.x0 && x1 === s.x1) return { ok: false, reason: 'Drag the handle to resize', cost: 0, ...res };
+    if (s.gap && (x0 >= s.gap[0] || x1 <= s.gap[1])) return { ok: false, reason: 'That would take away one of the twin towers on this floor', cost: 0, ...res };
     const tileCost = level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
     // which hall (lobby) kind continues from the end being dragged, if any
     const endRoom = this.roomAt(level, side === 'left' ? s.x0 : s.x1 - 1);
@@ -497,7 +548,7 @@ export class World {
       if (this.roomAt(level, x)) continue;
       const base = this.checkRoom(kind, level, x);
       if (!base.ok && base.reason !== 'Not enough funds') { reason = base.reason; continue; }
-      const fp = this.planFloors(new Map([[level, [Math.min(lo, x), Math.max(hi, x) + 1]]]));
+      const fp = def.floorRule === 'bridge' ? NO_FLOORS() : this.planFloors(new Map([[level, [Math.min(lo, x), Math.max(hi, x) + 1]]]));
       const sky = this.skyBlock(fp);
       if (sky) { reason = sky; continue; }
       if (cost + def.cost + fp.cost - floorCost > this.funds) { reason = 'Not enough funds'; break; }
@@ -515,13 +566,13 @@ export class World {
     const la = this.levelAllowed(level);
     if (la) return { ok: false, reason: la, cost: 0 };
     if (x0 < 0 || x1 > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
-    const fp = this.planFloors(new Map([[level, [x0, x1]]]));
+    const fp = this.planFloors(new Map([[level, [x0, x1]]]), true);
     if (!fp.add.has(level)) return { ok: false, reason: 'Floor already built', cost: 0 };
     const sky = this.skyBlock(fp);
     if (sky) return { ok: false, reason: sky, cost: 0 };
     // the part beyond this level's own new tiles is what holds it up
     const s = this.strips.get(level), own = fp.add.get(level)!;
-    const ownCost = ((own.x1 - own.x0) - (s ? s.x1 - s.x0 : 0)) * (level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
+    const ownCost = tilesOf(newTiles(segsOf(s), segsOf(own))) * (level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
     if (fp.cost > this.funds) return { ok: false, reason: 'Not enough funds', cost: fp.cost, floorCost: fp.cost - ownCost };
     return { ok: true, cost: fp.cost, floorCost: fp.cost - ownCost, floors: fp };
   }
@@ -578,10 +629,14 @@ export class World {
   }
 
   // ───────────────────────── construction actions ─────────────────────────
-  private addSlab(level: number, x0: number, x1: number) {
+  /** Set a level's floor (changing the strip in place, so anything holding it sees the change). */
+  private setSlab(level: number, to: Strip) {
     const s = this.strips.get(level);
-    if (!s) this.strips.set(level, { x0, x1 });
-    else { s.x0 = Math.min(s.x0, x0); s.x1 = Math.max(s.x1, x1); }
+    if (!s) this.strips.set(level, { x0: to.x0, x1: to.x1, ...(to.gap ? { gap: [to.gap[0], to.gap[1]] as [number, number] } : {}) });
+    else {
+      s.x0 = to.x0; s.x1 = to.x1;
+      if (to.gap) s.gap = [to.gap[0], to.gap[1]]; else delete s.gap;
+    }
     this.gridFor(level, this.grid); this.gridFor(level, this.tgrid);
   }
 
@@ -596,7 +651,7 @@ export class World {
 
   private createRoom(kind: RoomKind, level: number, x: number): Room {
     const def = ROOMS[kind];
-    const fp = this.planFloors(new Map([[level, [x, x + def.tiles]]]));
+    const fp = def.floorRule === 'bridge' ? NO_FLOORS() : this.planFloors(new Map([[level, [x, x + def.tiles]]]));
     this.applyFloors(fp);
     this.spend(def.cost + fp.cost, 'Construction');
     const operated = isOperated(kind);
@@ -641,7 +696,7 @@ export class World {
   buildFloor(level: number, xa: number, xb: number): Check {
     const c = this.checkFloor(level, xa, xb);
     if (!c.ok) return c;
-    this.applyFloors(this.planFloors(new Map([[level, [Math.min(xa, xb), Math.max(xa, xb) + 1]]])));
+    this.applyFloors(this.planFloors(new Map([[level, [Math.min(xa, xb), Math.max(xa, xb) + 1]]]), true));
     this.spend(c.cost, 'Construction');
     this.lastUndo = null;
     this.afterConstruction();
@@ -973,8 +1028,8 @@ export class World {
 
   // ───────────────────────── saving ─────────────────────────
   toSave(): SaveData {
-    const strips: [number, number, number][] = [];
-    for (const [l, s] of this.strips) strips.push([l, s.x0, s.x1]);
+    const strips: number[][] = [];
+    for (const [l, s] of this.strips) strips.push(s.gap ? [l, s.x0, s.x1, s.gap[0], s.gap[1]] : [l, s.x0, s.x1]);
     const rooms = [...this.rooms.values()].map((r) => {
       const { inside, noAccess, parked, serveTokens, ...rest } = r;
       void inside; void noAccess; void parked; void serveTokens;
@@ -1010,7 +1065,7 @@ export class World {
     const w = new World();
     w.name = d.name; w.t = d.t; w.funds = d.funds; w.stars = d.stars; w.reputation = d.reputation;
     w.rng = new Rng(d.rng); w.nextId = d.nextId; w.bankruptDays = d.bankruptDays ?? 0;
-    for (const [l, x0, x1] of d.strips) { w.strips.set(l, { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
+    for (const [l, x0, x1, g0, g1] of d.strips) { w.strips.set(l, g0 !== undefined && g1 !== undefined ? { x0, x1, gap: [g0, g1] } : { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
     for (const r of d.rooms) {
       const room: Room = { ...r, inside: 0, parked: 0 };
       if (room.status === 'occupied' && !room.tenant && isTenantRoom(room.kind)) room.tenant = units.guessTenant(room)?.id;

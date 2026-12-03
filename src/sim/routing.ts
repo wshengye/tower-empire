@@ -7,6 +7,8 @@
  * guest lifts cost staff a little extra once there is a Service Lift, so they keep out of the way).
  * A search from one or more start points gives the cheapest trip (in sim seconds)
  * to any (floor, x) — used both to pick destinations and to build the legs of a trip.
+ * Twin towers: on a floor split between two towers, people can only walk within one tower,
+ * unless a Sky Bridge spans the open air between them (sim/floors.ts).
  */
 import { BALANCE } from '../data/balance';
 import { TRANSPORT } from '../data/transport';
@@ -27,6 +29,14 @@ export class RouteGraph {
   nCar: boolean[] = [];
   adj: Edge[][] = [];
   halls = new Map<number, number[]>();
+  /** Floors split between twin towers with no bridge across: the middle of the open air (metres). */
+  split = new Map<number, number>();
+
+  /** Are these two points on a floor in different towers, with no way to walk across? */
+  apart(level: number, xa: number, xb: number): boolean {
+    const m = this.split.get(level);
+    return m !== undefined && (xa < m) !== (xb < m);
+  }
 
   private add(tr: number, level: number, x: number, car: boolean): number {
     const id = this.nTr.length;
@@ -41,8 +51,9 @@ export class RouteGraph {
   private edge(a: number, b: number, kind: number, cost: number) { this.adj[a].push({ to: b, kind, cost }); }
 
   build(w: World, staff = false) {
-    this.nTr = []; this.nLevel = []; this.nX = []; this.nCar = []; this.adj = []; this.halls.clear();
+    this.nTr = []; this.nLevel = []; this.nX = []; this.nCar = []; this.adj = []; this.halls.clear(); this.split.clear();
     const T = BALANCE.TILE_M;
+    for (const [l, s] of w.strips) if (s.gap && !w.bridged(l)) this.split.set(l, (s.gap[0] + s.gap[1]) / 2 * T);
     const serviceLift = staff && [...w.transports.values()].some((tr) => TRANSPORT[tr.kind].staffOnly);
     for (const tr of w.transports.values()) {
       const def = TRANSPORT[tr.kind];
@@ -76,6 +87,7 @@ export class RouteGraph {
     for (const ids of this.halls.values()) {
       for (let i = 0; i < ids.length; i++) {
         for (let j = i + 1; j < ids.length; j++) {
+          if (this.apart(this.nLevel[ids[i]], this.nX[ids[i]], this.nX[ids[j]])) continue;
           const d = Math.abs(this.nX[ids[i]] - this.nX[ids[j]]) / BALANCE.WALK_SPEED;
           this.edge(ids[i], ids[j], WALK, d);
           this.edge(ids[j], ids[i], WALK, d);
@@ -96,6 +108,7 @@ export class RouteGraph {
       const ids = this.halls.get(s.level);
       if (!ids) return;
       for (const id of ids) {
+        if (this.apart(s.level, s.x, this.nX[id])) continue;
         const c = s.cost + Math.abs(s.x - this.nX[id]) / ws;
         if (c < dist[id]) { dist[id] = c; src[id] = si; prev[id] = -1; heap.push(c, id); }
       }
@@ -138,7 +151,7 @@ export class RouteTree {
     const ws = BALANCE.WALK_SPEED;
     for (let i = 0; i < this.sources.length; i++) {
       const s = this.sources[i];
-      if (s.level !== level) continue;
+      if (s.level !== level || this.g.apart(level, s.x, x)) continue;
       const c = s.cost + Math.abs(s.x - x) / ws;
       if (c < best) { best = c; node = -1; si = i; }
     }
@@ -146,7 +159,7 @@ export class RouteTree {
     if (ids) {
       for (const id of ids) {
         const d = this.dist[id];
-        if (d === Infinity) continue;
+        if (d === Infinity || this.g.apart(level, this.g.nX[id], x)) continue;
         const c = d + Math.abs(this.g.nX[id] - x) / ws;
         if (c < best) { best = c; node = id; si = this.src[id]; }
       }
