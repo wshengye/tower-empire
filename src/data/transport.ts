@@ -2,7 +2,7 @@
  * TRANSPORT — stairs, escalators and lifts. Tweak costs, speeds and capacities here.
  */
 
-export type TransportKind = 'stairs' | 'escalator' | 'liftStd' | 'liftService' | 'liftExpress';
+export type TransportKind = 'stairs' | 'escalator' | 'liftStd' | 'liftService' | 'liftExpress' | 'maglev';
 
 export interface TransportDef {
   kind: TransportKind;
@@ -33,6 +33,9 @@ export interface TransportDef {
   expressOnly: boolean;
   /** Service lifts carry staff, cleaners, housekeepers and emergency crews only: guests, tenants and visitors never use them. */
   staffOnly?: boolean;
+  /** Maglev: all the cabins share two shafts and circulate (up one, down the other), so more cabins don't widen it
+   *  (sim/lifts.ts, MaglevLoop). `tiles` is the width of both shafts together. */
+  sharedShafts?: boolean;
   color: string;
   asset: string;
 }
@@ -68,6 +71,19 @@ export const TRANSPORT: Record<TransportKind, TransportDef> = {
     capacity: 24, speed: 9, accel: 4.5, maxSpan: 200, maxCars: 6, doorS: 0.6, boardS: 0.12, expressOnly: true,
     color: '#e6c36a', asset: 'elevator_cabin_express',
   },
+  // Milestone 5: future transit
+  maglev: {
+    kind: 'maglev', name: 'Maglev Lift',
+    blurb: 'Ropeless cabins that circulate like a loop: up one shaft, across the top, down the other. 20 people a cabin, and up to 12 cabins share the two shafts, each stopping only where someone gets on or off. Huge capacity at any height, and no cables to wear out.',
+    isLift: true, tiles: 4, unlockStar: 5, cost: 40_000, costPerFloor: 600, costPerCar: 6_000, upkeep: 40,
+    capacity: 20, speed: 8, accel: 4, maxSpan: 200, maxCars: 12, doorS: 0.35, boardS: 0.1, expressOnly: false, sharedShafts: true,
+    color: '#7fdbe6', asset: 'maglev_cabin',
+  },
 };
 
-export const TRANSPORT_ORDER: TransportKind[] = ['stairs', 'escalator', 'liftStd', 'liftService', 'liftExpress'];
+/** How many tiles a transport takes: lifts widen with each car (a maglev's cabins share its two shafts). */
+export function transportWidth(def: TransportDef, cars: number): number {
+  return def.isLift && !def.sharedShafts ? def.tiles * cars : def.tiles;
+}
+
+export const TRANSPORT_ORDER: TransportKind[] = ['stairs', 'escalator', 'liftStd', 'liftService', 'liftExpress', 'maglev'];

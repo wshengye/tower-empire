@@ -173,6 +173,17 @@ export function spillPool(r: Room): Anchor[] {
   return l.stand.length ? tagged(adult(l.stand), 'queue') : adult(l.all).filter((a) => a.type !== 'staff');
 }
 
+/** Someone waiting for a ride at a room's waiting spots (a Drone Port's departure gate); null if it has none. */
+export function waitPose(r: Room, pid: number): Pose | null {
+  const l = lists(r.kind);
+  const s = l ? spots(l, ['waiting', 'queue']) : [];
+  if (!s.length) return null;
+  const k = Math.floor(hash(pid * 11) * s.length) % s.length;
+  const a = s[k];
+  const lap = hash(pid * 17) > 0.5 ? 1 : 0; // two to a spot when it's busy, a step apart
+  return still(r, lap ? { ...a, type: 'stand', x: a.x + (hash(pid * 23) - 0.5) * 1.1 } : a);
+}
+
 function still(r: Room, a: Anchor, busy = 0): Pose {
   return { x: r.x * T + a.x, y: r.level * F + a.y, z: a.z, yaw: a.yaw * DEG, sit: a.type === 'seat', moving: false, busy: a.type === 'seat' ? busy : 0 };
 }

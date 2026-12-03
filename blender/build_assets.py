@@ -168,6 +168,13 @@ ASSETS = {
     "sky_garden":      A("rooms_destinations.sky_garden", "room", 15000, (32, 3.7, 8), thumb=True, cam=XWIDE_CAM),
     "expo_hall":       A("rooms_destinations.expo_hall", "room", 22000, (60, 3.7, 8), thumb=True, cam=HUGE_CAM),
     "sky_arena":       A("rooms_destinations.sky_arena", "room", 22000, (80, 3.7, 8), thumb=True, cam=HUGE_CAM),
+    # Milestone 5 future transit (the maglev shaft and cabin are with the transport below)
+    "drone_port":      A("transit_future.drone_port", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM,
+                         thumb_extras=(("drone", (14.3, 4.0, 0.15)),)),
+    "cargo_hub":       A("transit_future.cargo_hub", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    # Milestone 6 twin tower (the sky bridge segment is with the tileable segments below)
+    "sky_pavilion":    A("twin_tower.sky_pavilion", "room", 18000, (40, 3.7, 8), thumb=True,
+                         cam=dict(METRO_CAM, extra_lights=VIEW_LIGHTS(40, watts=320))),
     # tileable segments
     "lobby_segment":     A("rooms.lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                            cam=SEG_CAM),
@@ -175,6 +182,8 @@ ASSETS = {
                            cam=dict(SEG_CAM, tile_x=1, az=24, lens=35)),
     "sky_lobby_segment": A("rooms.sky_lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                            cam=SEG_CAM),
+    "sky_bridge_segment": A("twin_tower.sky_bridge_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
+                            cam=SEG_CAM),
     # transport
     "elevator_shaft":         A("transport.elevator_shaft", "transport", 4000, (4, 4, 8), thumb=True,
                                 cam=dict(az=6, el=5, lens=35, margin=0.04, tile_z=2),
@@ -188,6 +197,13 @@ ASSETS = {
                                 origin=CABIN, thumb=True, cam=LIFT_CAM),
     "elevator_cabin_service": A("transport.elevator_cabin_service", "transport", 4000, (3.2, 2.8, 3.5),
                                 origin=CABIN, thumb=True, cam=LIFT_CAM),
+    "maglev_shaft":           A("transit_future.maglev_shaft", "transport", 4000, (8, 4, 8), thumb=True,
+                                cam=dict(az=6, el=5, lens=35, margin=0.04, tile_z=2),
+                                thumb_extras=(("elevator_doors", (0, 0, 0)), ("elevator_doors", (4, 0, 0)),
+                                              ("maglev_cabin", (2.0, 1.0, 4.0)),
+                                              ("maglev_cabin", (6.0, 1.0, 2.0)))),
+    "maglev_cabin":           A("transit_future.maglev_cabin", "transport", 4000, (3.2, 2.8, 3.5),
+                                origin=CABIN, thumb=True, cam=LIFT_CAM),
     "stairs":                 A("transport.stairs", "transport", 4000, (4, 4, 8), thumb=True,
                                 cam=STAIR_CAM),
     "escalator":              A("transport.escalator", "transport", 4000, (6, 4, 8), thumb=True,
@@ -198,6 +214,7 @@ ASSETS = {
     "metro_train": A("people_vehicles.metro_train", "train", 12000, None, origin=BOTTOM_CENTRE),
     "bin_truck":   A("street.bin_truck", "car", 4000, None, origin=BOTTOM_CENTRE),
     "bin_bag":     A("street.bin_bag", "prop", 400, None, origin=BOTTOM_CENTRE),
+    "drone":       A("transit_future.drone", "car", 3000, None, origin=BOTTOM_CENTRE),
     # environment
     "skyline_a":    A("environment.skyline_a", "skyline", 600, None, origin=BOTTOM_CENTRE),
     "skyline_b":    A("environment.skyline_b", "skyline", 600, None, origin=BOTTOM_CENTRE),

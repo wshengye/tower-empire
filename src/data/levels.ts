@@ -93,7 +93,10 @@ export const LEVELS: LevelDef[] = [
   { level: 18, xp: 40000, star: 4, unlocks: ['fineDining', 'steakhouse', 'koreanBbq', 'expoHall'] },
   { level: 19, xp: 48000, star: 4, unlocks: ['spa', 'cinema', 'skyGarden'] },
   { level: 20, xp: 57000, star: 4, unlocks: ['rooftopBar', 'ballroom', 'skyArena'] },
-  // ★5 Megatall: future transit arrives with Milestone 5
+  // ★5 Megatall: future transit (Milestone 5). Levels 24–25 arrive with the twin tower (Milestone 6).
+  { level: 21, xp: 57000, star: 5, starUp: true, unlocks: ['maglev'] },
+  { level: 22, xp: 66000, star: 5, unlocks: ['dronePort'] },
+  { level: 23, xp: 76000, star: 5, unlocks: ['cargoHub'] },
 ];
 
 /** Systems that switch on at a star. */
@@ -143,6 +146,6 @@ export const STAR_CHANGES: Record<number, string[]> = {
     'Destinations open as you level up: an Observation Deck, an Expo Hall, a Sky Garden and the Sky Arena. Promoters start offering shows.',
   ],
   5: [
-    'Future transit opens as you level up (coming soon): maglev lifts, drone ports and cargo tubes.',
+    'Future transit opens as you level up: the Maglev Lift (many cabins circulating in two shafts), the Drone Port (air taxis fly visitors in) and the Cargo Hub (cargo tubes to every floor).',
   ],
 };

@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 20,
+    date: '3 Dec 2026',
+    title: 'Future transit',
+    items: [
+      'Three ★5 levels open future transit: the Maglev Lift (level 21), the Drone Port (level 22) and the Cargo Hub (level 23).',
+      'Maglev cabins circulate up one shaft and down the other, stopping only where someone gets on or off. Up to 12 cabins share a 4-tile shaft, reaching 200 floors, with no cables to wear out.',
+      'A Drone Port has a landing pad on its roof. Air taxis fly visitors straight to its floor and home again, for a landing fee, and bring more visitors to the tower.',
+      'A Cargo Hub in the basement runs tubes to every floor: Bin Stores hold twice as much, and stock for the businesses you run costs 15% less.',
+    ],
+  },
+  {
     id: 19,
     date: '3 Dec 2026',
     title: 'Destinations',

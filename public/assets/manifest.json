@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T09:20:44+00:00",
+  "generated": "2026-12-03T09:49:04+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -3334,6 +3334,168 @@
         {"type": "stand", "x": 69.82, "y": 0.012, "z": -4.6, "yaw": -90.0, "tag": "drinks"}
       ]
     },
+    "drone_port": {
+      "file": "models/drone_port.glb",
+      "tris": 7530,
+      "size": [
+        20.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_dest_glow",
+        "EMIT_dest_haze",
+        "EMIT_screen",
+        "EMIT_tf_cyan",
+        "EMIT_tf_green",
+        "GLASS_rail",
+        "GLASS_window",
+        "concrete",
+        "dest_cloud",
+        "dest_sky_low",
+        "dest_sky_top",
+        "dest_tower",
+        "metal_black",
+        "metal_brushed",
+        "oak_light",
+        "plant",
+        "rug",
+        "screen_bezel",
+        "stone_light",
+        "tf_deck",
+        "tf_mark_white",
+        "tf_mark_yellow",
+        "tf_pad",
+        "tf_pod_trim",
+        "tf_windsock",
+        "walnut"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 1.2, "y": 0.46, "z": -3.1, "yaw": 0.0, "tag": "waiting"},
+        {"type": "seat", "x": 1.85, "y": 0.46, "z": -3.1, "yaw": 0.0, "tag": "waiting"},
+        {"type": "seat", "x": 2.5, "y": 0.46, "z": -3.1, "yaw": 0.0, "tag": "waiting"},
+        {"type": "seat", "x": 3.15, "y": 0.46, "z": -3.1, "yaw": 0.0, "tag": "waiting"},
+        {"type": "seat", "x": 3.8, "y": 0.46, "z": -3.1, "yaw": 0.0, "tag": "waiting"},
+        {"type": "seat", "x": 3.8, "y": 0.46, "z": -3.72, "yaw": 180.0, "tag": "waiting"},
+        {"type": "seat", "x": 3.15, "y": 0.46, "z": -3.72, "yaw": 180.0, "tag": "waiting"},
+        {"type": "seat", "x": 2.5, "y": 0.46, "z": -3.72, "yaw": 180.0, "tag": "waiting"},
+        {"type": "seat", "x": 1.85, "y": 0.46, "z": -3.72, "yaw": 180.0, "tag": "waiting"},
+        {"type": "seat", "x": 1.2, "y": 0.46, "z": -3.72, "yaw": 180.0, "tag": "waiting"},
+        {"type": "staff", "x": 7.2, "y": 0.01, "z": -3.4, "yaw": 0.0, "tag": "gate"},
+        {"type": "stand", "x": 7.85, "y": 0.01, "z": -4.9, "yaw": 90.0, "tag": "queue"},
+        {"type": "stand", "x": 7.05, "y": 0.01, "z": -4.9, "yaw": 90.0, "tag": "queue"},
+        {"type": "stand", "x": 8.15, "y": 0.01, "z": -1.3, "yaw": 90.0, "tag": "view"},
+        {"type": "stand", "x": 8.15, "y": 0.01, "z": -6.6, "yaw": 90.0, "tag": "view"},
+        {"type": "stand", "x": 2.2, "y": 0.01, "z": -7.1, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 5.6, "y": 0.01, "z": -7.1, "yaw": 180.0, "tag": "view"},
+        {"type": "staff", "x": 18.95, "y": 0.012, "z": -3.3, "yaw": -20.0, "tag": "crew"}
+      ]
+    },
+    "cargo_hub": {
+      "file": "models/cargo_hub.glb",
+      "tris": 6607,
+      "size": [
+        16.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "EMIT_tf_cyan",
+        "EMIT_tf_green",
+        "GLASS_tf_tube",
+        "cardboard",
+        "concrete",
+        "concrete_floor",
+        "dest_robot",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "oak",
+        "paint_grey",
+        "paint_stripe",
+        "paint_white",
+        "paint_yellow",
+        "screen_bezel",
+        "tf_bin_blue",
+        "tf_bin_green",
+        "tf_capsule",
+        "tf_pod_trim"
+      ],
+      "anchors": [
+        {"type": "staff", "x": 2.4, "y": 0.01, "z": -5.95, "yaw": -50.0, "tag": "loader"},
+        {"type": "staff", "x": 3.4, "y": 0.01, "z": -3.95, "yaw": 0.0, "tag": "operator"},
+        {"type": "staff", "x": 14.6, "y": 0.01, "z": -3.6, "yaw": 0.0, "tag": "sorter"}
+      ]
+    },
+    "sky_pavilion": {
+      "file": "models/sky_pavilion.glb",
+      "tris": 15424,
+      "size": [
+        40.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_tt_amber",
+        "EMIT_tt_city",
+        "EMIT_tt_glow",
+        "EMIT_warm",
+        "GLASS_window",
+        "bottle_amber",
+        "bottle_green",
+        "brass",
+        "fabric_cream",
+        "leather_black",
+        "marble",
+        "metal_black",
+        "paint_charcoal",
+        "paint_white",
+        "plant",
+        "plaster_dark",
+        "stone_dark",
+        "stone_light",
+        "stone_warm",
+        "tt_city",
+        "tt_cloud",
+        "tt_dusk_low",
+        "tt_dusk_mid",
+        "tt_dusk_top",
+        "walnut"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 3.22, "y": 0.77, "z": -2.4, "yaw": -90.0, "tag": "bar"},
+        {"type": "seat", "x": 3.22, "y": 0.77, "z": -3.4, "yaw": -90.0, "tag": "bar"},
+        {"type": "seat", "x": 3.22, "y": 0.77, "z": -4.4, "yaw": -90.0, "tag": "bar"},
+        {"type": "seat", "x": 3.22, "y": 0.77, "z": -5.4, "yaw": -90.0, "tag": "bar"},
+        {"type": "staff", "x": 1.3, "y": 0.01, "z": -3.9, "yaw": 90.0, "tag": "bartender"},
+        {"type": "seat", "x": 11.3, "y": 0.52, "z": -5.145, "yaw": 180.0, "tag": "lounge"},
+        {"type": "seat", "x": 12.7, "y": 0.52, "z": -5.145, "yaw": 180.0, "tag": "lounge"},
+        {"type": "seat", "x": 19.3, "y": 0.52, "z": -5.145, "yaw": 180.0, "tag": "lounge"},
+        {"type": "seat", "x": 20.7, "y": 0.52, "z": -5.145, "yaw": 180.0, "tag": "lounge"},
+        {"type": "seat", "x": 27.3, "y": 0.52, "z": -5.145, "yaw": 180.0, "tag": "lounge"},
+        {"type": "seat", "x": 28.7, "y": 0.52, "z": -5.145, "yaw": 180.0, "tag": "lounge"},
+        {"type": "stand", "x": 9.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 11.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 13.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 15.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 17.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 19.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 21.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 23.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 25.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 27.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 29.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "stand", "x": 31.0, "y": 0.01, "z": -6.95, "yaw": 180.0, "tag": "view"},
+        {"type": "staff", "x": 35.2, "y": 0.01, "z": -3.05, "yaw": 0.0, "tag": "host"},
+        {"type": "stand", "x": 33.58, "y": 0.01, "z": -5.4, "yaw": 90.0, "tag": "drinks"},
+        {"type": "stand", "x": 34.82, "y": 0.01, "z": -5.4, "yaw": -90.0, "tag": "drinks"},
+        {"type": "stand", "x": 36.98, "y": 0.01, "z": -4.8, "yaw": 90.0, "tag": "drinks"},
+        {"type": "stand", "x": 38.22, "y": 0.01, "z": -4.8, "yaw": -90.0, "tag": "drinks"}
+      ]
+    },
     "lobby_segment": {
       "file": "models/lobby_segment.glb",
       "tris": 812,
@@ -3396,6 +3558,26 @@
         "stone_dark",
         "stone_light",
         "stone_pale"
+      ]
+    },
+    "sky_bridge_segment": {
+      "file": "models/sky_bridge_segment.glb",
+      "tris": 1176,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_warm",
+        "GLASS_window",
+        "metal_black",
+        "oak",
+        "plant",
+        "stone_dark",
+        "stone_light",
+        "stone_pale",
+        "walnut"
       ]
     },
     "elevator_shaft": {
@@ -3485,6 +3667,44 @@
         "paint_white",
         "paint_yellow",
         "wood_dark"
+      ]
+    },
+    "maglev_shaft": {
+      "file": "models/maglev_shaft.glb",
+      "tris": 1752,
+      "size": [
+        8.0,
+        4.0,
+        8.0
+      ],
+      "materials": [
+        "EMIT_tf_cyan",
+        "GLASS_tf_front",
+        "concrete",
+        "metal_brushed",
+        "tf_shaft",
+        "tf_shaft_panel",
+        "tf_stator"
+      ]
+    },
+    "maglev_cabin": {
+      "file": "models/maglev_cabin.glb",
+      "tris": 1444,
+      "size": [
+        3.2,
+        2.8,
+        3.5
+      ],
+      "materials": [
+        "EMIT_screen",
+        "EMIT_tf_cabin",
+        "EMIT_tf_cyan",
+        "GLASS_tf_pod",
+        "metal_brushed",
+        "tf_carbon",
+        "tf_pod_inner",
+        "tf_pod_shell",
+        "tf_pod_trim"
       ]
     },
     "stairs": {
@@ -3615,6 +3835,27 @@
       ],
       "materials": [
         "bag_black"
+      ]
+    },
+    "drone": {
+      "file": "models/drone.glb",
+      "tris": 2748,
+      "size": [
+        4.08,
+        1.89,
+        4.31
+      ],
+      "materials": [
+        "EMIT_lights",
+        "EMIT_tf_cyan",
+        "EMIT_tf_green",
+        "EMIT_tf_red",
+        "GLASS_tf_rotor",
+        "GLASS_windows",
+        "TINT_paint",
+        "metal_dark",
+        "tf_carbon",
+        "trim_black"
       ]
     },
     "skyline_a": {

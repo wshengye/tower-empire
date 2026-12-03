@@ -178,7 +178,7 @@ export interface Transport {
 
 /** Staff work in a business you run; cleaners clean (in-house or on contract; housekeepers are cleaners too); responders come to emergencies; guests stay in the hotel. */
 export type PersonKind = 'worker' | 'resident' | 'visitor' | 'staff' | 'cleaner' | 'responder' | 'guest' | 'attendee';
-export type ArrivalMode = 'walk' | 'car' | 'metro';
+export type ArrivalMode = 'walk' | 'car' | 'metro' | 'drone';
 
 export type Leg =
   | { t: 'walk'; level: number; x: number }

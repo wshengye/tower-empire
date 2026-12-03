@@ -22,6 +22,7 @@ import { CLEANING } from '../data/cleaning';
 import { CREWS } from '../data/emergencies';
 import * as emergencies from '../sim/emergencies';
 import * as liftService from '../sim/liftService';
+import { maglevMaxCars } from '../sim/lifts';
 import { LIFT_SERVICE, clockHour } from '../data/liftService';
 import { CrewRoomSection, CrisisCallout } from './EventView';
 import { tenantsFor } from '../data/tenants';
@@ -201,6 +202,7 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
   const def = TRANSPORT[tr.kind];
   const bank = w.banks.get(tr.id);
   const span = tr.top - tr.bottom + 1;
+  const maxCars = def.sharedShafts ? Math.min(def.maxCars, maglevMaxCars(tr.top - tr.bottom)) : def.maxCars;
   const setSpan = (b: number, t: number) => {
     const res = w.setSpan(tr.id, b, t);
     if (!res.ok) game.showToast(res.reason ?? 'Cannot change span');
@@ -220,10 +222,16 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
             <div><span>Average wait</span><b class={bank.waitEMA > 35 ? 'neg' : ''}>{durationText(bank.waitEMA)} ({Math.round(bank.waitEMA)}s)</b></div>
             <div><span>Waiting now</span><b>{bank.totalWaiting()} people</b></div>
             <div><span>Riders today</span><b>{bank.servedToday}</b></div>
-            <div><span>Capacity</span><b>{def.capacity} per car</b></div>
+            <div><span>Capacity</span><b>{def.capacity} per {def.sharedShafts ? 'cabin' : 'car'}</b></div>
             <div><span>Upkeep</span><b>{money(def.upkeep * tr.cars)}/day</b></div>
           </section>
-          <section>
+          {def.sharedShafts ? (
+            <section>
+              <h4>Cabins</h4>
+              <p class="small muted">The cabins circulate: up the left shaft, across the top, down the right shaft. Each stops only where someone gets off or is waiting to go its way, and empty cabins space themselves out. Ropeless: there are no cables to wear out.</p>
+              {bank.cars.some((c) => c.broken) && <div class="facts">{bank.cars.filter((c) => c.broken).map((c) => <div key={c.idx}><span>Cabin {c.idx + 1}</span><b class="neg">Stuck (the others pass it)</b></div>)}</div>}
+            </section>
+          ) : <section>
             <h4>Condition</h4>
             <div class="facts">
               {bank.cars.map((c) => {
@@ -234,14 +242,14 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
             <p class="small muted">{liftService.rooms(w).length
               ? `Cars wear as they work, and worn cars jam more. Your Maintenance Room's crew services cars over ${Math.round(LIFT_SERVICE.SERVICE_FROM * 100)}% worn from ${clockHour(LIFT_SERVICE.HOURS[0])} to ${clockHour(LIFT_SERVICE.HOURS[1])}.`
               : 'Cars wear as they work, and worn cars jam more. A Maintenance Room (Build → Services) has a crew who would service them at night.'}</p>
-          </section>
+          </section>}
           <section>
-            <h4>Cars</h4>
+            <h4>{def.sharedShafts ? 'Number of cabins' : 'Cars'}</h4>
             <div class="stepper">
               <button onClick={() => { const r = w.setCars(tr.id, tr.cars - 1); if (!r.ok) game.showToast(r.reason ?? ''); }} disabled={tr.cars <= 1}>−</button>
-              <b>{tr.cars} / {def.maxCars}</b>
-              <button onClick={() => { const r = w.setCars(tr.id, tr.cars + 1); if (!r.ok) game.showToast(r.reason ?? ''); }} disabled={tr.cars >= def.maxCars}>+</button>
-              <span class="muted">{money(def.costPerCar)} per car</span>
+              <b>{tr.cars} / {maxCars}</b>
+              <button onClick={() => { const r = w.setCars(tr.id, tr.cars + 1); if (!r.ok) game.showToast(r.reason ?? ''); }} disabled={tr.cars >= maxCars}>+</button>
+              <span class="muted">{money(def.costPerCar)} per {def.sharedShafts ? 'cabin' : 'car'}</span>
             </div>
           </section>
           <section>
@@ -285,7 +293,7 @@ function activity(w: World, p: Person): string {
   const a = p.ag;
   if (a) {
     const dest = a.dest.kind === 'room' ? w.rooms.get(a.dest.roomId) : undefined;
-    const to = dest ? `${ROOMS[dest.kind].name} (${levelName(dest.level)})` : a.dest.kind === 'exit' ? (a.dest.via === 'car' ? 'their car' : a.dest.via === 'metro' ? 'the metro' : 'the street') : '…';
+    const to = dest ? `${ROOMS[dest.kind].name} (${levelName(dest.level)})` : a.dest.kind === 'exit' ? (a.dest.via === 'car' ? 'their car' : a.dest.via === 'metro' ? 'the metro' : a.dest.via === 'drone' ? 'an air taxi' : 'the street') : '…';
     switch (a.phase) {
       case 'walk': return `Walking to ${to}`;
       case 'wait': return `Waiting for a lift · ${Math.round(w.t - a.waitSince)}s`;
@@ -304,6 +312,7 @@ function activity(w: World, p: Person): string {
     }
   }
   if (p.pending?.startsWith('metro')) return 'On the metro, arriving soon';
+  if (p.pending === 'droneVisit') return 'In an air taxi, landing soon';
   return 'Away from the tower';
 }
 
@@ -331,7 +340,7 @@ function PersonView({ w, p }: { w: World; p: Person }) {
           <div class="insp-title">{p.name}</div>
           <div class="insp-sub">{kind}</div>
         </div>
-        <span class="pill">{p.mode === 'car' ? '🚗 Drives' : p.mode === 'metro' ? '🚇 Metro' : '🚶 Walks'}</span>
+        <span class="pill">{p.mode === 'car' ? '🚗 Drives' : p.mode === 'metro' ? '🚇 Metro' : p.mode === 'drone' ? '🚁 Air taxi' : '🚶 Walks'}</span>
       </div>
       <section class="facts">
         <div><span>Now</span><b>{personNow(w, p)}</b></div>

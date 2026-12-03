@@ -74,7 +74,9 @@ export type RoomKind =
   | 'observationDeck'
   | 'skyGarden'
   | 'expoHall'
-  | 'skyArena';
+  | 'skyArena'
+  | 'dronePort'
+  | 'cargoHub';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
 
@@ -86,7 +88,8 @@ export type FloorRule =
   | 'commercial' // floor 1 and up, basements, or floor 0 from ★2
   | 'lobbyLevel' // the ground floor or a sky lobby floor (15, 30, 45 …)
   | 'basement' // B1 and below
-  | 'street'; // the ground floor or a basement (the rubbish truck has to reach it)
+  | 'street' // the ground floor or a basement (the rubbish truck has to reach it)
+  | 'roof'; // floor 1 and up, with open sky above: nothing may be built over it (a landing pad)
 
 export interface RoomDef {
   kind: RoomKind;
@@ -526,6 +529,19 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'leisure', asset: 'sky_arena', tiles: 40, unlockStar: 4, floorRule: 'upper',
     cost: 250_000, upkeep: 220, rent: 0, capacity: 450, noise: 22, noiseSensitivity: 0, draw: 0, color: '#d4574e',
   },
+  // Milestone 5: future transit. Air taxis (data/drones.ts) and cargo tubes (data/cargo.ts); the Maglev Lift is in data/transport.ts.
+  dronePort: {
+    kind: 'dronePort', name: 'Drone Port',
+    blurb: 'An air-taxi terminal with a landing pad on its roof. Air taxis fly visitors straight in from across the city and take them home again, so they skip the lobby and the lifts up. Each passenger pays a landing fee. Needs open sky: nothing can be built above it.',
+    category: 'transit', asset: 'drone_port', tiles: 10, unlockStar: 5, floorRule: 'roof',
+    cost: 150_000, upkeep: 250, rent: 0, capacity: 0, noise: 12, noiseSensitivity: 0, draw: 0, color: '#8fd3ff',
+  },
+  cargoHub: {
+    kind: 'cargoHub', name: 'Cargo Hub', group: 'Rubbish',
+    blurb: 'Pneumatic cargo tubes from the basement to every floor. Rubbish goes down the tubes and is compacted, so every Bin Store holds twice as much, and deliveries for the businesses you run come up by tube, so their stock costs 15% less. One serves the whole tower. Basement only.',
+    category: 'utility', asset: 'cargo_hub', tiles: 8, unlockStar: 5, floorRule: 'basement',
+    cost: 80_000, upkeep: 120, rent: 0, capacity: 0, noise: 6, noiseSensitivity: 0, draw: 0, color: '#c7a76b',
+  },
 };
 
 export const ROOM_ORDER: RoomKind[] = [
@@ -537,8 +553,8 @@ export const ROOM_ORDER: RoomKind[] = [
   'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'medicalBay', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
   'observationDeck', 'skyGarden', 'expoHall', 'skyArena',
-  'skyLobby', 'carPark', 'metro',
-  'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore',
+  'skyLobby', 'carPark', 'metro', 'dronePort',
+  'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore', 'cargoHub',
 ];
 
 /** Shops, cafés, restaurants, gyms, cinemas …: anything with opening hours that customers visit. */
@@ -556,9 +572,9 @@ export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === '
 export const isEventVenue = (k: RoomKind) => k === 'expoHall' || k === 'skyArena';
 /** Attractions: free-standing draws for visitors. */
 export const isAttraction = (k: RoomKind) => k === 'observationDeck' || k === 'skyGarden';
-/** Rooms the tower runs itself (no tenants, never for lease). */
 /** Back-of-house rooms: only staff need to get there, so a Service Lift alone is enough to reach them. */
 export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || isPlant(k);
 /** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
-export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || k === 'skyGarden' || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+/** Rooms the tower runs itself (no tenants, never for lease). */
+export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || k === 'skyGarden' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

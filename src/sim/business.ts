@@ -20,6 +20,7 @@ import type { World } from './world';
 import * as people from './people';
 import * as units from './units';
 import * as incidents from './incidents';
+import { CARGO } from '../data/cargo';
 
 export const emptyDay = (): BizDay => ({ revenue: 0, stock: 0, wages: 0, utilities: 0, served: 0, lost: 0, noSale: 0, sold: {} });
 
@@ -220,10 +221,11 @@ export function serveCustomer(w: World, r: Room): boolean {
   r.serveTokens! -= 1;
   d.served++;
   let spent = 0;
+  const stockMul = w.cargoHub ? 1 - CARGO.STOCK_DISCOUNT : 1; // deliveries come up the cargo tubes
   for (const it of def.menu) {
     const price = priceOf(w, r, it);
     if (w.rng.chance(it.pop * demandAt(price / fairPrice(w, r, it)))) {
-      d.revenue += price; d.stock += it.cost; spent += price;
+      d.revenue += price; d.stock += it.cost * stockMul; spent += price;
       d.sold[it.id] = (d.sold[it.id] ?? 0) + 1;
     }
   }

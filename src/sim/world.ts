@@ -1,13 +1,13 @@
 import { BALANCE, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
 import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, type RoomKind } from '../data/rooms';
-import { TRANSPORT, type TransportKind } from '../data/transport';
+import { TRANSPORT, transportWidth, type TransportKind } from '../data/transport';
 import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
 import type { Cleaner, CleaningContract, CriticVisit, DayStats, FunctionsState, HotelState, IncidentState, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport, TutorialState } from './types';
 import { RouteGraph } from './routing';
-import { LiftBank } from './lifts';
+import { LiftBank, MaglevLoop, maglevMaxCars } from './lifts';
 import * as people from './people';
 import type { Loan } from './loans';
 import * as economy from './economy';
@@ -199,6 +199,10 @@ export class World {
   nextTrainT = 0;
   /** Metro stations: train animation state + people waiting to arrive. */
   trains = new Map<number, { phase: 'none' | 'in' | 'dwell' | 'out'; t: number; queue: number[] }>();
+  /** Drone Ports: the air taxi's state, visitors waiting to fly in, and the earliest the next taxi can come (not saved). */
+  pads = new Map<number, { phase: 'none' | 'in' | 'dwell' | 'out'; t: number; queue: number[]; next: number }>();
+  /** The tower has a Cargo Hub (data/cargo.ts). Worked out after each build. */
+  cargoHub = false;
   /** Amenities per floor: route time (sim seconds) to the nearest of each kind. */
   amenity = new Map<number, Partial<Record<Amenity, number>>>();
   lastUndo: { kind: 'room' | 'rooms' | 'transport' | 'move'; ids: number[]; cost: number; t: number; from?: { level: number; x: number }; strips?: Map<number, Strip>; floorCost?: number } | null = null;
@@ -315,6 +319,20 @@ export class World {
     return plan;
   }
 
+  /** Floor that would roof over a Drone Port (its landing pad needs open sky): why it can't be built, or null. */
+  skyBlock(plan: FloorPlan): string | null {
+    for (const [l, r] of plan.add) {
+      const g = this.grid.get(l - 1), s = this.strips.get(l);
+      if (!g) continue;
+      for (let x = r.x0; x < r.x1; x++) {
+        if (s && x >= s.x0 && x < s.x1) continue; // floor already there
+        const room = g[x] ? this.rooms.get(g[x]) : undefined;
+        if (room && ROOMS[room.kind].floorRule === 'roof') return `The ${ROOMS[room.kind].name} below needs open sky`;
+      }
+    }
+    return null;
+  }
+
   private applyFloors(plan: FloorPlan) {
     for (const [l, r] of plan.add) this.addSlab(l, r.x0, r.x1);
   }
@@ -366,6 +384,10 @@ export class World {
       case 'commercial': if (level === 0 && this.stars < 2) return { ok: false, reason: 'Ground floor shops unlock at ★2', cost: 0 }; break;
       case 'lobbyLevel': if (level !== 0 && (level < 15 || level % 15 !== 0)) return { ok: false, reason: 'Ground floor or a sky lobby floor (15, 30, 45 …)', cost: 0 }; break;
       case 'street': if (level > 0) return { ok: false, reason: 'Ground floor or a basement (the rubbish truck has to reach it)', cost: 0 }; break;
+      case 'roof':
+        if (level < 1) return { ok: false, reason: 'Floor 1 and above', cost: 0 };
+        for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(level + 1, i)) return { ok: false, reason: 'Needs open sky: nothing can be built above it', cost: 0 };
+        break;
     }
     if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
     const w = def.tiles;
@@ -376,6 +398,8 @@ export class World {
       if (tg && tg[i] && !isHall(kind)) return { ok: false, reason: 'Blocked by stairs or a lift', cost: 0 };
     }
     const fp = this.planFloors(new Map([[level, [x, x + w]]]));
+    const sky = this.skyBlock(fp);
+    if (sky) return { ok: false, reason: sky, cost: 0 };
     const cost = (opt.baseCost ?? def.cost) + fp.cost;
     if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost, floorCost: fp.cost, floors: fp };
     return { ok: true, cost, floorCost: fp.cost, floors: fp };
@@ -389,6 +413,7 @@ export class World {
     if ((r.kind === 'janitor' || r.kind === 'linenRoom') && [...this.cleanerPids].some((pid) => this.persons.get(pid)?.roomId === r.id)) return `Wait until the ${r.kind === 'janitor' ? 'cleaners' : 'housekeepers'} have left`;
     if ((r.inside ?? 0) > 0 || (r.parked ?? 0) > 0) return 'Wait until everyone has left';
     if (r.kind === 'metro' && (this.trains.get(r.id)?.queue.length ?? 0) > 0) return 'Wait until the platform is empty';
+    if (r.kind === 'dronePort' && ((this.pads.get(r.id)?.queue.length ?? 0) > 0 || this.pads.get(r.id)?.phase !== 'none')) return 'Wait until the air taxi has gone';
     return null;
   }
   moveCost(r: Room): number { return Math.round(ROOMS[r.kind].cost * BALANCE.MOVE_COST_SHARE); }
@@ -428,6 +453,8 @@ export class World {
       const la = this.levelAllowed(level);
       if (la) return { ok: false, reason: la, cost: 0, ...res };
       const fp = floors = this.planFloors(new Map([[level, [addFrom, addTo]]]));
+      const sky = this.skyBlock(fp);
+      if (sky) return { ok: false, reason: sky, cost: 0, ...res };
       res.added = addTo - addFrom;
       cost += fp.cost + (hall ? ROOMS[hall].cost * res.added : 0);
       if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost, ...res, hall };
@@ -471,6 +498,8 @@ export class World {
       const base = this.checkRoom(kind, level, x);
       if (!base.ok && base.reason !== 'Not enough funds') { reason = base.reason; continue; }
       const fp = this.planFloors(new Map([[level, [Math.min(lo, x), Math.max(hi, x) + 1]]]));
+      const sky = this.skyBlock(fp);
+      if (sky) { reason = sky; continue; }
       if (cost + def.cost + fp.cost - floorCost > this.funds) { reason = 'Not enough funds'; break; }
       cost += def.cost + fp.cost - floorCost;
       floorCost = fp.cost; floors = fp;
@@ -488,6 +517,8 @@ export class World {
     if (x0 < 0 || x1 > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
     const fp = this.planFloors(new Map([[level, [x0, x1]]]));
     if (!fp.add.has(level)) return { ok: false, reason: 'Floor already built', cost: 0 };
+    const sky = this.skyBlock(fp);
+    if (sky) return { ok: false, reason: sky, cost: 0 };
     // the part beyond this level's own new tiles is what holds it up
     const s = this.strips.get(level), own = fp.add.get(level)!;
     const ownCost = ((own.x1 - own.x0) - (s ? s.x1 - s.x0 : 0)) * (level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
@@ -500,16 +531,23 @@ export class World {
     return d.cost + d.costPerFloor * (top - bottom + 1) * (d.isLift ? 1 : 0) + d.costPerCar * (cars - 1);
   }
 
-  checkTransport(kind: TransportKind, x: number, bottom: number, top: number, cars = 1, ignoreId = 0): Check {
+  /** Cars a new lift starts with: one, or for a maglev a few cabins so the loop is useful from the start. */
+  defaultCars(kind: TransportKind, bottom: number, top: number): number {
+    return TRANSPORT[kind].sharedShafts ? Math.min(4, maglevMaxCars(top - bottom)) : 1;
+  }
+
+  checkTransport(kind: TransportKind, x: number, bottom: number, top: number, cars?: number, ignoreId = 0): Check {
     const def = TRANSPORT[kind];
     const locked = progress.lockReason(this, kind);
     if (locked) return { ok: false, reason: locked, cost: 0 };
     if (!def.isLift) top = bottom + 1;
+    cars ??= this.defaultCars(kind, bottom, top);
     if (top <= bottom) return { ok: false, reason: 'Drag to span at least 2 floors', cost: 0 };
     if (top - bottom > def.maxSpan) return { ok: false, reason: `Max span ${def.maxSpan} floors — use a sky lobby`, cost: 0 };
+    if (def.sharedShafts && cars > maglevMaxCars(top - bottom)) return { ok: false, reason: `A maglev this short fits ${maglevMaxCars(top - bottom)} cabins at most`, cost: 0 };
     const la = this.levelAllowed(top) ?? this.levelAllowed(bottom);
     if (la) return { ok: false, reason: la, cost: 0 };
-    const w = def.isLift ? def.tiles * cars : def.tiles;
+    const w = transportWidth(def, cars);
     if (x < 0 || x + w > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
     for (let l = bottom; l <= top; l++) {
       for (let i = x; i < x + w; i++) {
@@ -532,6 +570,8 @@ export class World {
     const need = new Map<number, [number, number]>();
     for (let l = bottom; l <= top; l++) need.set(l, [x, x + w]);
     const floors = this.planFloors(need), floorCost = floors.cost;
+    const sky = this.skyBlock(floors);
+    if (sky) return { ok: false, reason: sky, cost: 0 };
     const cost = this.transportCost(kind, bottom, top, cars) + floorCost;
     if (cost > this.funds && !ignoreId) return { ok: false, reason: 'Not enough funds', cost, floorCost };
     return { ok: true, cost, floorCost, floors };
@@ -571,6 +611,7 @@ export class World {
     const g = this.gridFor(level, this.grid);
     for (let i = x; i < x + def.tiles; i++) g[i] = room.id;
     if (kind === 'metro') this.trains.set(room.id, { phase: 'none', t: 0, queue: [] });
+    if (kind === 'dronePort') this.pads.set(room.id, { phase: 'none', t: 0, queue: [], next: 0 });
     return room;
   }
 
@@ -607,14 +648,15 @@ export class World {
     return c;
   }
 
-  placeTransport(kind: TransportKind, x: number, bottom: number, top: number, cars = 1): Check {
+  placeTransport(kind: TransportKind, x: number, bottom: number, top: number, cars?: number): Check {
     const def = TRANSPORT[kind];
     if (!def.isLift) top = bottom + 1;
+    cars ??= this.defaultCars(kind, bottom, top);
     const c = this.checkTransport(kind, x, bottom, top, cars);
     if (!c.ok) return c;
     const strips = this.snapStrips();
     const tr: Transport = {
-      id: this.nextId++, kind, x, w: def.isLift ? def.tiles * cars : def.tiles, bottom, top, cars,
+      id: this.nextId++, kind, x, w: transportWidth(def, cars), bottom, top, cars,
       disabledStops: [], homeLevel: Math.max(bottom, Math.min(top, 0)), builtCost: c.cost - (c.floorCost ?? 0),
     };
     this.buildSpan(tr);
@@ -671,7 +713,7 @@ export class World {
       if (add + floors > this.funds) return { ok: false, reason: 'Not enough funds', cost: add + floors };
       this.spend(add + floors, 'Construction');
       tr.builtCost += add;
-      tr.cars = cars; tr.w = def.tiles * cars;
+      tr.cars = cars; tr.w = transportWidth(def, cars);
       this.buildSpan(tr);
       this.rebuildTransportGrid();
       this.afterConstruction();
@@ -680,7 +722,7 @@ export class World {
     const refund = def.costPerCar * (tr.cars - cars) * BALANCE.DEMOLISH_REFUND;
     this.funds += refund;
     tr.builtCost -= def.costPerCar * (tr.cars - cars);
-    tr.cars = cars; tr.w = def.tiles * cars;
+    tr.cars = cars; tr.w = transportWidth(def, cars);
     this.rebuildTransportGrid();
     this.afterConstruction();
     return { ok: true, cost: -refund };
@@ -808,6 +850,7 @@ export class World {
     for (let i = r.x; i < r.x + r.w; i++) g[i] = 0;
     this.rooms.delete(id);
     this.trains.delete(id);
+    this.pads.delete(id);
     this.funds += (def.cost + (r.upgradeCost ?? 0)) * refund;
     this.afterConstruction();
     return true;
@@ -862,10 +905,11 @@ export class World {
       if (!TRANSPORT[tr.kind].isLift) continue;
       keep.add(tr.id);
       let b = this.banks.get(tr.id);
-      if (!b) { b = new LiftBank(tr); this.banks.set(tr.id, b); }
+      if (!b) { b = TRANSPORT[tr.kind].sharedShafts ? new MaglevLoop(tr) : new LiftBank(tr); this.banks.set(tr.id, b); }
       b.sync(this);
     }
     for (const [id, b] of this.banks) if (!keep.has(id)) { b.dispose(this); this.banks.delete(id); }
+    this.cargoHub = [...this.rooms.values()].some((r) => r.kind === 'cargoHub');
     this.graph.build(this);
     this.staffGraph.build(this, true);
     utilities.refresh(this);
@@ -906,6 +950,7 @@ export class World {
     }
     people.spawnVisitors(this, dt);
     people.updateMetro(this, dt);
+    people.updateDrones(this, dt);
     business.update(this, dt);
     cleaning.update(this, dt);
     waste.update(this, dt);
@@ -973,10 +1018,14 @@ export class World {
       const g = w.gridFor(room.level, w.grid);
       for (let i = room.x; i < room.x + room.w; i++) g[i] = room.id;
       if (room.kind === 'metro') w.trains.set(room.id, { phase: 'none', t: 0, queue: [] });
+      if (room.kind === 'dronePort') w.pads.set(room.id, { phase: 'none', t: 0, queue: [], next: 0 });
     }
     for (const t of d.transports) w.transports.set(t.id, t);
     w.rebuildTransportGrid();
-    for (const p of d.persons) w.persons.set(p.id, { ...p, where: p.where === 'moving' ? 'outside' : p.where });
+    for (const p of d.persons) {
+      if (p.pending === 'droneVisit') continue; // in the air when the game was saved: air taxi queues aren't kept
+      w.persons.set(p.id, { ...p, where: p.where === 'moving' ? 'outside' : p.where });
+    }
     for (const s of d.staff ?? []) if (w.rooms.has(s.roomId)) w.staff.set(s.id, { ...s });
     for (const c of d.cleaners ?? []) if (w.rooms.has(c.roomId)) w.cleaners.set(c.id, { ...c });
     if (d.contract) w.contract = { ...d.contract };

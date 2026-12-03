@@ -190,4 +190,9 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - Promoter offers on event cards (flat fee or a share of tickets), booking real shows.
   - ★5 asks for an Expo Hall or a Sky Arena.
 - **Also: levels.** Every star tier has five levels; XP from tenants, profit, visitors, reviews and emergencies opens rooms level by level, and each star switches on new systems (see src/data/levels.ts).
-- **Next: M5 (Future transit).**
+- **M5: done.**
+  - Maglev Lift: cabins circulate in a loop of two shafts (up one, across, down the other), up to 12 cabins in 4 tiles, 200 floors, no wear; empty cabins hold back to stay evenly spaced; a jammed cabin is passed by the others.
+  - Drone Port: a rooftop air-taxi terminal (open sky above). A share of visitors fly in to its floor and leave the same way; landing fees; adds to the tower's reach.
+  - Cargo Hub (basement): Bin Stores hold twice as much; run businesses' stock 15% cheaper.
+  - ★5 levels 21–23 open them; levels 24–25 come with M6.
+- **Next: M6 (Twin tower).**

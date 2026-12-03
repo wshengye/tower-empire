@@ -22,6 +22,7 @@ import * as hotel from './hotel';
 import * as functions from './functions';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 import { REVIEWS } from '../data/reviews';
+import { DRONES } from '../data/drones';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -141,6 +142,7 @@ export function removePerson(w: World, pid: number) {
     if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
   }
   for (const st of w.trains.values()) { const i = st.queue.indexOf(pid); if (i >= 0) st.queue.splice(i, 1); }
+  for (const st of w.pads.values()) { const i = st.queue.indexOf(pid); if (i >= 0) st.queue.splice(i, 1); }
   w.persons.delete(pid);
 }
 
@@ -175,6 +177,8 @@ export function evictRoom(w: World, r: Room) {
       goExit(w, p, 'leave', true);
     }
   }
+  const pad = w.pads.get(r.id);
+  if (pad) { for (const pid of pad.queue) w.persons.delete(pid); pad.queue = []; }
   const st = w.trains.get(r.id);
   if (st) {
     for (const pid of st.queue) {
@@ -245,12 +249,13 @@ export function goExit(w: World, p: Person, purpose: Purpose, forceStreet = fals
   const st = metroStation(w);
   if (!forceStreet && cp) opts.push({ level: cp.level, x: roomPoint(cp, p.id), dest: { kind: 'exit', via: 'car', roomId: cp.id } });
   else if (!forceStreet && p.mode === 'metro' && st) opts.push({ level: st.level, x: roomPoint(st, p.id), dest: { kind: 'exit', via: 'metro', roomId: st.id } });
+  else if (!forceStreet && p.mode === 'drone') for (const pad of dronePorts(w)) opts.push({ level: pad.level, x: roomPoint(pad, p.id), dest: { kind: 'exit', via: 'drone', roomId: pad.id } });
   for (const s of streetSources(w)) opts.push({ level: s.level, x: s.x, dest: { kind: 'exit', via: 'walk' } });
   let best: Opt | null = null, bc = Infinity;
   for (let i = 0; i < opts.length; i++) {
     const o = opts[i];
     let c = tree.costTo(o.level, o.x).cost;
-    if (i === 0 && o.dest.kind === 'exit' && o.dest.via !== 'walk' && c < Infinity) c -= 1e4; // prefer own car / metro
+    if (o.dest.kind === 'exit' && o.dest.via !== 'walk' && c < Infinity) c -= 1e4; // prefer own car / metro / air taxi
     if (c < bc) { bc = c; best = o; }
   }
   if (best && startTrip(w, p, tree, best.level, best.x, best.dest, purpose)) return true;
@@ -352,7 +357,7 @@ function arrive(w: World, p: Person) {
   const a = p.ag!;
   const dest = a.dest;
   if (dest.kind === 'exit') {
-    if (dest.via === 'metro' && dest.roomId !== undefined && w.rooms.has(dest.roomId)) {
+    if ((dest.via === 'metro' || dest.via === 'drone') && dest.roomId !== undefined && w.rooms.has(dest.roomId)) {
       a.phase = 'platform';
       recordTrip(w, p, a);
       return;
@@ -802,14 +807,15 @@ export function spawnVisitors(w: World, dt: number) {
   const minute = Math.floor(w.t / MIN);
   if (minute !== drawCache.minute) {
     const h = hourOf(w.t);
-    let draw = 0, metro = false, car = false;
+    let draw = 0, metro = false, car = false, pads = 0;
     for (const r of w.rooms.values()) {
       if (r.noAccess) continue;
       if (venueOpen(w, r, h)) draw += drawOf(r);
       if (r.kind === 'metro') metro = true;
       if (r.kind === 'carPark') car = true;
+      if (r.kind === 'dronePort') pads++;
     }
-    drawCache = { minute, draw, access: 1 + (metro ? 0.7 : 0) + (car ? 0.2 : 0) };
+    drawCache = { minute, draw, access: 1 + (metro ? 0.7 : 0) + (car ? 0.2 : 0) + Math.min(pads, DRONES.ACCESS_PORTS) * DRONES.ACCESS };
   }
   if (drawCache.draw <= 0) return;
   const h = hourOf(w.t);
@@ -827,6 +833,7 @@ export function spawnVisitors(w: World, dt: number) {
 }
 
 function spawnVisitor(w: World) {
+  if (w.pads.size && flyIn(w)) return;
   const st = metroStation(w);
   const cp = freeCarPark(w);
   const roll = w.rng.next();
@@ -966,6 +973,84 @@ function trainDeparts(w: World, stationId: number) {
     if (p && a && a.phase === 'platform' && a.dest.kind === 'exit' && a.dest.roomId === stationId) {
       w.income('Metro tickets', ROOMS.metro.spend ?? 0);
       finishExit(w, p);
+    }
+  }
+}
+
+// ───────────────────────── air taxis (Drone Port) ─────────────────────────
+function dronePorts(w: World): Room[] {
+  const out: Room[] = [];
+  for (const r of w.rooms.values()) if (r.kind === 'dronePort' && !r.noAccess) out.push(r);
+  return out;
+}
+
+/** Maybe this visitor flies in: they wait for the next air taxi to the emptiest Drone Port. */
+function flyIn(w: World): boolean {
+  let best: Room | undefined, bq = Infinity;
+  for (const r of dronePorts(w)) {
+    const q = w.pads.get(r.id)?.queue.length ?? Infinity;
+    if (q < bq) { bq = q; best = r; }
+  }
+  if (!best || bq >= DRONES.QUEUE_MAX || !w.rng.chance(DRONES.SHARE)) return false;
+  const p = newPerson(w, 'visitor', { mode: 'drone', plan: w.rng.chance(DRONES.EXTRA_STOP) ? 1 : 0, pending: 'droneVisit' });
+  w.pads.get(best.id)!.queue.push(p.id);
+  w.ledger.visitors++;
+  return true;
+}
+
+/** Someone waiting on this pad to fly home. */
+function waitingToFly(w: World, padId: number): boolean {
+  for (const pid of w.active) {
+    const a = w.persons.get(pid)?.ag;
+    if (a && a.phase === 'platform' && a.dest.kind === 'exit' && a.dest.via === 'drone' && a.dest.roomId === padId) return true;
+  }
+  return false;
+}
+
+/** Air taxis: one comes when someone is waiting to fly in or out (at most every INTERVAL_MIN), lands, swaps passengers and leaves. */
+export function updateDrones(w: World, dt: number) {
+  for (const [id, s] of w.pads) {
+    const r = w.rooms.get(id);
+    if (!r) continue;
+    if (s.phase === 'none') {
+      if (w.t < s.next) continue;
+      if (!s.queue.length && !waitingToFly(w, id)) { s.next = w.t + MIN; continue; } // look again in a minute
+      s.phase = 'in'; s.t = 0;
+      continue;
+    }
+    s.t += dt;
+    if (s.phase === 'in' && s.t >= DRONES.LAND_S) { s.phase = 'dwell'; s.t = 0; taxiLanded(w, r); }
+    else if (s.phase === 'dwell' && s.t >= DRONES.DWELL_S) { s.phase = 'out'; s.t = 0; taxiLeaves(w, r); }
+    else if (s.phase === 'out' && s.t >= DRONES.LAND_S) { s.phase = 'none'; s.t = 0; s.next = w.t + DRONES.INTERVAL_MIN * MIN; }
+  }
+}
+
+function taxiLanded(w: World, r: Room) {
+  const s = w.pads.get(r.id)!;
+  const batch = s.queue.splice(0, DRONES.SEATS);
+  if (!batch.length) return;
+  const tree = w.graph.search(w, [{ level: r.level, x: roomPoint(r, 1), cost: 0 }]);
+  for (const pid of batch) {
+    const p = w.persons.get(pid);
+    if (!p) continue;
+    p.pending = undefined;
+    w.income('Air taxis', DRONES.FARE);
+    const spawnX = (r.x + 0.15 * r.w + 0.7 * r.w * hash(pid)) * T;
+    const v = chooseVenue(w, tree, VISITOR_VENUES(), 160);
+    if (!v || !startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue', spawnX)) w.persons.delete(pid);
+  }
+}
+
+function taxiLeaves(w: World, r: Room) {
+  let seats = DRONES.SEATS;
+  for (const pid of [...w.active]) {
+    if (seats <= 0) break;
+    const p = w.persons.get(pid);
+    const a = p?.ag;
+    if (p && a && a.phase === 'platform' && a.dest.kind === 'exit' && a.dest.via === 'drone' && a.dest.roomId === r.id) {
+      w.income('Air taxis', DRONES.FARE);
+      finishExit(w, p);
+      seats--;
     }
   }
 }

@@ -64,6 +64,13 @@ SPEC["observation_deck"] = (ROOM, (24, 3.7, 8), "corner")
 SPEC["sky_garden"] = (ROOM, (32, 3.7, 8), "corner")
 SPEC["expo_hall"] = (22000, (60, 3.7, 8), "corner")
 SPEC["sky_arena"] = (22000, (80, 3.7, 8), "corner")
+SPEC["maglev_shaft"] = (4000, (8, 4, 8), "corner")
+SPEC["maglev_cabin"] = (4000, (3.2, 2.8, 3.5), "cabin")
+SPEC["drone_port"] = (ROOM, (20, 3.7, 8), "corner")
+SPEC["drone"] = (3000, None, "bottom")
+SPEC["cargo_hub"] = (ROOM, (16, 3.7, 8), "corner")
+SPEC["sky_bridge_segment"] = (3000, (2, 3.7, 8), "corner")
+SPEC["sky_pavilion"] = (18000, (40, 3.7, 8), "corner")
 SPEC["cleaning_cart"] = (800, None, "bottom")
 SPEC["bin_truck"] = (4000, None, "bottom")
 SPEC["bin_bag"] = (400, None, "bottom")
@@ -138,6 +145,10 @@ ROOM_ANCHORS = {
     "expo_hall": _m(browse__booth=20, stand__aisle=8, stand__queue=3, staff__exhibitor=6, staff__registration=2),
     "sky_arena": _m(seat__table=120, stand__dance=10, stand__drinks=4, staff__band=4, staff__speaker=1,
                     staff__bar=2, staff=4),
+    "drone_port": _m(seat__waiting=10, stand__view=4, stand__queue=2, staff__gate=1, staff__crew=1),
+    "cargo_hub": _m(staff=3),
+    "sky_pavilion": _m(stand__view=10, stand__drinks=4, seat__lounge=6, seat__bar=4, staff__bartender=1,
+                       staff__host=1),
 }
 KID_SCALE = 0.6      # the game draws kids as a 0.6-scale person (1.05 m; seated hips 0.28 m)
 LEGS_FREE = ("BIKE",)  # straddled seats: legs go either side of the frame, so only the
@@ -194,8 +205,9 @@ def anchor_frame(a):
     return f, s
 
 
-TILE_X = ("lobby_segment", "sky_lobby_segment", "lobby_entrance", "roof_crown", "facade_panel")
-TILE_Y = ("elevator_shaft",)    # game Y = up
+TILE_X = ("lobby_segment", "sky_lobby_segment", "lobby_entrance", "roof_crown", "facade_panel",
+          "sky_bridge_segment")
+TILE_Y = ("elevator_shaft", "maglev_shaft")    # game Y = up
 
 
 def read_glb(path):

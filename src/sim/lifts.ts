@@ -421,3 +421,262 @@ export class LiftBank {
     return false;
   }
 }
+
+// ───────────────────────── maglev loop (Milestone 5) ─────────────────────────
+/** Floors of travel a maglev cabin spends crossing between its shafts, at the top and at the bottom. */
+const TURN = 1;
+/** The closest a maglev cabin gets to the one ahead of it, in floors along the loop. */
+const MAGLEV_GAP = 1.1;
+/** How many cabins fit on a maglev loop spanning this many floors (bottom to top). */
+export const maglevMaxCars = (span: number) => Math.max(1, Math.floor((2 * Math.max(1, span) + 2 * TURN) / MAGLEV_GAP));
+
+/** A place on the loop where a cabin may stop: a floor, on the way up or on the way down, and whose queues board there. */
+interface LoopStop { s: number; level: number; dirs: (1 | -1)[] }
+
+/**
+ * A maglev loop. Ropeless cabins circulate: each climbs the left shaft, crosses over at the top, comes down the
+ * right shaft and crosses back at the bottom. Cabins only ever move forward, never closer than MAGLEV_GAP floors
+ * to the cabin ahead, and stop only where a rider gets off or someone waiting is going their way.
+ * - While anyone is waiting or riding, the cabins circulate. An empty cabin that has caught up with the one ahead
+ *   waits at a floor until it's back in the middle of its neighbours, so cabins stay evenly spread instead of
+ *   bunching into a convoy (and when the tower is quiet they spread out and park).
+ * - People waiting at the highest stop board on the way up (they ride over the top and down), and at the
+ *   lowest stop on the way down, so nobody waits for a cabin to come all the way round.
+ * - A jammed cabin is shunted aside and the others pass it, so one breakdown doesn't stop the loop.
+ * - No cables: maglev cabins don't wear, so they never need a Maintenance Room's service.
+ */
+export class MaglevLoop extends LiftBank {
+  /** Each cabin's place along the loop, in floors: 0 … span is the up shaft, then the top crossing, the down shaft, the bottom crossing. */
+  s: number[] = [];
+  private loopLen = 0;
+  private points: LoopStop[] = [];
+  /** The stop each cabin is standing at (-1 = between stops), and the one it last left (so it doesn't stop there again). */
+  private atPt: number[] = [];
+  private lastPt: number[] = [];
+  /** Where a holding cabin is stopping (a floor along the loop; NaN = not holding). */
+  private holdAt: number[] = [];
+
+  get span() { return Math.max(1, this.tr.top - this.tr.bottom); }
+  /** The length of the loop, in floors of travel. */
+  get len() { return 2 * this.span + 2 * TURN; }
+
+  /** A place on the loop as a height and a shaft (0 = the up shaft, 1 = the down shaft, in between while crossing). */
+  private place(s: number): { pos: number; shaft: number } {
+    const n = this.span, b = this.tr.bottom;
+    if (s <= n) return { pos: b + s, shaft: 0 };
+    if (s < n + TURN) return { pos: b + n, shaft: (s - n) / TURN };
+    if (s <= 2 * n + TURN) return { pos: b + n - (s - n - TURN), shaft: 1 };
+    return { pos: b, shaft: 1 - (s - 2 * n - TURN) / TURN };
+  }
+
+  carX(i: number) {
+    const half = this.def.tiles / 2;
+    return (this.tr.x + half / 2 + this.place(this.s[i] ?? 0).shaft * half) * BALANCE.TILE_M;
+  }
+
+  sync(w: World) {
+    const oldLen = this.loopLen;
+    super.sync(w);
+    const L = this.len;
+    // the span changed: keep each cabin the same share of the way round
+    if (oldLen && oldLen !== L) this.s = this.s.map((s) => Math.min(L - 1e-6, (s / oldLen) * L));
+    this.s.length = Math.min(this.s.length, this.cars.length);
+    if (!this.s.length) for (let i = 0; i < this.cars.length; i++) this.s.push((i * L) / this.cars.length); // a new loop: evenly spaced
+    while (this.s.length < this.cars.length) this.s.push(this.freeSpot());
+    this.loopLen = L;
+    // stops: each floor on the way up, then each floor on the way down
+    const n = this.span, top = this.tr.top, lo = this.stops[0], hi = this.stops[this.stops.length - 1];
+    const pts: LoopStop[] = [];
+    for (const l of this.stops) pts.push({ s: l - this.tr.bottom, level: l, dirs: l === hi ? [1, -1] : [1] });
+    for (let i = this.stops.length - 1; i >= 0; i--) {
+      const l = this.stops[i];
+      pts.push({ s: n + TURN + (top - l), level: l, dirs: l === lo ? [-1, 1] : [-1] });
+    }
+    this.points = pts;
+    this.atPt = this.cars.map(() => -1);
+    this.lastPt = this.cars.map(() => -1);
+    this.holdAt = this.cars.map(() => NaN);
+    for (const c of this.cars) {
+      if (c.state !== 'idle') c.state = 'move';
+      this.locate(c);
+    }
+  }
+
+  /** The middle of the widest gap between cabins: where a new cabin joins the loop. */
+  private freeSpot(): number {
+    const L = this.len;
+    if (!this.s.length) return 0;
+    const sorted = [...this.s].sort((a, b) => a - b);
+    let best = 0, bw = -1;
+    for (let i = 0; i < sorted.length; i++) {
+      const a = sorted[i], b = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + L;
+      if (b - a > bw) { bw = b - a; best = a + (b - a) / 2; }
+    }
+    return best % L;
+  }
+
+  private locate(c: Car) {
+    const p = this.place(this.s[c.idx] ?? 0);
+    c.pos = p.pos;
+    c.dir = p.shaft === 0 ? 1 : p.shaft === 1 ? -1 : c.dir;
+  }
+
+  /** Expected wait: about half the time between cabins, plus a cabin for every load of people already waiting. */
+  estWait(level: number): number {
+    const live = this.cars.filter((c) => !outOfUse(c)).length;
+    if (!live) return EMERGENCY.BROKEN_BANK_WAIT_S;
+    const lap = (this.len / (this.def.speed * this.power)) * 1.3 + 4;
+    const headway = lap / live;
+    const q = this.queueLen(level);
+    return 0.5 * Math.max(2, headway / 2) + 0.5 * Math.min(this.waitEMA, 120) + (q / this.def.capacity) * headway;
+  }
+
+  update(dt: number, w: World) {
+    this.assign.clear(); // no dispatcher: cabins take whoever is waiting as they pass
+    if (!this.cars.length || this.stops.length < 2) return;
+    const active = this.totalWaiting() > 0 || this.cars.some((c) => c.riders.length > 0);
+    for (const c of this.cars) this.step(c, dt, w, active);
+  }
+
+  /** How far along the loop the working cabins just ahead and just behind are (jammed cabins are passed, so ignored). */
+  private neighbours(c: Car): { ahead: number; behind: number } {
+    const L = this.len, s = this.s[c.idx];
+    let ahead = Infinity, behind = Infinity;
+    for (const o of this.cars) {
+      if (o === c || outOfUse(o)) continue;
+      let d = this.s[o.idx] - s;
+      if (d < 0 || (d === 0 && o.idx > c.idx)) d += L;
+      if (d < ahead) ahead = d;
+      if (L - d < behind) behind = L - d;
+    }
+    return { ahead, behind };
+  }
+
+  /** Should this cabin stop here: someone aboard gets off, or someone waiting boards (if there's space)? */
+  private wants(c: Car, p: LoopStop): boolean {
+    if (c.calls.has(p.level)) return true;
+    if (c.riders.length >= this.def.capacity) return false;
+    for (const d of p.dirs) if ((d > 0 ? this.qUp : this.qDown).get(p.level)?.length) return true;
+    return false;
+  }
+
+  /** The next stop ahead (within `horizon` floors) that this cabin wants and can still brake for. */
+  private nextWanted(c: Car, brake: number, horizon: number): { d: number; pt: number } | null {
+    const pts = this.points, n = pts.length, L = this.len, s = this.s[c.idx];
+    let lo = 0, hi = n;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (pts[m].s < s - 1e-6) lo = m + 1; else hi = m; }
+    for (let k = 0; k < n; k++) {
+      const i = (lo + k) % n;
+      let d = pts[i].s - s;
+      if (d < -1e-6) d += L;
+      if (d > horizon) break;
+      if (d < 1e-4 && this.lastPt[c.idx] === i) continue;
+      if (d < brake - c.v * 0.25 - 0.05) continue; // too late to stop: the next cabin will
+      if (this.wants(c, pts[i])) return { d: Math.max(0, d), pt: i };
+    }
+    return null;
+  }
+
+  private step(c: Car, dt: number, w: World, active: boolean) {
+    const def = this.def;
+    if (outOfUse(c)) {
+      c.v = 0;
+      const k = dt / Math.max(0.2, def.doorS);
+      c.door = c.service && !c.broken ? Math.min(1, c.door + k) : Math.max(0, c.door - k);
+      return;
+    }
+    const doorTarget = c.state === 'doors' || c.state === 'board' ? 1 : 0;
+    c.door += Math.sign(doorTarget - c.door) * Math.min(Math.abs(doorTarget - c.door), dt / Math.max(0.2, def.doorS));
+    switch (c.state) {
+      case 'doors':
+        c.timer -= dt;
+        if (c.timer <= 0) { c.state = 'board'; c.timer = 0; }
+        return;
+      case 'board':
+        c.timer -= dt;
+        while (c.timer <= 0) {
+          if (!this.boardAt(c, w)) { c.state = 'close'; c.timer = def.doorS; break; }
+          c.timer += def.boardS;
+        }
+        return;
+      case 'close':
+        c.timer -= dt;
+        if (c.timer <= 0) { c.state = 'move'; this.atPt[c.idx] = -1; }
+        return;
+    }
+    // moving forward round the loop
+    const sp = def.speed * this.power, acc = def.accel * this.power, L = this.len;
+    const { ahead, behind } = this.neighbours(c);
+    const gap = Math.min(MAGLEV_GAP, (L / this.cars.length) * 0.9);
+    const room = ahead === Infinity ? Infinity : Math.max(0, ahead - gap);
+    const brake = (c.v * c.v) / (2 * acc * BRAKE);
+    // self-spacing: an empty cabin that's nearer the cabin ahead than the one behind waits at the next floor
+    // (and when nobody's about, cabins only move to even out the gaps, then park)
+    const tol = Math.max(1, (L / this.cars.length) * 0.25);
+    const empty = !c.riders.length;
+    const hold = empty && (active ? ahead !== Infinity && ahead < behind - tol : ahead === Infinity || ahead <= behind + tol);
+    const next = active ? this.nextWanted(c, brake, Math.min(room + 0.5, L)) : null;
+    const toStop = next && next.d <= room ? next.d : Infinity;
+    const s = this.s[c.idx];
+    if (!hold) this.holdAt[c.idx] = NaN;
+    else if (Number.isNaN(this.holdAt[c.idx])) this.holdAt[c.idx] = Math.ceil(s + brake - 1e-9) % L; // the first floor it can stop at
+    const toFloor = hold ? (this.holdAt[c.idx] - s + L) % L : Infinity;
+    const d = Math.min(toStop, room, toFloor);
+    c.v = Math.min(c.v + acc * dt, active ? sp : sp * 0.5, Math.sqrt(2 * acc * BRAKE * d));
+    let stepS = c.v * dt;
+    if (toStop < Infinity && toStop <= toFloor) {
+      stepS = Math.max(stepS, 0.08 * dt);
+      if (stepS >= toStop) { this.stopAt(c, next!.pt); return; }
+    }
+    stepS = Math.min(stepS, room, toFloor);
+    this.s[c.idx] = (s + stepS) % L;
+    if (this.lastPt[c.idx] >= 0 && Math.abs(this.points[this.lastPt[c.idx]].s - this.s[c.idx]) > 0.01) this.lastPt[c.idx] = -1;
+    this.locate(c);
+    if (c.v <= 0.001 && stepS <= 1e-6) {
+      c.v = 0;
+      c.state = active ? 'move' : 'idle';
+    } else c.state = 'move';
+  }
+
+  private stopAt(c: Car, pt: number) {
+    const p = this.points[pt];
+    this.s[c.idx] = p.s;
+    this.locate(c);
+    c.v = 0;
+    this.atPt[c.idx] = pt; this.lastPt[c.idx] = pt;
+    if (p.level === c.lastLevel) c.reopened++; else { c.reopened = 0; c.lastLevel = p.level; }
+    c.calls.delete(p.level);
+    c.serveDir = p.dirs[0];
+    c.state = 'doors'; c.timer = this.def.doorS;
+  }
+
+  /** One person gets off or boards at the stop the cabin is standing at. Returns false when nothing's left to do. */
+  private boardAt(c: Car, w: World): boolean {
+    const p = this.points[this.atPt[c.idx]];
+    if (!p) return false;
+    const L = p.level;
+    for (let i = 0; i < c.riders.length; i++) {
+      const pid = c.riders[i];
+      if (people.riderDest(w, pid) === L) {
+        c.riders.splice(i, 1);
+        people.onAlight(w, pid, L, this, c.idx);
+        return true;
+      }
+    }
+    if (c.riders.length >= this.def.capacity) return false;
+    for (const dir of p.dirs) {
+      const qs = dir > 0 ? this.qUp : this.qDown;
+      const q = qs.get(L);
+      if (!q?.length) continue;
+      const pid = q.shift()!;
+      if (!q.length) qs.delete(L);
+      const dest = people.riderDest(w, pid);
+      if (dest === null || !this.stopSet.has(dest)) { people.replanWaiting(w, pid); return true; }
+      c.riders.push(pid);
+      c.calls.add(dest);
+      people.onBoard(w, pid, this, c.idx);
+      return true;
+    }
+    return false;
+  }
+}

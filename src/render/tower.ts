@@ -18,7 +18,7 @@ import { glow, loadModel, patchEmissive, type Model, type Part } from './assets'
 import { cityGlow } from './environment';
 import { InstancedModel } from './instanced';
 import { HOUR, hourOf } from '../sim/time';
-import { cleanerPose, eventStaffTags, homePool, kidPose, kidSpots, KID_SCALE, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, type Anchor, type Pose } from './roomlife';
+import { cleanerPose, eventStaffTags, homePool, kidPose, kidSpots, KID_SCALE, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, waitPose, type Anchor, type Pose } from './roomlife';
 import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
 import { RoomFx, roomMood, type RoomMood } from './roomfx';
@@ -30,6 +30,8 @@ import { NETWORK_ORDER } from '../data/utilities';
 import * as waste from '../sim/waste';
 import { WASTE } from '../data/waste';
 import { SECURITY } from '../data/security';
+import { DRONES } from '../data/drones';
+import type { LiftBank } from '../sim/lifts';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -58,6 +60,10 @@ const UNIFORM: Record<string, string> = {
   // destinations: deck guides in teal, gardeners in green, expo and arena crews in black
   observationDeck: '#1f6f8b', skyGarden: '#3e7d3a', expoHall: '#2d3142', skyArena: '#111111',
 };
+/** Where the air taxi lands in the drone_port model (metres from the room's left edge, floor level, depth). */
+const PAD_X = 14.3, PAD_Y = 0.15, PAD_Z = -4.0;
+/** Air taxi livery: white body, the model's own trim. */
+const droneColor = (p: Part, out: THREE.Color) => { if (p.role === 'tint' || p.name === 'placeholder') out.set('#eef3f7'); else out.setRGB(1, 1, 1); };
 const CAR_PAINT = ['#e9ecef', '#1b1f24', '#7d8793', '#9c1f2b', '#1f4b7a', '#2e5e4e', '#c9a227', '#5b5f66'];
 
 const tmpM = new THREE.Matrix4();
@@ -102,6 +108,9 @@ export class TowerView {
   private person?: InstancedModel;
   private car?: InstancedModel;
   private train?: InstancedModel;
+  private maglevShaft?: InstancedModel;
+  private cabinM?: InstancedModel;
+  private drone?: InstancedModel;
   private cart?: InstancedModel;
   private truck?: InstancedModel;
   private bag?: InstancedModel;
@@ -228,7 +237,7 @@ export class TowerView {
       this.models.set(m.name, m);
       this.rooms.set(m.name, new InstancedModel(m, this.group, 32, { receiveShadow: true }));
     });
-    const [crown, shaft, doors, cabin, cabinX, cabinS, stairs, esc, person, car, train, cart, truck, bag] = await Promise.all([
+    const [crown, shaft, doors, cabin, cabinX, cabinS, stairs, esc, person, car, train, cart, truck, bag, maglevShaft, cabinM, drone] = await Promise.all([
       loadModel('roof_crown', { size: [T, 1.5, 0.6], color: '#4b5563' }),
       loadModel('elevator_shaft', { size: [4, F, D], color: '#2b3038' }),
       loadModel('elevator_doors', { size: [4, 2.6, 0.3], color: '#9aa4ae' }),
@@ -243,9 +252,12 @@ export class TowerView {
       loadModel('cleaning_cart', { size: [0.9, 1.1, 0.5], color: '#3a8fb7' }),
       loadModel('bin_truck', { size: [8.6, 3.4, 2.5], color: '#2f7a4a' }),
       loadModel('bin_bag', { size: [0.55, 0.62, 0.55], color: '#1d2024' }),
+      loadModel('maglev_shaft', { size: [8, F, D], color: '#27313a' }),
+      loadModel('maglev_cabin', { size: [3.2, 2.8, 3.5], color: '#9ee6ef' }),
+      loadModel('drone', { size: [4, 1.4, 4], color: '#e8eef4' }),
     ]);
     // placeholder fixes: cabins/people/cars use bottom-centre origins
-    for (const m of [cabin, cabinX, cabinS, person, car, train, crown, cart, truck, bag]) {
+    for (const m of [cabin, cabinX, cabinS, person, car, train, crown, cart, truck, bag, cabinM, drone]) {
       if (m.placeholder) for (const p of m.parts) p.geometry.translate(-m.size.x / 2, 0, m.size.z / 2);
     }
     if (doors.placeholder) for (const p of doors.parts) p.geometry.translate(0, 0, D - 1.2);
@@ -264,6 +276,9 @@ export class TowerView {
     this.cart = new InstancedModel(cart, this.group, 16, { castShadow: true });
     this.truck = new InstancedModel(truck, this.group, 1, { castShadow: true });
     this.bag = new InstancedModel(bag, this.group, 320);
+    this.maglevShaft = new InstancedModel(maglevShaft, this.group, 64);
+    this.cabinM = new InstancedModel(cabinM, this.group, 12);
+    this.drone = new InstancedModel(drone, this.group, 2, { castShadow: true });
     this.version = -1;
   }
 
@@ -331,9 +346,19 @@ export class TowerView {
       ivs.sort((p, q) => p[0] - q[0]);
       const merged: [number, number][] = [];
       for (const iv of ivs) { const last = merged[merged.length - 1]; if (last && iv[0] <= last[1]) last[1] = Math.max(last[1], iv[1]); else merged.push([...iv]); }
-      for (const [x0, x1] of merged) {
-        slabs.push(box(x0 * T - 0.25, x1 * T + 0.25, b * F - SLAB, b * F, -D - 0.25, WK));
-        trims.push(box(x0 * T - 0.25, x1 * T + 0.25, b * F - SLAB * 0.55, b * F - SLAB * 0.4, WK, WK + 0.03));
+      // open sky over rooms that need it (a Drone Port's pad, the Sky Pavilion's glass canopy): no roof slab there
+      const openSky = (x: number) => { const r = w.roomAt(b - 1, x); return !!r && ROOMS[r.kind].floorRule === 'roof' && !w.hasSlab(b, x); };
+      for (const [m0, m1] of merged) {
+        let x0 = m0;
+        while (x0 < m1) {
+          if (openSky(x0)) { x0++; continue; }
+          let x1 = x0;
+          while (x1 < m1 && !openSky(x1)) x1++;
+          const e0 = x0 === m0 ? 0.25 : 0, e1 = x1 === m1 ? 0.25 : 0;
+          slabs.push(box(x0 * T - e0, x1 * T + e1, b * F - SLAB, b * F, -D - 0.25, WK));
+          trims.push(box(x0 * T - e0, x1 * T + e1, b * F - SLAB * 0.55, b * F - SLAB * 0.4, WK, WK + 0.03));
+          x0 = x1;
+        }
       }
     }
     for (const [l, s] of w.strips) {
@@ -411,7 +436,7 @@ export class TowerView {
 
   private rebuildRooms(w: World) {
     for (const im of this.rooms.values()) im.begin();
-    this.crown?.begin(); this.shaft?.begin(); this.stairs?.begin(); this.escalator?.begin();
+    this.crown?.begin(); this.shaft?.begin(); this.maglevShaft?.begin(); this.stairs?.begin(); this.escalator?.begin();
     const s0 = w.strips.get(0);
     const h = hourOf(w.t);
     const moods: { r: Room; mood: RoomMood }[] = [];
@@ -449,6 +474,7 @@ export class TowerView {
         const up = w.strips.get(l + 1);
         for (let x = s.x0; x < s.x1; x++) {
           if (up && x >= up.x0 && x < up.x1) continue;
+          if (w.roomAt(l, x)?.kind === 'dronePort') continue; // a landing pad has no parapet (the air taxi would hide behind it)
           tmpM.makeTranslation((x + 0.5) * T, (l + 1) * F, WK - 0.35);
           this.crown.add(tmpM, this.crownColor);
         }
@@ -456,7 +482,13 @@ export class TowerView {
     }
     for (const tr of w.transports.values()) {
       const def = TRANSPORT[tr.kind];
-      if (def.isLift && this.shaft) {
+      if (def.sharedShafts && this.maglevShaft) {
+        // a maglev: one segment holds both shafts, whatever the number of cabins
+        for (let l = tr.bottom; l <= tr.top; l++) {
+          tmpM.makeTranslation(tr.x * T, l * F, 0);
+          this.maglevShaft.add(tmpM, (p, out) => { if (p.role === 'emit') out.setRGB(0.5, 0.95, 1); else out.setRGB(1, 1, 1); });
+        }
+      } else if (def.isLift && this.shaft) {
         for (let i = 0; i < tr.cars; i++) for (let l = tr.bottom; l <= tr.top; l++) {
           tmpM.makeTranslation(tr.x * T + i * def.tiles * T, l * F, 0);
           const [er, eg, eb] = def.expressOnly ? [1, 0.8, 0.4] : def.staffOnly ? [0.45, 1, 0.55] : [0.8, 0.9, 1];
@@ -470,7 +502,7 @@ export class TowerView {
     }
     for (const im of this.rooms.values()) im.end();
     this.fx.rebuild(moods);
-    this.crown?.end(); this.shaft?.end(); this.stairs?.end(); this.escalator?.end();
+    this.crown?.end(); this.shaft?.end(); this.maglevShaft?.end(); this.stairs?.end(); this.escalator?.end();
   }
 
   // ───────────────────────── per frame ─────────────────────────
@@ -561,10 +593,11 @@ export class TowerView {
   };
 
   private updateLifts(w: World) {
-    if (!this.cabin || !this.cabinX || !this.cabinS || !this.doors) return;
-    this.cabin.begin(); this.cabinX.begin(); this.cabinS.begin(); this.doors.begin();
+    if (!this.cabin || !this.cabinX || !this.cabinS || !this.cabinM || !this.doors) return;
+    this.cabin.begin(); this.cabinX.begin(); this.cabinS.begin(); this.cabinM.begin(); this.doors.begin();
     for (const b of w.banks.values()) {
       const tr = b.tr;
+      if (b.def.sharedShafts) { this.drawMaglev(b); continue; }
       const im = b.def.expressOnly ? this.cabinX : b.def.staffOnly ? this.cabinS : this.cabin;
       const doorColor = b.def.staffOnly ? this.serviceDoorColor : this.doorColor;
       for (const c of b.cars) {
@@ -586,7 +619,27 @@ export class TowerView {
         }
       }
     }
-    this.cabin.end(); this.cabinX.end(); this.cabinS.end(); this.doors.end();
+    this.cabin.end(); this.cabinX.end(); this.cabinS.end(); this.cabinM.end(); this.doors.end();
+  }
+
+  /** A maglev: its cabins (wherever they are on the loop) and a pair of doors per shaft at each stop. */
+  private drawMaglev(b: LiftBank) {
+    const tr = b.tr, half = (b.def.tiles / 2) * T, mid = tr.x * T + half;
+    for (const c of b.cars) {
+      tmpM.makeTranslation(b.carX(c.idx), c.pos * F, -1);
+      this.cabinM!.add(tmpM, c.broken ? this.brokenCabinColor : this.cabinColor);
+    }
+    for (const l of b.stops) {
+      for (let k = 0; k < 2; k++) {
+        const x = tr.x * T + k * half;
+        const car = b.cars.find((c) => Math.abs(c.pos - l) < 0.05 && c.door > 0.15 && (b.carX(c.idx) < mid) === (k === 0));
+        if (car) {
+          const s = 1 - car.door * 0.92;
+          tmpM.compose(tmpV.set(x + (1 - s) * 2, l * F, 0), tmpQ.identity(), tmpS.set(s, 1, 1));
+        } else tmpM.makeTranslation(x, l * F, 0);
+        this.doors!.add(tmpM, this.doorColor);
+      }
+    }
   }
 
   /** Shop and restaurant staff aren't simulated; they get a stable made-up look. Front Desk clerks wear the hotel's blazer. */
@@ -697,7 +750,9 @@ export class TowerView {
         place(p, x, y, -2.2, a.facing, true);
       } else if (a.phase === 'platform') {
         const st = a.dest.kind === 'exit' && a.dest.roomId !== undefined ? w.rooms.get(a.dest.roomId) : undefined;
-        if (st) place(p, roomPoint(st, p.id), st.level * F + 1, -1.2 - hash(p.id * 3) * 2, 0, false);
+        const wp = st?.kind === 'dronePort' ? waitPose(st, p.id) : null;
+        if (wp) place(p, wp.x, wp.y, wp.z, 0, false);
+        else if (st) place(p, roomPoint(st, p.id), st.level * F + 1, -1.2 - hash(p.id * 3) * 2, 0, false);
       }
     }
     // people inside rooms: at desks and tables, browsing racks, moving about (see roomlife.ts)
@@ -858,8 +913,8 @@ export class TowerView {
   }
 
   private updateVehicles(w: World) {
-    const car = this.car!, train = this.train!;
-    car.begin(); train.begin();
+    const car = this.car!, train = this.train!, drone = this.drone!;
+    car.begin(); train.begin(); drone.begin();
     for (const r of w.rooms.values()) {
       if (r.kind === 'carPark') {
         const n = Math.min(8, Math.ceil((r.parked ?? 0) / 5));
@@ -879,9 +934,24 @@ export class TowerView {
         if (st.phase === 'out') x = cx + 260 * ease(Math.min(1, st.t / 1.4));
         tmpM.makeTranslation(x, r.level * F, -6);
         train.add(tmpM);
+      } else if (r.kind === 'dronePort') {
+        // the air taxi swoops in from the side, settles on the open-air pad, and climbs away the other way
+        const st = w.pads.get(r.id);
+        if (!st || st.phase === 'none') continue;
+        const pad = new THREE.Vector3(r.x * T + PAD_X, r.level * F + PAD_Y, PAD_Z); // the marked pad in the drone_port model
+        const side = hash(r.id) < 0.5 ? -1 : 1;
+        const ease = (f: number) => f * f * (3 - 2 * f);
+        let dx = 0, dy = 0;
+        if (st.phase === 'in') { const f = 1 - ease(Math.min(1, st.t / DRONES.LAND_S)); dx = side * 70 * f; dy = 30 * f * f; }
+        if (st.phase === 'out') { const f = ease(Math.min(1, st.t / DRONES.LAND_S)); dx = -side * 70 * f; dy = 30 * f * f; }
+        // the model's nose points +x: face the way it flies (always away from `side`), with a little yaw as it banks
+        const heading = side > 0 ? Math.PI : 0;
+        tmpQ.setFromAxisAngle(UP, heading + (st.phase === 'dwell' ? 0 : side * (st.phase === 'in' ? -0.25 : 0.25)));
+        tmpM.compose(tmpV.set(pad.x + dx, pad.y + dy, pad.z), tmpQ, tmpS.set(1, 1, 1));
+        drone.add(tmpM, droneColor);
       }
     }
-    car.end(); train.end();
+    car.end(); train.end(); drone.end();
     this.updateWaste(w);
   }
 
@@ -896,7 +966,7 @@ export class TowerView {
     bag.begin(); truck.begin();
     const s = w.waste, s0 = w.strips.get(0);
     const stores = waste.binStores(w);
-    const storeCap = stores.length * WASTE.BIN_STORE_BAGS;
+    const storeCap = waste.storeBags(w);
     const inStores = Math.min(s.pile, storeCap);
     const putBag = (x: number, y: number, z: number, seed: number) => {
       const k = hash(seed);
