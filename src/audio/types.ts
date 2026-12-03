@@ -18,6 +18,7 @@ export interface AudioScene {
   zoom: number;        // camera distance in metres: 14 (very close) .. 900 (whole skyline)
   crowd: number;       // 0..1 how busy the visible area is (people on screen)
   underground: boolean;// camera is looking at basements
+  rain?: number;       // 0 = dry .. 0.6 = rain .. 1 = storm (thunder too)
 }
 
 /** Player-facing volume settings, all 0..1. */

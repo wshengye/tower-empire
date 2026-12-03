@@ -25,6 +25,7 @@ import * as utilities from './utilities';
 import * as waste from './waste';
 import * as incidents from './incidents';
 import * as hotel from './hotel';
+import * as seasons from './seasons';
 
 export const freshState = (): FunctionsState => ({ bookings: [], rating: FUNCTIONS.START_RATING, held: 0, nextId: 1 });
 
@@ -120,10 +121,25 @@ export function appeal(w: World, r: Room): SatResult {
 /** Chance this room ends up booked on `day` (given the whole booking window), 0–1. */
 export function dayChance(w: World, r: Room, day: number, appealNow = appeal(w, r).total): number {
   const wd = weekdayOf(day * DAY);
-  const base = typesFor(r.kind).reduce((t, x) => t + x.days[wd], 0);
+  const base = typesFor(r.kind).reduce((t, x) => t + x.days[wd] * seasons.functionMul(w, day, x.id), 0);
   const rep = 0.6 + w.reputation / 125;
   const p = base * (appealNow / FUNCTIONS.APPEAL_PAR) ** 2 * FUNCTIONS.RATES[r.tier].demand * rep * (1 + w.reviews.buzz);
   return clamp(p, 0, FUNCTIONS.MAX_CHANCE);
+}
+
+/** About how many events (of one type, or all) this room should get over the next `days` days at its current appeal. */
+export function expected(w: World, r: Room, days: number, type?: string): number {
+  const today = dayOf(w.t);
+  let n = 0;
+  for (let d = today + 1; d <= today + days; d++) {
+    const wd = weekdayOf(d * DAY);
+    const all = typesFor(r.kind).map((x) => x.days[wd] * seasons.functionMul(w, d, x.id));
+    const total = all.reduce((a, b) => a + b, 0);
+    if (total <= 0) continue;
+    const share = type ? all[typesFor(r.kind).findIndex((x) => x.id === type)] / total : 1;
+    n += dayChance(w, r, d, r.sat) * (share || 0);
+  }
+  return n;
 }
 
 /** Roughly how many events a week this room gets at its current appeal. */
@@ -169,7 +185,7 @@ function takeBookings(w: World, rooms: Room[], share: number, quiet: boolean) {
 
 function pickType(w: World, r: Room, day: number): FunctionType | undefined {
   const wd = weekdayOf(day * DAY);
-  const opts = typesFor(r.kind).map((t) => ({ v: t, wt: t.days[wd] }));
+  const opts = typesFor(r.kind).map((t) => ({ v: t, wt: t.days[wd] * seasons.functionMul(w, day, t.id) }));
   return incidents.weighted(w, opts) ?? undefined;
 }
 
@@ -287,6 +303,8 @@ function finish(w: World, b: Booking, r: Room) {
   b.status = 'done';
   b.score = judge(w, b, r);
   w.functions.held++;
+  seasons.count(w, 'events');
+  if (b.type === 'wedding') seasons.count(w, 'weddings');
   w.functions.rating += (b.score - w.functions.rating) * FUNCTIONS.RATING_WEIGHT;
   // anyone who never got going goes home
   for (const p of [...w.persons.values()]) if (p.kind === 'attendee' && p.fn === b.id && p.where === 'outside') people.removePerson(w, p.id);

@@ -200,4 +200,12 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - People walk between the towers only on the ground floor or across a Sky Bridge painted over the whole gap on a floor; route planning, amenity times (per tower on split floors) and replanning all respect the gap. Plant rooms serve both towers' floors (shared services).
   - Sky Pavilion (level 25): a landmark crown with open sky above; a run-or-lease venue that draws visitors, more the higher it is.
   - Icon (★6) asks for level 25, 12,000 people, 3,000 visitors a day, 100+ floors, 20 twin floors joined by a sky bridge, and the Sky Pavilion.
-- **Next:** the tutorial coach (paused at the user's request), then the next round of ideas.
+- **Seasons & life round (picked 3 Dec 2026):** M7 Seasons, M8 Outdoors, M9 Pets, M10 Kids. Unlocks go into the existing levels (★1–★4) so star timing doesn't change.
+- **M7: done.**
+  - Seasons: spring → summer → autumn → winter, 30 game days each (a year is 120 days); a new tower starts in spring. Season and weather sit by the clock; the Season panel has a 3-day forecast. All numbers in src/data/seasons.ts.
+  - Demand swings from day one: summer tourists (more visitors, hotel bookings, attractions), winter holiday shopping (retail) and parties, spring weddings, autumn conferences and careers fairs.
+  - Weather every day, from the season's odds (sunny, cloudy, rain, storm, heatwave, snow). From ★2 it brings trouble: rain and snow cut visitors, storms ground air taxis, heatwaves and snow raise power use (bigger bills; shortages and power cuts at ★3), snow makes commuters late, and each season tilts which emergencies come (spring/winter burst pipes, summer power cuts and fires, winter collapses). Weather and seasonal event cards (water in the basement, heatwave, storm warning, snow on the pavement, a lobby tree, spring clean, tour buses, back to work).
+  - Season goals from ★2: three per season picked to suit the tower (visitors, profit, leases, happiness, nobody moving out, no power cut, hotel nights, weddings, booked events, shoppers, sightseers); targets from the tower's recent numbers; cash and XP when the season ends.
+  - Festivals from ★3: Blossom Festival, Summer Nights, Harvest Market, Winter Lights, offered about day 8 of the season; hosting brings crowds, extra customers for the season's places and lights along the lobby.
+  - Looks and sound: blossom, green, autumn and bare trees; grey skies, rain, lightning, falling and lying snow (ground and roofs); rain and thunder in the ambience.
+- **Next:** M8 Outdoors (terraces on setbacks, rooftop rooms, a street plaza), then M9 Pets and M10 Kids. The tutorial coach stays paused.

@@ -26,6 +26,8 @@ import * as utilities from './utilities';
 import * as waste from './waste';
 import * as security from './security';
 import * as liftService from './liftService';
+import * as seasons from './seasons';
+import type { SeasonState } from './seasons';
 import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
 import { TWIN } from '../data/twin';
@@ -113,6 +115,8 @@ export interface SaveData {
   progress?: { xp: number; level: number; legacyStars: number; built: string[] };
   /** Everything open and every system on (tests and the dev sandbox). */
   sandbox?: boolean;
+  /** Seasonal goals, festival and snow (absent on saves from before seasons: they start fresh). */
+  season?: SeasonState;
 }
 
 export class World {
@@ -132,6 +136,8 @@ export class World {
   sandbox = false;
   /** New towers start in the sandbox when this is set (the test setup sets it). */
   static sandboxDefault = false;
+  /** New towers have seasons on unless this is cleared (the test setup clears it, so seasons don't shift other tests). */
+  static seasonsDefault = true;
   reputation: number = BALANCE.START_REPUTATION;
   rng = new Rng();
   nextId = 1;
@@ -173,6 +179,10 @@ export class World {
   reviews: ReviewState = { nextT: Infinity, reason: 'surprise', buzz: 0, history: [], nextId: 1 };
   /** Event cards and their lingering effects. */
   incidents: IncidentState = { nextT: Infinity, mods: [], followUps: [], recent: [], crisisT: Infinity, crises: [] };
+  /** Seasons: goals, festival, snow on the ground (see sim/seasons.ts). */
+  season: SeasonState = { seed: 0, index: 0, goals: [], count: {}, festivalOffered: -1, festivalUntil: 0, snow: 0 };
+  /** Seasons change demand and weather (tests switch this off so nothing else shifts). */
+  seasonsOn = World.seasonsDefault;
   /** The bank loan being repaid, if any (see sim/loans.ts). */
   loan: Loan | null = null;
   /** Emergency responders in the building (not saved). */
@@ -992,11 +1002,12 @@ export class World {
     const day = dayOf(this.t);
     if (day !== prevDay) {
       economy.endOfDay(this, prevDay);
+      seasons.newDay(this, day);
       people.planDay(this, day, this.t);
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); }
+      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); seasons.hourly(this); }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -1057,6 +1068,7 @@ export class World {
       utilGrace: this.utilGrace,
       waste: waste.toSave(this.waste),
       progress: { xp: this.xp, level: this.level, legacyStars: this.legacyStars, built: [...this.builtKinds] },
+      season: JSON.parse(JSON.stringify(this.season)),
       ...(this.sandbox ? { sandbox: true } : {}),
     };
   }
@@ -1065,6 +1077,7 @@ export class World {
     const w = new World();
     w.name = d.name; w.t = d.t; w.funds = d.funds; w.stars = d.stars; w.reputation = d.reputation;
     w.rng = new Rng(d.rng); w.nextId = d.nextId; w.bankruptDays = d.bankruptDays ?? 0;
+    w.season = seasons.fromSave(w, d.season);
     for (const [l, x0, x1, g0, g1] of d.strips) { w.strips.set(l, g0 !== undefined && g1 !== undefined ? { x0, x1, gap: [g0, g1] } : { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
     for (const r of d.rooms) {
       const room: Room = { ...r, inside: 0, parked: 0 };
@@ -1106,6 +1119,8 @@ export class World {
       w.xp = d.progress.xp; w.level = d.progress.level; w.legacyStars = d.progress.legacyStars ?? 0;
       w.builtKinds = new Set(d.progress.built as Unlock[]);
     } else progress.migrate(w);
+    // towers from before seasons: goals for the season they're in (from ★2)
+    if (!d.season) seasons.setGoals(w);
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
     w.resync();
@@ -1154,6 +1169,7 @@ export class World {
     w.nextTrainT = w.t;
     w.reviews = reviews.freshState(w);
     w.incidents = incidents.freshState(w);
+    w.season = seasons.freshState(w);
     if (!guided) w.notify('info', 'Welcome! Start by painting a Lobby along the ground floor, then add offices above it with a lift or stairs.');
     return w;
   }

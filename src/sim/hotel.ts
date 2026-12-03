@@ -24,6 +24,7 @@ import * as waste from './waste';
 import * as incidents from './incidents';
 import * as functions from './functions';
 import { noiseAround, type SatResult, type SatPart } from './economy';
+import * as seasons from './seasons';
 
 const T = BALANCE.TILE_M;
 
@@ -132,7 +133,7 @@ export function occupancy(w: World, r: Room, appealNow = appeal(w, r).total): nu
   const rep = 0.6 + w.reputation / 125;
   const wd = weekdayOf(w.t);
   const weekend = wd === 4 || wd === 5 ? HOTEL.WEEKEND_BOOST : 1;
-  const extra = functions.hotelBoost(w) + incidents.bookingBoost(w);
+  const extra = functions.hotelBoost(w) + incidents.bookingBoost(w) + seasons.hotelBoost(w);
   const p = HOTEL.BASE_OCCUPANCY * (appealNow / HOTEL.APPEAL_PAR) ** 2 * HOTEL.RATES[r.tier].demand * rep * weekend * (1 + w.reviews.buzz) * (1 + extra);
   return Math.max(0, Math.min(HOTEL.MAX_OCCUPANCY, p));
 }
@@ -282,6 +283,7 @@ function checkIn(w: World, p: Person, desk: Room, since: number) {
     r.checkedIn = true;
     const nights = Math.max(1, (p.until ?? dayOf(w.t) + 1) - dayOf(w.t));
     w.income('Hotel rooms', Math.round(nightlyRate(r) * (r.rateMul ?? 1)) * nights);
+    seasons.count(w, 'guestNights', nights);
     w.charge(HOTEL.SUPPLIES_PER_NIGHT * nights, 'Hotel supplies');
     w.stateVersion++;
   }

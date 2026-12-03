@@ -15,6 +15,7 @@
  * supply makes them, and `backup` which lifts keep full speed when one happens.
  */
 import * as progress from './progress';
+import * as seasons from './seasons';
 import { NETWORKS, NETWORK_ORDER, PLANTS, UTILITIES, type Network, type PlantDef } from '../data/utilities';
 import { ROOMS, isOffice, isPlant, type RoomKind } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
@@ -64,11 +65,13 @@ const NI: Record<Network, 0 | 1 | 2> = { power: 0, water: 1, data: 2 };
 export function refresh(w: World) {
   const nets = { power: empty(), water: empty(), data: empty() } as Record<Network, NetState>;
   const plants: { r: Room; p: PlantDef }[] = [];
+  // air conditioning in summer and heatwaves, heating in winter (from ★2: data/seasons.ts)
+  const pm = seasons.powerMul(w);
   for (const r of w.rooms.values()) {
     const p = plantOf(r.kind);
     if (p) { plants.push({ r, p }); continue; }
     const d = demandOf(r.kind);
-    for (const n of NETWORK_ORDER) if (d[NI[n]] > 0) add(nets[n].demand, r.level, d[NI[n]]);
+    for (const n of NETWORK_ORDER) if (d[NI[n]] > 0) add(nets[n].demand, r.level, d[NI[n]] * (n === 'power' ? pm : 1));
   }
   // lifts draw power along their shaft; escalators at their foot
   for (const tr of w.transports.values()) {

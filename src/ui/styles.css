@@ -484,3 +484,19 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 @media (max-width: 760px) {
   .lv-bar { width: 40px; }
 }
+
+/* ── seasons (SeasonView.tsx) ── */
+.tb-season { background: none; border: none; padding: 0 4px 0 0; color: inherit; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.tb-season:hover { color: var(--text); }
+.season-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
+.season-emoji { font-size: 34px; line-height: 1; }
+.season-emoji.big { font-size: 52px; margin-bottom: 4px; }
+.forecast { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.fc-day { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; border-radius: 8px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); font-size: 12px; }
+.fc-day.today { border-color: rgba(108,200,255,0.55); background: rgba(108,200,255,0.08); }
+.fc-name { color: var(--text-2); font-size: 11px; }
+.fc-emoji { font-size: 22px; line-height: 1.1; }
+.fc-wx { font-size: 11px; }
+.season-card .star-changes { text-align: left; }
+.season-goals { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 4px; font-size: 13px; text-align: left; }
+.season-goals li::before { content: '○ '; color: var(--text-2); }

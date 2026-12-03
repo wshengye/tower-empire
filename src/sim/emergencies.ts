@@ -24,6 +24,7 @@ import * as liftService from './liftService';
 import { SECURITY } from '../data/security';
 import { XP } from '../data/levels';
 import * as progress from './progress';
+import * as seasons from './seasons';
 
 const T = BALANCE.TILE_M;
 /** Effects that last as long as the emergency does (taken off when it ends). */
@@ -182,10 +183,11 @@ function fill(text: string, w: World, c: Crisis): string {
 // ───────────────────────── starting one ─────────────────────────
 /** How often this emergency is picked: power cuts come more or less often with the state of the power supply. */
 export function crisisWeight(w: World, def: EmergencyDef): number {
-  if (def.id === 'power') return def.weight * utilities.cutRisk(w).mul;
-  if (def.id === 'trouble') return def.weight * security.crimeMul(w);
-  if (def.id === 'lift') return def.weight * liftService.jamMul(w);
-  return def.weight;
+  const season = seasons.crisisMul(w, def.id); // spring rain and frozen pipes, summer heat …
+  if (def.id === 'power') return def.weight * utilities.cutRisk(w).mul * season;
+  if (def.id === 'trouble') return def.weight * security.crimeMul(w) * season;
+  if (def.id === 'lift') return def.weight * liftService.jamMul(w) * season;
+  return def.weight * season;
 }
 
 /** How many come: a Security HQ sends a bigger team than a Security Office. */
@@ -240,7 +242,7 @@ export function start(w: World, only?: CrisisKind): boolean {
     car.v = 0;
     text += c.trapped ? ` ${c.trapped === 1 ? 'One person is' : `${c.trapped} people are`} trapped inside.` : ' Nobody\'s inside, but it\'s out of service until it\'s fixed.';
   }
-  if (c.kind === 'power') text = powerCutText(w, text);
+  if (c.kind === 'power') { text = powerCutText(w, text); seasons.count(w, 'noPowerCut'); }
   if (c.kind === 'collapse') text = text.replace('{at}', spot.at ?? 'in the tower');
   // the options: call-out services and free ones always; your own team only if you have their room
   const choices: PendingEvent['choices'] = [];

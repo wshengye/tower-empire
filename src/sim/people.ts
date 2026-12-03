@@ -23,6 +23,7 @@ import * as functions from './functions';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 import { REVIEWS } from '../data/reviews';
 import { DRONES } from '../data/drones';
+import * as seasons from './seasons';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -249,7 +250,7 @@ export function goExit(w: World, p: Person, purpose: Purpose, forceStreet = fals
   const st = metroStation(w);
   if (!forceStreet && cp) opts.push({ level: cp.level, x: roomPoint(cp, p.id), dest: { kind: 'exit', via: 'car', roomId: cp.id } });
   else if (!forceStreet && p.mode === 'metro' && st) opts.push({ level: st.level, x: roomPoint(st, p.id), dest: { kind: 'exit', via: 'metro', roomId: st.id } });
-  else if (!forceStreet && p.mode === 'drone') for (const pad of dronePorts(w)) opts.push({ level: pad.level, x: roomPoint(pad, p.id), dest: { kind: 'exit', via: 'drone', roomId: pad.id } });
+  else if (!forceStreet && p.mode === 'drone' && !seasons.grounded(w)) for (const pad of dronePorts(w)) opts.push({ level: pad.level, x: roomPoint(pad, p.id), dest: { kind: 'exit', via: 'drone', roomId: pad.id } });
   for (const s of streetSources(w)) opts.push({ level: s.level, x: s.x, dest: { kind: 'exit', via: 'walk' } });
   let best: Opt | null = null, bc = Infinity;
   for (let i = 0; i < opts.length; i++) {
@@ -554,7 +555,7 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
     if (free <= 0) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c > maxCost) continue;
-    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r);
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r) * seasons.venueMul(w, r.kind);
     cands.push({ room: r, weight, cost: c });
     total += weight;
   }
@@ -614,6 +615,9 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
     const office = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const [h0, h1] = tenantById(office?.tenant)?.hours ?? [8.5, 17.5];
     let arr = at(day, Math.max(7, Math.min(h0 + 1.6, r.normal(h0 - 0.1, 0.6))));
+    // snow: the roads are slow, and some get in late
+    const late = seasons.lateHours(w);
+    if (late) arr += r.range(0, late) * HOUR;
     const lunch = at(day, r.normal(12.2, 0.5));
     const leave = at(day, Math.max(h1 - 1.5, r.normal(h1, 0.6)));
     if (newcomer && fromT > arr && fromT < leave - HOUR) arr = fromT + r.range(0.1, 0.8) * HOUR;
@@ -831,7 +835,7 @@ export function spawnVisitors(w: World, dt: number) {
   const weekend = isWeekend(w.t) ? 1.4 : 1;
   const rep = 0.3 + (w.reputation / 100) * 1.4;
   const buzz = 1 + w.reviews.buzz + incidents.visitorBoost(w); // a recent article or event brings more visitors (or fewer)
-  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * weekend * buzz;
+  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * weekend * buzz * seasons.visitorMul(w);
   w.visitorCarry += (perHour * dt) / HOUR;
   let guard = 0;
   while (w.visitorCarry >= 1 && guard++ < 20) {
@@ -1000,7 +1004,7 @@ function flyIn(w: World): boolean {
     const q = w.pads.get(r.id)?.queue.length ?? Infinity;
     if (q < bq) { bq = q; best = r; }
   }
-  if (!best || bq >= DRONES.QUEUE_MAX || !w.rng.chance(DRONES.SHARE)) return false;
+  if (!best || bq >= DRONES.QUEUE_MAX || seasons.grounded(w) || !w.rng.chance(DRONES.SHARE)) return false;
   const p = newPerson(w, 'visitor', { mode: 'drone', plan: w.rng.chance(DRONES.EXTRA_STOP) ? 1 : 0, pending: 'droneVisit' });
   w.pads.get(best.id)!.queue.push(p.id);
   w.ledger.visitors++;
@@ -1018,10 +1022,12 @@ function waitingToFly(w: World, padId: number): boolean {
 
 /** Air taxis: one comes when someone is waiting to fly in or out (at most every INTERVAL_MIN), lands, swaps passengers and leaves. */
 export function updateDrones(w: World, dt: number) {
+  const grounded = seasons.grounded(w);
   for (const [id, s] of w.pads) {
     const r = w.rooms.get(id);
     if (!r) continue;
     if (s.phase === 'none') {
+      if (grounded) { groundedPad(w, s); continue; } // a storm: no air taxis today
       if (w.t < s.next) continue;
       if (!s.queue.length && !waitingToFly(w, id)) { s.next = w.t + MIN; continue; } // look again in a minute
       s.phase = 'in'; s.t = 0;
@@ -1033,6 +1039,18 @@ export function updateDrones(w: World, dt: number) {
     else if (s.phase === 'out' && s.t >= DRONES.LAND_S) { s.phase = 'none'; s.t = 0; s.next = w.t + DRONES.INTERVAL_MIN * MIN; }
   }
 }
+
+/** A storm grounded the air taxis: nobody waits for one (people at the pad head down to the street). */
+function groundedPad(w: World, s: { queue: number[] }) {
+  for (const pid of s.queue.splice(0)) removePerson(w, pid);
+  if (w.t < (groundedCheck.get(w) ?? 0)) return;
+  groundedCheck.set(w, w.t + MIN);
+  for (const pid of [...w.active]) {
+    const p = w.persons.get(pid), a = p?.ag;
+    if (p && a && a.phase === 'platform' && a.dest.kind === 'exit' && a.dest.via === 'drone') goExit(w, p, a.purpose, true);
+  }
+}
+const groundedCheck = new WeakMap<World, number>();
 
 function taxiLanded(w: World, r: Room) {
   const s = w.pads.get(r.id)!;

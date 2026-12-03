@@ -14,6 +14,7 @@ import { BALANCE } from './data/balance';
 import { ROOMS, isVenue } from './data/rooms';
 import type { Renderer } from './render/renderer';
 import { hourOf } from './sim/time';
+import * as seasons from './sim/seasons';
 import type { DayStats, Notice } from './sim/types';
 import type { World } from './sim/world';
 
@@ -68,7 +69,9 @@ export class AudioBridge {
   frame(w: World, dt: number, paused: boolean, speed: number) {
     const r = this.r;
     const crowd = Math.min(1, r.tower.visiblePeople / HEAR.fullCrowd);
-    audio.update({ hour: hourOf(w.t), night: r.night, paused, speed: speed || 1, population: w.population, stars: w.stars, zoom: r.dist, crowd, underground: r.target.y < -2 }, dt);
+    const wx = seasons.weather(w);
+    const rain = wx === 'storm' ? 1 : wx === 'rain' ? 0.6 : 0;
+    audio.update({ hour: hourOf(w.t), night: r.night, paused, speed: speed || 1, population: w.population, stars: w.stars, zoom: r.dist, crowd, underground: r.target.y < -2, rain }, dt);
 
     if (w !== this.world) { this.world = w; this.cars.clear(); this.trains.clear(); this.status.clear(); this.open.clear(); this.pending = null; }
     this.budget = Math.min(HEAR.perSecond, this.budget + dt * HEAR.perSecond);

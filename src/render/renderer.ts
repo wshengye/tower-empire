@@ -11,6 +11,8 @@ import { BALANCE } from '../data/balance';
 import { hourOf } from '../sim/time';
 import type { World } from '../sim/world';
 import { Environment } from './environment';
+import { WeatherFx } from './weatherfx';
+import * as seasons from '../sim/seasons';
 import { TowerView, type View } from './tower';
 
 export type Quality = 'low' | 'medium' | 'high';
@@ -22,6 +24,8 @@ export class Renderer {
   scene = new THREE.Scene();
   camera: THREE.PerspectiveCamera;
   env: Environment;
+  weather: WeatherFx;
+  private clock = new THREE.Clock();
   tower: TowerView;
   composer: EffectComposer;
   bloom: UnrealBloomPass;
@@ -52,6 +56,7 @@ export class Renderer {
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     this.scene.environmentIntensity = 0.55;
     this.env = new Environment(this.scene);
+    this.weather = new WeatherFx(this.scene);
     this.tower = new TowerView(this.scene);
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -151,6 +156,10 @@ export class Renderer {
     const cw = this.canvas.clientWidth, ch = this.canvas.clientHeight;
     if (cw && ch && (cw !== this.sizeW || ch !== this.sizeH)) this.resize();
     this.placeCamera();
+    this.weather.update(w, Math.min(0.1, this.clock.getDelta()), this.target, this.dist);
+    this.env.cloud = this.weather.cloud;
+    this.env.flash = this.weather.flash;
+    this.env.setSeason(seasons.seasonId(w));
     const { night } = this.env.update(hourOf(w.t), this.camera, this.target);
     this.night = night;
     this.env.updateSoil(w);

@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 22,
+    date: '3 Dec 2026',
+    title: 'Seasons',
+    items: [
+      'The year now turns: spring, summer, autumn and winter, 30 days each. Tap the season by the clock for the forecast and what each season brings.',
+      'Summer brings tourists, winter holiday shoppers, spring weddings and autumn conferences.',
+      'From ★2 the weather bites: rain and snow keep visitors away, storms ground air taxis, and heatwaves push power use up. Each season also sets three goals that pay cash and XP.',
+      'From ★3 the city invites your tower to a festival every season, with crowds and lights along the lobby.',
+    ],
+  },
+  {
     id: 21,
     date: '3 Dec 2026',
     title: 'Twin tower',

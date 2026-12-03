@@ -21,6 +21,7 @@ npm run build      # production build in dist/
 | Inspect | Click a room, lift or person | Tap. Drag a panel down by its top edge to close it |
 | Learn the basics | New towers start with a "Getting started" goal list (bottom right; above the tab bar on phones). Each goal has a hint and a button that picks what to build. Fold it to a chip, skip it, or bring it back from Menu → Getting started goals | Same |
 | Level up | A new tower starts at level 1 with a lobby, stairs, a lift, a small office, a studio and a café. Tenants moving in, the first of each kind of room, daily profit and visitors, reviews, emergencies and decisions all earn XP (the "Lv" badge in the top bar). Each level opens new rooms; a card shows what, and tapping one picks it to build. Every fifth level needs the next star, and each star also switches on new challenges (Rank panel → "What ★N brings"). Towers from before levels keep everything their star had opened | Tap the Lv badge for the Rank panel |
+| Follow the seasons | The year runs spring, summer, autumn, winter, 30 game days each. The season and today's weather sit next to the clock: tap them for the Season panel (3-day forecast, what the season brings, goals, festival). Summer brings tourists, winter holiday shoppers, spring weddings, autumn conferences. From ★2 the weather bites: rain and snow keep visitors away, storms ground air taxis, heatwaves and snow push power use up, snow makes commuters late. From ★2 each season sets three goals that pay cash and XP; from ★3 the city invites you to a festival once a season | Season is under More → Season |
 | Move an empty room | Inspect it, then Move | Same |
 | Open or close a room for rent | Inspect it, then Open for rent / Not leasing | Same |
 | Set a unit's rent | Inspect it, then pick Low / Standard / High / Premium under Rent (each shows the dollars) | Same |
@@ -55,7 +56,7 @@ npm run build      # production build in dist/
 
 ## Sound
 
-Music, ambience and sound effects are all generated in the browser, with no sound files. The music follows the time of day and grows richer as the tower fills up. The ambience changes as you zoom in on a busy lobby or out to the skyline. Lifts ding, shutters roll and trains pull in when they're on screen. Sound starts on your first tap or click (browsers require that). Volumes and mute are under Menu → Sound.
+Music, ambience and sound effects are all generated in the browser, with no sound files. The music follows the time of day and grows richer as the tower fills up. The ambience changes as you zoom in on a busy lobby or out to the skyline, and rain patters (with thunder in storms) on wet days. Lifts ding, shutters roll and trains pull in when they're on screen. Sound starts on your first tap or click (browsers require that). Volumes and mute are under Menu → Sound.
 
 ## Saving
 
@@ -108,6 +109,7 @@ All the numbers live in commented data files. Change one, save, and the dev serv
 | [src/data/drones.ts](src/data/drones.ts) | Drone Port air taxis: the share of visitors who fly in, seats, how often taxis come, landing fee, how many more visitors a port brings |
 | [src/data/cargo.ts](src/data/cargo.ts) | Cargo Hub: how much more a Bin Store holds, and the discount on stock for businesses you run |
 | [src/data/twin.ts](src/data/twin.ts) | Twin towers: the narrowest gap that starts a second tower, and how many twin floors the Icon rank asks for |
+| [src/data/seasons.ts](src/data/seasons.ts) | Seasons: how long they last, what each does to visitors, venues, hotels, events and power, the weather odds and effects, seasonal goals and festivals |
 | [src/data/stars.ts](src/data/stars.ts) | What each star rank needs (population, visitors a day, rooms, and the mystery shopper score) |
 | [src/data/events.ts](src/data/events.ts) | Every event card: its text, when it can happen, the options, their costs, odds and effects, and how often events come |
 | [src/data/emergencies.ts](src/data/emergencies.ts) | Emergencies: how often they come, each crew (uniform, team size, how long they take to drive over), and every emergency's text, hours, harm while it lasts, options, fees, odds and repair costs |
@@ -148,4 +150,4 @@ src/game.ts   ties it together: input, tools, game loop, autosave
 
 ## Roadmap
 
-All six milestones are in: the core loop; hotels and service lifts; utilities and emergencies; destinations and events; maglev, drones and cargo tubes; the twin tower and the Icon rank. Details are in [docs/GDD.md](docs/GDD.md#16-milestones).
+All six milestones are in: the core loop; hotels and service lifts; utilities and emergencies; destinations and events; maglev, drones and cargo tubes; the twin tower and the Icon rank. The seasons & life round is under way: seasons and weather (M7) are in; outdoor spaces (M8), pets (M9) and kids (M10) come next. Details are in [docs/GDD.md](docs/GDD.md#16-milestones).

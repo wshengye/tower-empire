@@ -15,14 +15,15 @@ import { CriticTag, PressPanel } from './PressView';
 import { CrisisChips } from './EventView';
 import { GoalCard } from './GoalsView';
 import { LevelUpCard } from './LevelView';
+import { SeasonPanel } from './SeasonView';
 import * as tutorial from '../sim/tutorial';
 import { Icon } from './Icons';
 import { isMobile, useGame, useSwipeDown } from './hooks';
 
-type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'press' | 'menu' | 'feed' | null;
+type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'season' | 'press' | 'menu' | 'feed' | null;
 
 const TITLES: Record<Exclude<PanelId, null>, string> = {
-  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', press: 'Press', menu: 'Menu', feed: 'Advisor',
+  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', season: 'Season', press: 'Press', menu: 'Menu', feed: 'Advisor',
 };
 
 function ToolLabel() {
@@ -168,7 +169,7 @@ export function App() {
 
   return (
     <div class="ui">
-      <TopBar onRanks={() => toggle('ranks')} />
+      <TopBar onRanks={() => toggle('ranks')} onSeason={() => toggle('season')} />
       <nav class="toolbar" aria-label="Tools">
         {btn('inspect', <Icon.inspect />, 'Inspect', () => { g.setTool({ kind: 'inspect' }); setPanel(null); }, tool === 'inspect' && panel === null)}
         {btn('build', <Icon.build />, 'Build', () => toggle('build'), panel === 'build' || tool === 'room' || tool === 'transport' || tool === 'floor')}
@@ -194,6 +195,7 @@ export function App() {
                 <button onClick={() => setPanel('finance')}>Finances</button>
                 <button onClick={() => setPanel('cleaning')}>Cleaning</button>
                 <button onClick={() => setPanel('ranks')}>Rank</button>
+                <button onClick={() => setPanel('season')}>Season</button>
                 <button onClick={() => setPanel('press')}>Press</button>
                 <button onClick={() => setPanel('feed')}>Advisor</button>
               </div>
@@ -205,6 +207,7 @@ export function App() {
           {panel === 'finance' && <FinancePanel />}
           {panel === 'cleaning' && <CleaningPanel />}
           {panel === 'ranks' && <RanksPanel />}
+          {panel === 'season' && <SeasonPanel />}
           {panel === 'press' && <PressPanel />}
           {panel === 'menu' && <MenuPanel />}
           {panel === 'feed' && <Feed />}

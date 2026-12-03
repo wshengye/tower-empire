@@ -8,6 +8,7 @@ import { ago, money, useGame } from './hooks';
 import { ArticleView } from './PressView';
 import { EventCard } from './EventView';
 import * as tutorial from '../sim/tutorial';
+import { SeasonCard } from './SeasonView';
 
 function Modal({ children, onClose }: { children: preact.ComponentChildren; onClose?: () => void }) {
   return (
@@ -114,6 +115,10 @@ export function Modals() {
         </div>
       </Modal>
     );
+  }
+  if (g.seasonCard) {
+    const close = () => { g.seasonCard = null; g.emit(); };
+    return <Modal onClose={close}><SeasonCard id={g.seasonCard} onClose={close} /></Modal>;
   }
   if (firstRun && g.world.rooms.size === 0) {
     return (

@@ -441,6 +441,14 @@ export const AMBIENCE = {
     /** Seconds to fade between surface and underground sound. */
     fadeSeconds: 0.7,
   },
+  /** Rain on the windows and the street (rainy days and storms), and thunder in storms. */
+  rain: {
+    level: 0.5,
+    /** Fewest and most real seconds between thunder claps in a storm. */
+    thunderMin: 9,
+    thunderMax: 24,
+    thunder: 0.55,
+  },
   /** At night the city quietens down. */
   night: {
     /** Traffic level at full night (1 = same as day). */

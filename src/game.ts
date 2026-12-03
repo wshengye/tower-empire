@@ -14,6 +14,7 @@ import * as incidents from './sim/incidents';
 import { catchUp, type AwayReport } from './sim/offline';
 import * as updates from './updates';
 import type { Update } from './data/updates';
+import type { SeasonId } from './data/seasons';
 import * as business from './sim/business';
 import { Renderer, type Quality } from './render/renderer';
 import type { Overlay } from './render/tower';
@@ -77,6 +78,8 @@ export class Game {
   syncMsg = '';
   awayReport: AwayReport | null = null;
   starUp: number | null = null;
+  /** A new season just started: its card shows (data/seasons.ts). */
+  seasonCard: SeasonId | null = null;
   /** Levels just reached, from..to (shows the level-up card; it gathers any more that come before it's closed). */
   levelUp: { from: number; to: number } | null = null;
   gameOver: string | null = null;
@@ -247,6 +250,7 @@ export class Game {
     }
     this.unsubWorld = w.on((type, payload) => {
       if (type === 'starUp') { this.starUp = payload as number; this.emit(); }
+      if (type === 'season') { this.seasonCard = payload as SeasonId; this.emit(); }
       if (type === 'levelUp') { this.levelUp = { from: this.levelUp?.from ?? (payload as number), to: payload as number }; this.emit(); }
       if (type === 'gameOver') { this.gameOver = payload as string; this.speed = 0; this.emit(); }
       if (type === 'construct') { this.saveState = 'dirty'; }

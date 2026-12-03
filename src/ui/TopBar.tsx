@@ -5,6 +5,7 @@ import { cloud } from '../save/cloud';
 import { Icon } from './Icons';
 import { money, useGame } from './hooks';
 import { LevelChip } from './LevelView';
+import { SeasonChip } from './SeasonView';
 import { useEffect, useRef } from 'preact/hooks';
 
 export function Stars({ n, size = 14 }: { n: number; size?: number }) {
@@ -15,7 +16,7 @@ export function Stars({ n, size = 14 }: { n: number; size?: number }) {
   );
 }
 
-export function TopBar({ onRanks }: { onRanks: () => void }) {
+export function TopBar({ onRanks, onSeason }: { onRanks: () => void; onSeason: () => void }) {
   const g = useGame(['tick', 'ui', 'world']);
   // pop-ups sit just under the bar, which is taller on phones (and wraps on narrow ones): share where it ends
   const bar = useRef<HTMLElement>(null);
@@ -66,7 +67,7 @@ export function TopBar({ onRanks }: { onRanks: () => void }) {
       </div>
       <div class="tb-clock">
         <span class="time">{isNight ? '☾' : '☀'} {clockText(w.t)}</span>
-        <span class="date">{dateText(w.t)}</span>
+        <span class="date"><SeasonChip onClick={onSeason} /> {dateText(w.t)}</span>
       </div>
       <div class="speed" role="group" aria-label="Game speed">
         <button class={g.speed === 0 ? 'on' : ''} onClick={() => g.togglePause()} title="Pause (Space)">

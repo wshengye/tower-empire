@@ -21,6 +21,7 @@ import * as units from './units';
 import * as loans from './loans';
 import * as hotel from './hotel';
 import * as functions from './functions';
+import * as seasons from './seasons';
 
 export interface AwayReport {
   realSeconds: number;
@@ -101,6 +102,9 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   const fn = functions.catchUp(w, days);
   w.funds += fn.income - fn.expenses;
   income += fn.income; expenses += fn.expenses;
+  // season goals count what happened while you were away (visitors about as many as yesterday), and a season that ended pays out
+  seasons.count(w, 'leases', movedIn);
+  seasons.afterAway(w, (last?.visitors ?? 0) * days, income - expenses);
   w.resync();
   w.stateVersion++;
   return { realSeconds, days, income, expenses, movedIn, movedOut };

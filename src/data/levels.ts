@@ -103,7 +103,7 @@ export const LEVELS: LevelDef[] = [
 ];
 
 /** Systems that switch on at a star. */
-export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave';
+export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'weather' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave';
 
 export const FEATURE_STAR: Record<Feature, number> = {
   /** Event cards: tenant drama, city news, offers and gambles. */
@@ -114,6 +114,8 @@ export const FEATURE_STAR: Record<Feature, number> = {
   rubbish: 2,
   /** Lift cars wear out and jam more (data/liftService.ts). */
   liftWear: 2,
+  /** The weather brings trouble: fewer visitors in rain and snow, grounded air taxis, more power in heatwaves (data/seasons.ts). */
+  weather: 2,
   /** The city's power, water and data only reach `UTILITIES.CITY_REACH` floors (before this, they reach every floor). */
   shortages: 3,
   /** Power cut emergencies. */
@@ -136,6 +138,8 @@ export const STAR_CHANGES: Record<number, string[]> = {
     'Event cards begin: tenant drama, city news, offers and gambles.',
     'Rubbish is yours to deal with now: build a Bin Store, or bags pile up at the kerb.',
     'Lift cars wear out as they work, and worn cars get stuck more often.',
+    'The weather turns: rain and snow keep visitors away, storms ground air taxis, heatwaves and cold snaps push power use up.',
+    'Season goals begin: three goals each season, paid in cash and XP when it ends.',
     'Shops can open on the ground floor.',
   ],
   3: [
@@ -143,6 +147,7 @@ export const STAR_CHANGES: Record<number, string[]> = {
     'Power cuts can happen, more often when the tower runs short.',
     'Someone may collapse in a busy place. A Medical Bay keeps medics on call.',
     'Thefts begin: shoplifters, and laptops stolen from offices.',
+    'Festivals: once a season the city invites your tower to join its festival, for crowds of visitors.',
   ],
   4: [
     'Crime grows: trouble at the bar and thefts come twice as often. A Security HQ cuts them back.',

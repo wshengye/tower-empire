@@ -22,6 +22,8 @@ import * as units from './units';
 import * as hotel from './hotel';
 import * as functions from './functions';
 import * as security from './security';
+import * as seasons from './seasons';
+import { SEASONS } from '../data/seasons';
 
 export function freshState(w: World): IncidentState {
   return { nextT: w.t + EVENTS.FIRST_DAYS * DAY, mods: [], followUps: [], recent: [], crisisT: w.t + EMERGENCY.FIRST_DAYS * DAY, crises: [] };
@@ -121,6 +123,7 @@ function findSubject(w: World, s: Subject): { room?: Room; other?: Room } | null
     case 'foodVenue': return pick(rooms.filter((r) => ROOMS[r.kind].category === 'food' && isVenue(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 + (r.dirt ?? 0) / 20 })));
     case 'dining': return pick(rooms.filter((r) => DINING.has(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'vacantHome': return pick(rooms.filter((r) => isHome(r.kind) && r.status === 'vacant' && !r.noAccess && !r.closed).map((r) => ({ v: r, wt: 1 + r.level / 10 })));
+    case 'basementRoom': return pick(rooms.filter((r) => r.level < 0 && (isTenantRoom(r.kind) || isVenue(r.kind)) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'shop': return pick(rooms.filter((r) => ROOMS[r.kind].category === 'retail' && isVenue(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'office': return pick(rooms.filter((r) => isOffice(r.kind) && r.status === 'occupied' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'startupOffice': return pick(rooms.filter((r) => isOffice(r.kind) && r.status === 'occupied' && r.tenant === 'startup').map((r) => ({ v: r, wt: 1 })));
@@ -220,6 +223,8 @@ export function start(w: World, only?: string): boolean {
   const options: { v: { def: EventDef; room?: Room; other?: Room }; wt: number }[] = [];
   for (const def of EVENT_DEFS) {
     if (only ? def.id !== only : s.recent.includes(def.id)) continue;
+    // weather cards need the right weather, seasonal ones their season; festivals only come when the season sends them
+    if (!only && !seasons.cardFits(w, def)) continue;
     if (!meetsMin(w, def)) continue;
     if (def.crime && !progress.has(w, 'theft')) continue; // thefts from ★3
     const subj = findSubject(w, def.subject);
@@ -432,6 +437,10 @@ function apply(w: World, def: EventDef, o: Outcome, scale: number, subject?: Roo
       if (day === undefined) continue;
       const b = functions.book(w, subject, day, { type, feeMul: e.fee, deal: true, quiet: true, crowd: e.crowd });
       if (b) lines.push(`${type.emoji} ${b.name} booked in ${place(subject)} for ${functions.dayLabel(w, day)}: ${b.guests} guests, $${b.fee.toLocaleString()}`);
+    } else if ('festival' in e) {
+      const f = def.festival ? SEASONS[def.festival].festival : seasons.season(w).festival;
+      seasons.startFestival(w, e.festival);
+      lines.push(`${f.name}: decorations up and festival crowds for ${daysText(e.festival)}`);
     } else if ('lease' in e) {
       if (!subject || subject.status !== 'vacant') continue;
       subject.status = 'occupied'; subject.lowDays = 0; subject.tripScore = 80;

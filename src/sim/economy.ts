@@ -23,6 +23,7 @@ import * as hotel from './hotel';
 import * as functions from './functions';
 import * as utilities from './utilities';
 import * as waste from './waste';
+import * as seasons from './seasons';
 
 const T = BALANCE.TILE_M;
 
@@ -188,6 +189,7 @@ export function hourly(w: World) {
     w.stateVersion++;
     w.notify('good', movedIn === 1 ? 'A new tenant moved in.' : `${movedIn} new tenants moved in.`);
     progress.gain(w, XP.TENANT * movedIn, movedIn === 1 ? 'New tenant' : `${movedIn} new tenants`);
+    seasons.count(w, 'leases', movedIn);
   }
   // businesses you run: customers react to prices and service within the hour
   for (const r of w.rooms.values()) if (business.isRun(r)) r.sat = computeSat(w, r).total;
@@ -256,6 +258,7 @@ export function endOfDay(w: World, day: number) {
     if (r.sat < BALANCE.MOVE_OUT_BELOW) r.lowDays++; else r.lowDays = 0;
     if (r.lowDays >= BALANCE.MOVE_OUT_DAYS) {
       vacate(w, r, isVenue(r.kind) ? 'closed — not enough customers.' : 'tenants moved out — they were unhappy.');
+      if (!isVenue(r.kind)) seasons.count(w, 'noMoveOut');
     } else if (r.lowDays === BALANCE.MOVE_OUT_DAYS - 1) {
       w.notify('warn', `${ROOMS[r.kind].name} on ${levelName(r.level)} is about to ${isVenue(r.kind) ? 'close' : 'move out'} (satisfaction ${Math.round(r.sat)}).`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
     }
@@ -277,6 +280,7 @@ export function endOfDay(w: World, day: number) {
   w.stats.push(stat);
   if (w.stats.length > 60) w.stats.shift();
   progress.endOfDay(w, income - expenses, L.visitors);
+  seasons.endOfDay(w, L.visitors, income - expenses);
   w.ledger = emptyLedger();
   for (const b of w.banks.values()) b.servedToday = 0;
 
@@ -419,6 +423,7 @@ export function checkStars(w: World) {
     progress.check(w);
     // a new star can switch systems on (the city's reach, for one): work the utilities out again
     utilities.refresh(w);
+    seasons.onStarUp(w);
     w.emit('starUp', w.stars);
   }
 }

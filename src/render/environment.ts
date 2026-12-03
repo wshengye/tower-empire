@@ -6,6 +6,7 @@ import { BALANCE } from '../data/balance';
 import type { World } from '../sim/world';
 import { loadModel, type Model } from './assets';
 import { InstancedModel } from './instanced';
+import { SEASONS, type SeasonId } from '../data/seasons';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M;
 
@@ -90,6 +91,11 @@ export class Environment {
   private skyline: InstancedModel[] = [];
   private props: InstancedModel[] = [];
   private lotProps = '';
+  /** Weather from WeatherFx: how overcast (0–1) and a lightning flash (0–1). */
+  cloud = 0;
+  flash = 0;
+  private tree: Model | null = null;
+  private leavesKey = '';
 
   constructor(private scene: THREE.Scene) {
     scene.add(this.group);
@@ -187,6 +193,7 @@ export class Environment {
       loadModel('street_lamp', { size: [0.4, 6, 0.4], color: '#9aa3ad' }),
       loadModel('bench', { size: [1.8, 0.8, 0.6], color: '#7a6a58' }),
     ]);
+    this.tree = tree; this.leavesKey = '';
     const left = s0 ? s0.x0 * T - 14 : -14, right = s0 ? s0.x1 * T + 14 : BALANCE.LOT_TILES * T + 14;
     const trees: THREE.Matrix4[] = [], lamps: THREE.Matrix4[] = [], benches: THREE.Matrix4[] = [];
     const rnd = mulberry(3);
@@ -238,21 +245,43 @@ export class Environment {
     this.group.add(this.soil);
   }
 
-  /** Update sky colours and lights for the time of day. */
+  /** The trees by the street wear the season's leaves (bare in winter). */
+  setSeason(id: SeasonId) {
+    if (!this.tree || this.leavesKey === id) return;
+    this.leavesKey = id;
+    const c = SEASONS[id].leaves;
+    for (const p of this.tree.parts) {
+      if (!p.name.startsWith('leaves')) continue;
+      const m = p.material as THREE.MeshStandardMaterial;
+      m.visible = !!c;
+      if (c) m.color.set(p.name === 'leaves' ? c[0] : c[1]);
+    }
+  }
+
+  /** Update sky colours and lights for the time of day (greyer under cloud, white in a lightning flash). */
   update(hour: number, camera: THREE.Camera, target: THREE.Vector3) {
     const k = sample(hour);
+    const cl = this.cloud, fl = this.flash;
+    if (cl > 0.001) {
+      const grey = new THREE.Color('#8f99a7').multiplyScalar(0.3 + 0.7 * (1 - k.city));
+      k.top.lerp(grey, cl * 0.85);
+      k.hor.lerp(grey.multiplyScalar(1.12), cl * 0.75);
+    }
+    if (fl > 0) { k.top.lerp(new THREE.Color('#dfe6ff'), fl * 0.55); k.hor.lerp(new THREE.Color('#eef2ff'), fl * 0.45); }
     this.skyMat.uniforms.uTop.value.copy(k.top);
     this.skyMat.uniforms.uHor.value.copy(k.hor);
     const sunAngle = ((hour - 6) / 13) * Math.PI; // 6:00 rise → 19:00 set
     const sunDir = new THREE.Vector3(-Math.cos(sunAngle) * 0.8, Math.sin(sunAngle), 0.55).normalize();
     this.skyMat.uniforms.uSunDir.value.copy(sunDir);
-    this.skyMat.uniforms.uSun.value = Math.max(0, k.sun / 2);
+    this.skyMat.uniforms.uSun.value = Math.max(0, k.sun / 2) * (1 - cl);
     this.skyMat.uniforms.uStars.value = k.city * 0.9;
     this.sky.position.copy(camera.position);
-    (this.scene.fog as THREE.Fog).color.copy(k.hor);
+    const fog = this.scene.fog as THREE.Fog;
+    fog.color.copy(k.hor);
+    fog.near = 700 - 450 * cl; fog.far = 3800 - 2000 * cl; // rain and snow close in
 
     const day = Math.max(0, Math.sin(sunAngle));
-    this.sun.intensity = 0.1 + k.sun * 0.9; // faint moonlight at night (it glared off the top floor)
+    this.sun.intensity = (0.1 + k.sun * 0.9) * (1 - 0.7 * cl); // faint moonlight at night (it glared off the top floor); dimmer under cloud
     this.sun.color.setHSL(0.09, 0.5 * (1 - day) + 0.15, 0.6 + 0.3 * day);
     const dir = day > 0.02 ? sunDir.clone().setZ(Math.abs(sunDir.z) + 0.6).normalize() : new THREE.Vector3(0.3, 0.8, 0.6).normalize();
     this.sun.position.copy(target).addScaledVector(dir, 300);
@@ -260,7 +289,7 @@ export class Environment {
     this.fill.position.copy(target).add(new THREE.Vector3(-30, 60, 300));
     this.fill.target.position.copy(target);
     this.fill.intensity = 0.4 + (1 - day) * 0.2; // interiors stay readable at night
-    this.hemi.intensity = k.amb * 0.55;
+    this.hemi.intensity = k.amb * 0.55 + fl * 1.6;
     this.hemi.color.copy(k.top).lerp(new THREE.Color('#ffffff'), 0.5);
     cityGlow.value = k.city;
     return { night: k.city };

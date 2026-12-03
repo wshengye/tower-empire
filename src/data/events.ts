@@ -20,6 +20,7 @@
  */
 
 import type { RoomKind } from './rooms';
+import type { SeasonId, Weather } from './seasons';
 
 export const EVENTS = {
   /** Days between events (random in between). */
@@ -85,7 +86,9 @@ export type Effect =
   | { fnBook: number; fee: number }
   /** Book a show of this event type (data/functions.ts) in the subject venue on its next free day that suits it,
    *  at `fee` × the usual fee and `crowd` × the usual number of guests (a sell-out brings more). */
-  | { show: string; fee: number; crowd?: number };
+  | { show: string; fee: number; crowd?: number }
+  /** Host the season's festival for this many days: decorations in the lobby and extra customers for its places (data/seasons.ts). */
+  | { festival: number };
 
 export interface Outcome {
   /** Relative chance (outcomes of a choice are weighed against each other). */
@@ -127,12 +130,13 @@ export type Subject =
   | 'arenaFree' // a Sky Arena with a free Friday or Saturday in the next 10 days
   | 'expoFree' // an Expo Hall with two free days in the next 10
   | 'shop' // a shop that's trading (not a café or restaurant)
+  | 'basementRoom' // a let unit or venue on a basement floor
   | 'office'; // an office with tenants
 
 export interface EventDef {
   id: string;
   /** Shown as a tag on the card. */
-  kind: 'Tenant drama' | 'Staff drama' | 'Guest drama' | 'City news' | 'Offer';
+  kind: 'Tenant drama' | 'Staff drama' | 'Guest drama' | 'City news' | 'Offer' | 'Weather' | 'Season' | 'Festival';
   emoji: string;
   title: string;
   subject: Subject;
@@ -142,6 +146,12 @@ export interface EventDef {
   weight: number;
   /** A crime (a theft): a Security HQ makes it rarer (see data/security.ts). */
   crime?: boolean;
+  /** Only in these seasons (data/seasons.ts). */
+  seasons?: SeasonId[];
+  /** Only on days with this weather, from ★2 (data/seasons.ts). */
+  weather?: Weather[];
+  /** The season's festival: never random, it's offered once a season from ★3 (data/seasons.ts). */
+  festival?: SeasonId;
   text: string;
   choices: Choice[];
 }
@@ -554,6 +564,180 @@ export const EVENT_DEFS: EventDef[] = [
           { chance: 0.6, text: 'They chose a convention centre instead.', effects: [] },
         ] },
       { label: 'Decline', hint: 'Keep the dates open.', outcomes: [{ chance: 1, text: 'No hard feelings.', effects: [] }] },
+    ],
+  },
+
+  // ───────────── weather (from ★2, only on days with that weather: data/seasons.ts) ─────────────
+  {
+    id: 'basementFlood', kind: 'Weather', emoji: '🌧️', title: 'Water in the basement', subject: 'basementRoom', weather: ['rain', 'storm'], weight: 3,
+    text: 'Rain has been pouring off the street all day, and now water is seeping into {place}. Everyone down there is lifting things off the floor.',
+    choices: [
+      { label: 'Send your maintenance crew with pumps', hint: 'Free, and they\'re already in the building.', needs: 'maintenance',
+        outcomes: [
+          { chance: 3, text: 'Your crew pumped it out and sealed the gap under the door. Hardly anyone noticed.', effects: [{ sat: 3, on: 'subject', days: 3 }] },
+          { chance: 1, text: 'Your crew pumped it out, but the carpet is ruined.', effects: [{ dirt: 50, on: 'subject' }, { sat: -2, on: 'subject', days: 3 }] },
+        ] },
+      { label: 'Call in a drainage firm', hint: 'They\'ll pump it out and put down sandbags.', cost: 450,
+        outcomes: [{ chance: 1, text: 'Pumped dry and sandbagged before it got worse.', effects: [{ sat: 3, on: 'subject', days: 3 }] }] },
+      { label: 'Hand out mops and hope it stops', hint: 'Free. It might stop raining soon.',
+        outcomes: [
+          { chance: 1, text: 'The rain eased off and the water drained away by itself.', effects: [{ dirt: 40, on: 'subject' }] },
+          { chance: 2, text: 'It kept coming. {Place} is a soggy mess, and everyone there is fed up.', effects: [{ dirt: 80, on: 'subject' }, { sat: -8, on: 'subject', days: 5 }] },
+        ] },
+    ],
+  },
+  {
+    id: 'heatwave', kind: 'Weather', emoji: '🥵', title: 'Heatwave', subject: 'tower', weather: ['heat'], min: { tenants: 6 }, weight: 3,
+    text: 'It\'s the hottest day of the year. Tenants are sweltering, and the phone hasn\'t stopped ringing about the air conditioning.',
+    choices: [
+      { label: 'Run the air conditioning flat out', hint: 'Everyone stays cool. A big power bill.', cost: 500,
+        outcomes: [{ chance: 1, text: 'The whole tower stayed cool, and tenants noticed.', effects: [{ sat: 5, on: 'tenants', days: 3 }] }] },
+      { label: 'Hand out ice lollies in the lobby', hint: 'Cheap, cheerful, and good for your name.', cost: 120,
+        outcomes: [{ chance: 1, text: 'Free ice lollies went down a treat, and a local paper ran a photo.', effects: [{ sat: 2, on: 'homes', days: 2 }, { rep: 2 }] }] },
+      { label: 'Ask everyone to open a window', hint: 'Free.',
+        outcomes: [{ chance: 1, text: 'People got through it, grumbling.', effects: [{ sat: -5, on: 'tenants', days: 3 }] }] },
+    ],
+  },
+  {
+    id: 'stormWarning', kind: 'Weather', emoji: '⛈️', title: 'Storm warning', subject: 'tower', weather: ['storm'], min: { floors: 5 }, weight: 3,
+    text: 'A storm is rolling in this afternoon with gale-force winds. Anything loose up on the roof could end up on the street.',
+    choices: [
+      { label: 'Send your crew to tie everything down', hint: 'Free, if they get it all.', needs: 'maintenance',
+        outcomes: [
+          { chance: 3, text: 'Your crew had everything lashed down before the first gust.', effects: [{ rep: 1 }] },
+          { chance: 1, text: 'They missed a sign, which blew off and dented a car. You paid for the dent.', effects: [{ money: -300 }] },
+        ] },
+      { label: 'Pay a rigging firm to secure the roof', hint: 'Safe hands.', cost: 400,
+        outcomes: [{ chance: 1, text: 'Everything stayed put, and the storm passed without a scratch.', effects: [{ rep: 1 }] }] },
+      { label: 'Hope for the best', hint: 'Free. It might not be that bad.',
+        outcomes: [
+          { chance: 2, text: 'The storm blew through and nothing came loose.', effects: [] },
+          { chance: 1, text: 'A planter came down onto the pavement. Nobody was hurt, but it made the news.', effects: [{ money: -700 }, { rep: -3 }] },
+        ] },
+    ],
+  },
+  {
+    id: 'snowPavement', kind: 'Weather', emoji: '❄️', title: 'Snow on the pavement', subject: 'lobby', weather: ['snow'], weight: 3,
+    text: 'Snow fell overnight and the pavement outside the lobby is turning to ice. People are tiptoeing in.',
+    choices: [
+      { label: 'Get your cleaners to clear it', hint: 'Free. Slush gets walked in, though.', needs: 'janitor',
+        outcomes: [{ chance: 1, text: 'Your cleaners cleared and salted the pavement. The lobby floor is a bit slushy.', effects: [{ dirt: 30, on: 'lobby' }] }] },
+      { label: 'Hire a gritting crew', hint: 'Quick and thorough.', cost: 200,
+        outcomes: [{ chance: 1, text: 'The gritters cleared the pavement in an hour. Not a single slip.', effects: [{ rep: 1 }] }] },
+      { label: 'Leave it', hint: 'Free. People can watch their step.',
+        outcomes: [
+          { chance: 2, text: 'People were careful, and nobody fell.', effects: [] },
+          { chance: 1, text: 'A visitor slipped outside the doors and sprained a wrist. You paid them something for their trouble.', effects: [{ money: -450 }, { rep: -2 }] },
+        ] },
+    ],
+  },
+  // ───────────── seasonal (only in their season) ─────────────
+  {
+    id: 'lobbyTree', kind: 'Season', emoji: '🎄', title: 'A tree for the lobby?', subject: 'lobby', seasons: ['winter'], min: { tenants: 6 }, weight: 2,
+    text: 'Residents are asking whether the tower will put up a tree in the lobby this winter.',
+    choices: [
+      { label: 'A grand tree with lights', hint: 'Everyone will love it.', cost: 350,
+        outcomes: [{ chance: 1, text: 'A towering tree went up in the lobby. People stop to take photos.', effects: [{ sat: 4, on: 'tenants', days: 7 }, { visitors: 0.05, days: 7 }] }] },
+      { label: 'A small one by the lifts', hint: 'A nice touch.', cost: 80,
+        outcomes: [{ chance: 1, text: 'A modest tree by the lifts. Residents seem pleased.', effects: [{ sat: 2, on: 'homes', days: 5 }] }] },
+      { label: 'No tree this year', hint: 'Free.',
+        outcomes: [{ chance: 1, text: 'No tree. A few residents muttered about it.', effects: [{ sat: -1, on: 'homes', days: 3 }] }] },
+    ],
+  },
+  {
+    id: 'springClean', kind: 'Season', emoji: '🧽', title: 'Spring clean', subject: 'lobby', seasons: ['spring'], min: { floors: 4 }, weight: 1.5,
+    text: 'After a grimy winter the windows are streaked and the lobby looks tired. A window-cleaning firm offers a full spring clean, abseiling down the whole tower.',
+    choices: [
+      { label: 'Book the full spring clean', hint: 'Sparkling windows top to bottom.', cost: 450,
+        outcomes: [{ chance: 1, text: 'The tower gleams. Passers-by stopped to watch the abseilers.', effects: [{ clean: 'subject' }, { rep: 2 }, { sat: 2, on: 'tenants', days: 5 }] }] },
+      { label: 'Just the lobby', hint: 'A cheaper freshen-up.', cost: 120,
+        outcomes: [{ chance: 1, text: 'The lobby is spotless again.', effects: [{ clean: 'subject' }] }] },
+      { label: 'Not this year', hint: 'Free.', outcomes: [{ chance: 1, text: 'The windows can wait.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'tourBus', kind: 'Season', emoji: '🚌', title: 'Tour buses', subject: 'lobby', seasons: ['summer'], min: { venues: 2 }, weight: 1.5,
+    text: 'A sightseeing company wants to make your tower a stop on its summer route. The buses would drop crowds at your door every hour.',
+    choices: [
+      { label: 'Welcome them', hint: 'More visitors. Busier, grubbier lobby.',
+        outcomes: [{ chance: 1, text: 'The tour buses started stopping the next morning. The lobby is busy, and a bit grubbier.', effects: [{ visitors: 0.15, days: 7 }, { dirt: 25, on: 'lobby' }] }] },
+      { label: 'Ask for a fee per bus', hint: 'They might pay. They might go elsewhere.',
+        outcomes: [
+          { chance: 1, text: 'They agreed to pay to stop here.', effects: [{ money: 400 }, { visitors: 0.12, days: 7 }] },
+          { chance: 1, text: 'They chose the tower down the road instead.', effects: [] },
+        ] },
+      { label: 'No thanks', hint: 'Keep the lobby calm.', outcomes: [{ chance: 1, text: 'The buses go elsewhere.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'backToWork', kind: 'Season', emoji: '🍂', title: 'Back to work', subject: 'office', seasons: ['autumn'], weight: 1.5,
+    text: 'Everyone\'s back from the summer and {who} in {place} are hiring. They ask whether there\'ll be more space for them in the tower.',
+    choices: [
+      { label: 'Promise them first pick of new space', hint: 'Free. They\'ll feel valued.',
+        outcomes: [{ chance: 1, text: '{Who} were delighted to be asked.', effects: [{ sat: 5, on: 'subject', days: 7 }] }] },
+      { label: 'Put their rent up: offices are in demand', hint: 'More money. They may grumble.',
+        outcomes: [
+          { chance: 3, text: 'They grumbled, but paid.', effects: [{ rent: 0.1, on: 'subject', days: 14 }, { sat: -4, on: 'subject', days: 7 }] },
+          { chance: 2, text: 'They paid, and took it badly.', effects: [{ rent: 0.1, on: 'subject', days: 14 }, { sat: -10, on: 'subject', days: 7 }] },
+        ] },
+      { label: 'Wish them well', hint: 'Free.', outcomes: [{ chance: 1, text: 'They\'ll manage.', effects: [] }] },
+    ],
+  },
+  // ───────────── festivals (one a season from ★3, offered about a week in: data/seasons.ts) ─────────────
+  {
+    id: 'festSpring', kind: 'Festival', emoji: '🌸', title: 'Blossom Festival', subject: 'lobby', festival: 'spring', weight: 1,
+    text: 'The city\'s Blossom Festival starts this week. The organisers would love your tower to join in: flower stalls in the lobby, petals everywhere, and your florists, cafés and gardens on the festival map.',
+    choices: [
+      { label: 'Go all out', hint: 'Stalls, music and the festival map. Crowds for four days.', cost: 1500,
+        outcomes: [
+          { chance: 3, text: 'Your tower was one of the highlights of the festival. The lobby was packed with flower stalls for four days.', effects: [{ festival: 4 }, { visitors: 0.45, days: 4 }, { rep: 3 }] },
+          { chance: 1, text: 'Showers on the opening day kept the crowds down, but the rest of the week was lovely.', effects: [{ festival: 4 }, { visitors: 0.25, days: 4 }, { rep: 1 }] },
+        ] },
+      { label: 'A few stalls in the lobby', hint: 'A smaller show for three days.', cost: 400,
+        outcomes: [{ chance: 1, text: 'A few flower stalls brightened up the lobby for three days.', effects: [{ festival: 3 }, { visitors: 0.15, days: 3 }, { rep: 1 }] }] },
+      { label: 'Sit this one out', hint: 'Free.', outcomes: [{ chance: 1, text: 'The festival went on across the city without you.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'festSummer', kind: 'Festival', emoji: '🌙', title: 'Summer Nights', subject: 'lobby', festival: 'summer', weight: 1,
+    text: 'Summer Nights, the city\'s late-night festival, is looking for venues. Join in and your tower lights up after dark: music, street food in the lobby, and your bars and viewpoints on the festival trail.',
+    choices: [
+      { label: 'Go all out', hint: 'Lights, music and the festival trail. Crowds for four days.', cost: 1500,
+        outcomes: [
+          { chance: 3, text: 'Four warm nights of music and crowds. Your tower was the talk of the festival.', effects: [{ festival: 4 }, { visitors: 0.45, days: 4 }, { rep: 3 }] },
+          { chance: 1, text: 'A thunderstorm washed out the first night, but the crowds came back.', effects: [{ festival: 4 }, { visitors: 0.25, days: 4 }, { rep: 1 }] },
+        ] },
+      { label: 'Just some lights and a food truck', hint: 'A smaller show for three days.', cost: 400,
+        outcomes: [{ chance: 1, text: 'Strings of lights and a food truck by the door drew a steady evening crowd.', effects: [{ festival: 3 }, { visitors: 0.15, days: 3 }, { rep: 1 }] }] },
+      { label: 'Sit this one out', hint: 'Free.', outcomes: [{ chance: 1, text: 'The festival went on across the city without you.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'festAutumn', kind: 'Festival', emoji: '🍂', title: 'Harvest Market', subject: 'lobby', festival: 'autumn', weight: 1,
+    text: 'The Harvest Market wants to set up in your lobby: local bakers, growers and food trucks for a long weekend. Your cafés and restaurants would be on the market map.',
+    choices: [
+      { label: 'Host the whole market', hint: 'Stalls everywhere. Crowds for four days.', cost: 1500,
+        outcomes: [
+          { chance: 3, text: 'The market filled the lobby with stalls and the smell of fresh bread for four days.', effects: [{ festival: 4 }, { visitors: 0.45, days: 4 }, { rep: 3 }] },
+          { chance: 1, text: 'Wind and rain kept the first day quiet, but the weekend was packed.', effects: [{ festival: 4 }, { visitors: 0.25, days: 4 }, { rep: 1 }] },
+        ] },
+      { label: 'A few stalls by the door', hint: 'A smaller market for three days.', cost: 400,
+        outcomes: [{ chance: 1, text: 'A handful of stalls by the door did a brisk trade.', effects: [{ festival: 3 }, { visitors: 0.15, days: 3 }, { rep: 1 }] }] },
+      { label: 'Sit this one out', hint: 'Free.', outcomes: [{ chance: 1, text: 'The market set up in a car park across town.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'festWinter', kind: 'Festival', emoji: '✨', title: 'Winter Lights', subject: 'lobby', festival: 'winter', weight: 1,
+    text: 'Winter Lights is coming: the city strings lights from tower to tower and the shops stay open late. Join in and your lobby becomes a winter market, with your shops on the trail.',
+    choices: [
+      { label: 'Go all out', hint: 'Lights, a winter market and late shopping. Crowds for four days, and hotel guests.', cost: 1500,
+        outcomes: [
+          { chance: 3, text: 'Your tower glowed all week, and the winter market was packed every night.', effects: [{ festival: 4 }, { visitors: 0.45, days: 4 }, { bookings: 0.2, days: 4 }, { rep: 3 }] },
+          { chance: 1, text: 'A blizzard kept people home on the first night, but the rest of the week sparkled.', effects: [{ festival: 4 }, { visitors: 0.25, days: 4 }, { rep: 1 }] },
+        ] },
+      { label: 'Lights on the front of the tower', hint: 'A smaller show for three days.', cost: 400,
+        outcomes: [{ chance: 1, text: 'The lights on the front drew shoppers in from the street.', effects: [{ festival: 3 }, { visitors: 0.15, days: 3 }, { rep: 1 }] }] },
+      { label: 'Sit this one out', hint: 'Free.', outcomes: [{ chance: 1, text: 'The lights went up across the city without you.', effects: [] }] },
     ],
   },
 ];
