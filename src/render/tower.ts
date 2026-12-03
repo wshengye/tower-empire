@@ -55,6 +55,8 @@ const UNIFORM: Record<string, string> = {
   housekeeper: '#6d4c7d', frontDesk: '#7a1f2b',
   // events: a presenter in a navy suit; the Ballroom's waiters, bar staff and band in black
   conferenceRoom: '#24324f', ballroom: '#16181d',
+  // destinations: deck guides in teal, gardeners in green, expo and arena crews in black
+  observationDeck: '#1f6f8b', skyGarden: '#3e7d3a', expoHall: '#2d3142', skyArena: '#111111',
 };
 const CAR_PAINT = ['#e9ecef', '#1b1f24', '#7d8793', '#9c1f2b', '#1f4b7a', '#2e5e4e', '#c9a227', '#5b5f66'];
 
@@ -744,7 +746,11 @@ export class TowerView {
               const k = Math.floor(hash(pid * 7 + 3) * pool.length);
               for (let j = 0; j < pool.length; j++) { const s = (k + j) % pool.length; if (!taken[s]) { taken[s] = 1; home = pool[s]; break; } }
             }
-            if (!home && spill.length) home = spill[i % spill.length];
+            if (!home && spill.length) {
+              // overflow shares the spare spots: each extra person on a spot stands a little to one side (big crowds spread out)
+              const a = spill[i % spill.length], lap = Math.min(3, Math.floor(i / spill.length));
+              home = lap ? { ...a, type: 'stand', x: a.x + (hash(pid * 13 + 1) - 0.5) * 1.3 * lap, z: a.z + (hash(pid * 29 + 2) - 0.5) * 0.5 * lap } : a;
+            }
             if (!home) return;
             const pose = personPose(r, pid, home, w.t);
             if (!pose) return;

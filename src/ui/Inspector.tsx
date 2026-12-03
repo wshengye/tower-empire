@@ -81,7 +81,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       <CrisisCallout w={w} r={r} />
       <BusinessSection w={w} r={r} />
       {run && <RunTabs w={w} r={r} />}
-      {(tenant || venue) && !run && (
+      {(tenant || (venue && !isOperated(r.kind))) && !run && (
         <section>
           <h4>{venue ? 'Business health' : 'Satisfaction'}</h4>
           <Bar value={r.status === 'vacant' ? sat.total : r.sat} label="satisfaction" />
@@ -95,6 +95,12 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {hotelRoom && <HotelRoomSection w={w} r={r} />}
       {r.kind === 'frontDesk' && <FrontDeskSection w={w} r={r} />}
       {fnRoom && <FunctionRoomSection w={w} r={r} />}
+      {r.kind === 'skyGarden' && (
+        <section>
+          <h4>Green space</h4>
+          <p class="small muted">Free for everyone. Homes and offices that can reach it within a few minutes count it as green space (families, retirees and big companies care most), and visitors who come for it spend money in your shops and restaurants.</p>
+        </section>
+      )}
       {(r.kind === 'janitor' || r.kind === 'linenRoom') && <JanitorSection w={w} r={r} />}
       {(r.kind === 'maintenance' || r.kind === 'security' || r.kind === 'securityHq' || r.kind === 'medicalBay') && <CrewRoomSection w={w} r={r} />}
       {isPlant(r.kind) && <PlantSection w={w} r={r} />}

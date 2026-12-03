@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { World } from './world';
 import { BUSINESS } from '../data/business';
 import { CLEANING } from '../data/cleaning';
-import { ROOMS, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isOperated, isVenue, type RoomKind } from '../data/rooms';
 import { AMENITY_OF } from '../data/tenants';
 import { DAY, HOUR, hourOf, isWeekend } from './time';
 import * as business from './business';
@@ -11,7 +11,8 @@ import type { Room } from './types';
 import manifest from '../../public/assets/manifest.json';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
-const VENUES = (Object.keys(ROOMS) as RoomKind[]).filter(isVenue);
+// venues a tenant or you run (the Sky Garden is the tower's own, free to visit)
+const VENUES = (Object.keys(ROOMS) as RoomKind[]).filter((k) => isVenue(k) && !isOperated(k));
 
 /** Run a business with its minimum crew (skill 3). */
 function runWithCrew(w: World, r: Room) {

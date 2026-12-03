@@ -11,7 +11,7 @@
  */
 import { BALANCE } from '../data/balance';
 import { CLEANING } from '../data/cleaning';
-import { COMPANIES, FUNCTIONS, FUNCTION_TYPES, TOPICS, type FunctionType } from '../data/functions';
+import { COMPANIES, FUNCTIONS, FUNCTION_TYPES, TOPICS, type FunctionRoomKind, type FunctionType } from '../data/functions';
 import { ROOMS, isFunctionRoom } from '../data/rooms';
 import { AMENITY } from '../data/tenants';
 import { DAY, HOUR, MIN, at, dayOf, hourOf, weekdayOf } from './time';
@@ -84,15 +84,16 @@ export function timeText(h: number): string {
 // ───────────────────────── appeal ─────────────────────────
 /** What organisers think of the places to eat and drink near this room. */
 export function amenityLines(w: World, r: Room) {
-  return hotel.amenityLines(w, r, FUNCTIONS.WANTS[r.kind as 'conferenceRoom' | 'ballroom'] ?? {});
+  return hotel.amenityLines(w, r, FUNCTIONS.WANTS[r.kind as FunctionRoomKind] ?? {});
 }
 
 /** How much organisers like this room, 0–100, and why. It decides how often the room is booked. */
 export function appeal(w: World, r: Room): SatResult {
   const parts: SatPart[] = [{ label: 'Base', value: 50 }];
   parts.push({ label: 'Getting there (guests\' trips)', value: Math.round((r.tripScore - 70) * BALANCE.SAT_COMMUTE_WEIGHT) });
-  const ball = r.kind === 'ballroom';
-  const view = Math.round(Math.min(ball ? 15 : 8, Math.max(0, r.level) * (ball ? 0.5 : 0.3)));
+  // big rooms are sold on the view; a meeting room much less
+  const big = r.kind !== 'conferenceRoom';
+  const view = Math.round(Math.min(big ? 15 : 8, Math.max(0, r.level) * (big ? 0.5 : 0.3)));
   if (view) parts.push({ label: 'Height & view', value: view });
   const lines = amenityLines(w, r);
   const am = Math.round(clamp(lines.reduce((t, l) => t + l.sat, 0), AMENITY.SAT_MIN, AMENITY.SAT_MAX));
@@ -144,7 +145,7 @@ export function hourly(w: World) {
     const r = w.rooms.get(b.roomId);
     if (!r) { drop(w, b); continue; }
     if (b.status === 'booked' && (b.day < today || (b.day === today && h >= b.end))) { drop(w, b); continue; }
-    if (b.status === 'booked' && b.day === today && h >= Math.floor(b.start - FUNCTIONS.ARRIVE_EARLY)) begin(w, b, r);
+    if (b.status === 'booked' && b.day === today && h >= Math.floor(b.start - (typeOf(b.type)?.doors ?? FUNCTIONS.ARRIVE_EARLY))) begin(w, b, r);
     if (b.status === 'on' && w.t >= at(b.day, b.end)) finish(w, b, r);
   }
   if (Math.floor(h) === FUNCTIONS.BOOK_HOUR) takeBookings(w, rooms, 1, false);
@@ -188,12 +189,12 @@ export function feeFor(r: Room, t: FunctionType, guests: number, mul = 1): numbe
 }
 
 /** Book an event in the room on `day` (a random kind that suits the day, unless given). */
-export function book(w: World, r: Room, day: number, opts: { type?: FunctionType; feeMul?: number; deal?: boolean; quiet?: boolean } = {}): Booking | null {
+export function book(w: World, r: Room, day: number, opts: { type?: FunctionType; feeMul?: number; deal?: boolean; quiet?: boolean; crowd?: number } = {}): Booking | null {
   if (onDay(w, r.id, day)) return null;
   const t = opts.type ?? pickType(w, r, day);
   if (!t) return null;
   const cap = ROOMS[r.kind].capacity;
-  const guests = Math.min(cap, w.rng.int(t.guests[0], t.guests[1]));
+  const guests = Math.min(cap, Math.round(w.rng.int(t.guests[0], t.guests[1]) * (opts.crowd ?? 1)));
   const b: Booking = {
     id: w.functions.nextId++, roomId: r.id, type: t.id, name: nameFor(w, t), day, start: t.start, end: t.end, guests,
     fee: feeFor(r, t, guests, opts.feeMul), status: 'booked', deal: opts.deal || undefined,
@@ -224,17 +225,20 @@ function begin(w: World, b: Booking, r: Room) {
 /** Create `n` attendees: on their way (arriving around the start), or already in the room (after a reload). */
 function spawn(w: World, b: Booking, r: Room, n: number, placed: boolean) {
   const t = typeOf(b.type);
-  const t0 = at(b.day, b.start - FUNCTIONS.ARRIVE_EARLY), t1 = at(b.day, b.start + FUNCTIONS.ARRIVE_LATE);
+  const t0 = at(b.day, b.start - (t?.doors ?? FUNCTIONS.ARRIVE_EARLY)), t1 = at(b.day, b.start + FUNCTIONS.ARRIVE_LATE);
   const end = at(b.day, b.end);
   for (let i = 0; i < n; i++) {
     const p = people.newPerson(w, 'attendee', { work: r.id, fn: b.id });
+    // an expo's visitors drift in over the day and each stays a while; everyone else comes together and leaves at the end
+    const come = t?.arrive ? at(b.day, b.start + w.rng.range(t.arrive[0], t.arrive[1])) : t0 + w.rng.next() * (t1 - t0);
+    const go = t?.stay ? Math.min(end, come + w.rng.range(t.stay[0], t.stay[1]) * HOUR) : end + w.rng.range(0, 6) * MIN;
     if (placed) { p.came = true; people.enterRoom(w, p, r); }
-    else w.events.push(Math.max(w.t + 0.2 * MIN, t0 + w.rng.next() * (t1 - t0)), { pid: p.id, act: 'fnArrive' });
+    else w.events.push(Math.max(w.t + 0.2 * MIN, come), { pid: p.id, act: 'fnArrive' });
     if (t?.lunchOut && w.rng.chance(t.lunchOut)) {
       const lunch = at(b.day, FUNCTIONS.LUNCH + w.rng.range(0, 0.4));
-      if (lunch > w.t && lunch < end) w.events.push(lunch, { pid: p.id, act: 'trip:food' });
+      if (lunch > Math.max(w.t, come) && lunch < go) w.events.push(lunch, { pid: p.id, act: 'trip:food' });
     }
-    w.events.push(Math.max(w.t + MIN, end + w.rng.range(0, 6) * MIN), { pid: p.id, act: 'fnEnd' });
+    w.events.push(Math.max(w.t + MIN, go), { pid: p.id, act: 'fnEnd' });
   }
 }
 

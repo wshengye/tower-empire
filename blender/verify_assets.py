@@ -59,6 +59,11 @@ NEW_ROOMS = {
 for _n, _t in NEW_ROOMS.items():
     SPEC[_n] = (ROOM, (2 * _t, 3.7, 8), "corner")
 SPEC["ballroom"] = (22000, (40, 3.7, 8), "corner")   # 40 m wide, 64 banquet chairs
+# Milestone 4-6: destinations, future transit, twin tower
+SPEC["observation_deck"] = (ROOM, (24, 3.7, 8), "corner")
+SPEC["sky_garden"] = (ROOM, (32, 3.7, 8), "corner")
+SPEC["expo_hall"] = (22000, (60, 3.7, 8), "corner")
+SPEC["sky_arena"] = (22000, (80, 3.7, 8), "corner")
 SPEC["cleaning_cart"] = (800, None, "bottom")
 SPEC["bin_truck"] = (4000, None, "bottom")
 SPEC["bin_bag"] = (400, None, "bottom")
@@ -127,6 +132,12 @@ ROOM_ANCHORS = {
     "arcade": _m(stand__game=6, staff=1),
     "karaoke": _m(seat=8, staff=2),
     "rooftop_bar": _m(seat=12, staff=2),
+    # --- Milestone 4-6 ---
+    "observation_deck": _m(stand__view=16, stand__telescope=4, seat__bench=4, staff__tickets=1, staff__shop=1),
+    "sky_garden": _m(stand__stroll=12, seat__bench=8),
+    "expo_hall": _m(browse__booth=20, stand__aisle=8, stand__queue=3, staff__exhibitor=6, staff__registration=2),
+    "sky_arena": _m(seat__table=120, stand__dance=10, stand__drinks=4, staff__band=4, staff__speaker=1,
+                    staff__bar=2, staff=4),
 }
 KID_SCALE = 0.6      # the game draws kids as a 0.6-scale person (1.05 m; seated hips 0.28 m)
 LEGS_FREE = ("BIKE",)  # straddled seats: legs go either side of the frame, so only the

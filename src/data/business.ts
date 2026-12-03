@@ -446,6 +446,19 @@ export const BUSINESS: Partial<Record<RoomKind, BusinessDef>> = {
     ],
     utilities: 150, supplies: 0.03,
   },
+  observationDeck: {
+    menu: [
+      { id: 'ticket', name: 'Deck ticket', cost: 1, price: 18, pop: 0.95 },
+      { id: 'souvenir', name: 'Souvenir', cost: 4, price: 12, pop: 0.25 },
+      { id: 'coffee', name: 'Coffee', cost: 0.6, price: 4.5, pop: 0.3 },
+      { id: 'photo', name: 'Skyline photo', cost: 1.5, price: 15, pop: 0.15 },
+    ],
+    roles: [
+      { id: 'tickets', name: 'Ticket desk', wage: 15, rate: 60, min: 1, max: 2 },
+      { id: 'guide', name: 'Guide', wage: 17, rate: 0, min: 0, max: 2, priceBonus: 0.05 },
+    ],
+    utilities: 260, supplies: 0.02,
+  },
 };
 
 export const STAFF = {

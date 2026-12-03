@@ -14,11 +14,16 @@
  * so a busy events calendar fills hotel rooms too.
  *
  * MONEY: the organiser pays `fee` per guest (at the Standard price level) when the event starts;
- * catering costs CATERING_SHARE of that. Rooms are in rooms.ts (conferenceRoom, ballroom).
+ * catering costs CATERING_SHARE of that. Rooms are in rooms.ts (conferenceRoom, ballroom, and the
+ * Milestone 4 destinations expoHall and skyArena).
+ *
+ * The Expo Hall works differently on the day: visitors drift in over the first hours (`arrive`) and
+ * each stays a while (`stay`) instead of everyone arriving and leaving together. Sky Arena fans do
+ * arrive together, hundreds of them, in the hour before the show.
  */
 import type { Amenity } from './tenants';
 
-export type FunctionRoomKind = 'conferenceRoom' | 'ballroom';
+export type FunctionRoomKind = 'conferenceRoom' | 'ballroom' | 'expoHall' | 'skyArena';
 
 export interface FunctionType {
   id: string;
@@ -44,6 +49,12 @@ export interface FunctionType {
   overnight: number;
   /** How the event is named: a company's, a couple's or a person's. */
   host: 'company' | 'couple' | 'person' | 'charity';
+  /** Doors open this many hours before the start, and guests arrive from then until just after it (default ARRIVE_EARLY). */
+  doors?: number;
+  /** Guests drift in over this many hours after the start (from–to), instead of arriving together just before it. */
+  arrive?: [number, number];
+  /** Each guest stays this many hours (from–to) and then leaves, instead of everyone leaving at the end. */
+  stay?: [number, number];
 }
 
 export const FUNCTION_TYPES: FunctionType[] = [
@@ -68,6 +79,26 @@ export const FUNCTION_TYPES: FunctionType[] = [
     start: 19, end: 23.5, guests: [50, 80], fee: 110, dancing: true, drinksAfter: 0.2, overnight: 0.1, host: 'charity' },
   { id: 'party', name: 'Birthday party', emoji: '🎂', room: 'ballroom', days: [0, 0, 0, 0, 0.12, 0.14, 0.04],
     start: 19.5, end: 23.5, guests: [30, 60], fee: 70, dancing: true, drinksAfter: 0.3, overnight: 0.05, host: 'person' },
+
+  // ───────────── Expo Hall (visitors drift in and out all day) ─────────────
+  { id: 'tradeFair', name: 'Trade fair', emoji: '🏷️', room: 'expoHall', days: [0.14, 0.18, 0.2, 0.2, 0.14, 0, 0],
+    start: 10, end: 17, guests: [140, 240], fee: 32, lunchOut: 0.4, overnight: 0.2, host: 'company', arrive: [0, 4.5], stay: [1.5, 4] },
+  { id: 'careersFair', name: 'Careers fair', emoji: '💼', room: 'expoHall', days: [0.08, 0.12, 0.12, 0.1, 0.05, 0, 0],
+    start: 10, end: 16, guests: [120, 200], fee: 16, lunchOut: 0.3, overnight: 0.03, host: 'company', arrive: [0, 4], stay: [1, 2.5] },
+  { id: 'fanExpo', name: 'Fan expo', emoji: '🎮', room: 'expoHall', days: [0, 0, 0, 0, 0.06, 0.38, 0.3],
+    start: 10, end: 18, guests: [180, 240], fee: 24, lunchOut: 0.6, drinksAfter: 0.15, overnight: 0.1, host: 'charity', arrive: [0, 5], stay: [2, 5] },
+  { id: 'artFair', name: 'Art & design fair', emoji: '🖼️', room: 'expoHall', days: [0, 0, 0, 0.05, 0.1, 0.26, 0.24],
+    start: 11, end: 19, guests: [120, 200], fee: 28, lunchOut: 0.35, drinksAfter: 0.3, overnight: 0.1, host: 'charity', arrive: [0, 5.5], stay: [1.5, 3.5] },
+
+  // ───────────── Sky Arena (everyone arrives just before the show) ─────────────
+  { id: 'concert', name: 'Concert', emoji: '🎤', room: 'skyArena', days: [0, 0, 0.04, 0.08, 0.28, 0.42, 0.12],
+    start: 20, end: 22.5, guests: [320, 450], fee: 48, dancing: true, drinksAfter: 0.3, overnight: 0.12, host: 'person', doors: 1.75 },
+  { id: 'fightNight', name: 'Fight night', emoji: '🥊', room: 'skyArena', days: [0, 0, 0, 0, 0.14, 0.3, 0],
+    start: 19.5, end: 22.5, guests: [300, 450], fee: 42, drinksAfter: 0.35, overnight: 0.08, host: 'charity', doors: 1.75 },
+  { id: 'esports', name: 'Esports final', emoji: '🕹️', room: 'skyArena', days: [0, 0, 0, 0.04, 0.08, 0.28, 0.3],
+    start: 14, end: 19, guests: [260, 420], fee: 32, lunchOut: 0.2, drinksAfter: 0.15, overnight: 0.1, host: 'company', doors: 1.5 },
+  { id: 'comedy', name: 'Comedy gala', emoji: '😂', room: 'skyArena', days: [0, 0.04, 0.08, 0.14, 0.18, 0.16, 0.04],
+    start: 20, end: 22.5, guests: [220, 380], fee: 36, drinksAfter: 0.4, overnight: 0.06, host: 'charity', doors: 1.5 },
 ];
 
 export interface FnRate {
@@ -110,6 +141,8 @@ export const FUNCTIONS = {
   WANTS: {
     conferenceRoom: { food: 1, coffee: 0.7, nightlife: 0.2 },
     ballroom: { food: 0.8, nightlife: 0.8, coffee: 0.3 },
+    expoHall: { food: 1, coffee: 0.8 },
+    skyArena: { nightlife: 1, food: 0.7 },
   } as Record<FunctionRoomKind, Partial<Record<Amenity, number>>>,
 
   // ───────────── reviews ─────────────
@@ -143,4 +176,12 @@ export const TOPICS: Record<string, string[]> = {
   awards: ['awards night', 'annual dinner', 'staff awards'],
   gala: ['children\'s hospital gala', 'wildlife fund gala', 'arts gala', 'food bank ball'],
   party: ['40th birthday', '50th birthday', '30th birthday', 'retirement party'],
+  tradeFair: ['trade fair', 'industry expo', 'product showcase', 'buyers\' fair'],
+  careersFair: ['careers fair', 'graduate jobs fair', 'hiring day'],
+  fanExpo: ['Comics & Games Expo', 'Anime & Cosplay Weekend', 'Retro Gaming Fair', 'Board Game Convention'],
+  artFair: ['City Art Fair', 'Design Week Market', 'Makers\' Fair', 'Photography Show'],
+  concert: ['world tour', 'farewell tour', 'album launch', 'reunion show', 'unplugged night'],
+  fightNight: ['City Fight Night', 'Championship Bout', 'Charity Boxing Night'],
+  esports: ['league final', 'championship final', 'invitational'],
+  comedy: ['Comedy Gala', 'Laugh Riot Live', 'Stand-up Showcase'],
 };

@@ -82,7 +82,10 @@ export type Effect =
   /** The guests in the subject hotel room check out now. */
   | { checkout: true }
   /** Book the subject function room on the next `fnBook` free weekdays, at `fee` × the usual fee. */
-  | { fnBook: number; fee: number };
+  | { fnBook: number; fee: number }
+  /** Book a show of this event type (data/functions.ts) in the subject venue on its next free day that suits it,
+   *  at `fee` × the usual fee and `crowd` × the usual number of guests (a sell-out brings more). */
+  | { show: string; fee: number; crowd?: number };
 
 export interface Outcome {
   /** Relative chance (outcomes of a choice are weighed against each other). */
@@ -121,6 +124,8 @@ export type Subject =
   | 'partyRoom' // a hotel room with guests checked in (Suites come up most)
   | 'hotelBlock' // at least 6 free hotel rooms, and a Front Desk
   | 'fnRoomFree' // a Conference Room or Ballroom with free weekdays coming up
+  | 'arenaFree' // a Sky Arena with a free Friday or Saturday in the next 10 days
+  | 'expoFree' // an Expo Hall with two free days in the next 10
   | 'shop' // a shop that's trading (not a café or restaurant)
   | 'office'; // an office with tenants
 
@@ -474,6 +479,81 @@ export const EVENT_DEFS: EventDef[] = [
           { chance: 0.4, text: 'They found another hotel.', effects: [] },
         ] },
       { label: 'Decline', hint: 'Keep the rooms for full-price guests.', outcomes: [{ chance: 1, text: 'They booked elsewhere.', effects: [] }] },
+    ],
+  },
+
+  // ───────────── Milestone 4: promoters offer shows at the Sky Arena and the Expo Hall ─────────────
+  {
+    id: 'tourDate', kind: 'Offer', emoji: '🎤', title: 'A tour date', subject: 'arenaFree', weight: 3,
+    text: 'A promoter has a touring act with a gap in their schedule and wants {place} for one night. They\'ll pay a flat fee, or give you a cut of the ticket sales if you\'ll share the risk.',
+    choices: [
+      { label: 'Take the flat fee', hint: 'A sure thing, at the usual rate.',
+        outcomes: [{ chance: 1, text: 'Booked. The fans will be here on the night.', effects: [{ show: 'concert', fee: 1 }] }] },
+      { label: 'Take a cut of the tickets', hint: 'Could sell out. Could be half empty.',
+        outcomes: [
+          { chance: 0.55, text: 'It sold out in an hour! A packed house and a big payday.', effects: [{ show: 'concert', fee: 1.7, crowd: 1.2 }, { rep: 3 }] },
+          { chance: 0.45, text: 'Tickets sold slowly: a smaller crowd, and a smaller cheque.', effects: [{ show: 'concert', fee: 0.6, crowd: 0.6 }] },
+        ] },
+      { label: 'No thanks', hint: 'Keep the night free.', outcomes: [{ chance: 1, text: 'They found another venue.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'titleFight', kind: 'Offer', emoji: '🥊', title: 'Title fight', subject: 'arenaFree', weight: 2,
+    text: 'A boxing promoter wants to stage a title fight in {place}. It\'ll be loud and rowdy, but the TV money is good.',
+    choices: [
+      { label: 'Host the fight', hint: 'Good money. Fight crowds can get rowdy.',
+        outcomes: [
+          { chance: 0.75, text: 'A thriller! The highlights ran on every channel.', effects: [{ show: 'fightNight', fee: 1.3 }, { visitors: 0.2, days: 3 }] },
+          { chance: 0.25, text: 'A dull fight and a rowdy crowd. The papers weren\'t kind.', effects: [{ show: 'fightNight', fee: 1.3 }, { rep: -2 }] },
+        ] },
+      { label: 'Ask them for a security bond', hint: 'Safer for you. They might walk.',
+        outcomes: [
+          { chance: 0.6, text: 'They paid the bond and signed.', effects: [{ show: 'fightNight', fee: 1.1 }, { money: 3000 }] },
+          { chance: 0.4, text: 'They took the fight elsewhere.', effects: [] },
+        ] },
+      { label: 'Decline', hint: 'Not your crowd.', outcomes: [{ chance: 1, text: 'They booked a stadium across town.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'charityGala', kind: 'Offer', emoji: '😂', title: 'A charity comedy night', subject: 'arenaFree', weight: 1,
+    text: 'A children\'s charity asks to use {place} for a comedy gala, at cost. Good for your name, not for your wallet.',
+    choices: [
+      { label: 'Host it at cost', hint: 'Little money, a lot of goodwill.',
+        outcomes: [{ chance: 1, text: 'Booked. The city loves you for it.', effects: [{ show: 'comedy', fee: 0.3 }, { rep: 5 }] }] },
+      { label: 'Ask for half the usual fee', hint: 'Fairer for you. They may not manage it.',
+        outcomes: [
+          { chance: 0.6, text: 'They found the money. Booked.', effects: [{ show: 'comedy', fee: 0.5 }, { rep: 2 }] },
+          { chance: 0.4, text: 'They couldn\'t afford it and used a school hall instead.', effects: [] },
+        ] },
+      { label: 'Decline', hint: 'Keep the night for paying shows.', outcomes: [{ chance: 1, text: 'They understood.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'expoPitch', kind: 'Offer', emoji: '🎮', title: 'A weekend expo', subject: 'expoFree', weight: 3,
+    text: 'The organisers of a fan expo want {place} for two days, and ask you to put $6,000 toward the marketing. More marketing, more fans.',
+    choices: [
+      { label: 'Put in the $6,000', hint: 'A bigger crowd, and the city hears about your tower.', cost: 6000, exact: true,
+        outcomes: [{ chance: 1, text: 'Two days booked, and the posters are everywhere.', effects: [{ show: 'fanExpo', fee: 1.3, crowd: 1.1 }, { show: 'fanExpo', fee: 1.3, crowd: 1.1 }, { visitors: 0.25, days: 4 }] }] },
+      { label: 'Book it without the marketing', hint: 'They may still come, with a smaller crowd.',
+        outcomes: [
+          { chance: 0.6, text: 'They agreed. Two days booked.', effects: [{ show: 'fanExpo', fee: 1 }, { show: 'fanExpo', fee: 0.9, crowd: 0.8 }] },
+          { chance: 0.4, text: 'They took the expo to a venue that would help.', effects: [] },
+        ] },
+      { label: 'Decline', hint: 'Keep the hall for trade fairs.', outcomes: [{ chance: 1, text: 'They went elsewhere.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'tradeShowBlock', kind: 'Offer', emoji: '🏷️', title: 'Trade show deal', subject: 'expoFree', weight: 2,
+    text: 'An industry association wants {place} for a two-day trade show, at 20% off, and promises their exhibitors will fill your hotel.',
+    choices: [
+      { label: 'Accept the 20% discount', hint: 'Two sure days, plus hotel guests.',
+        outcomes: [{ chance: 1, text: 'Signed! Two days booked.', effects: [{ show: 'tradeFair', fee: 0.8 }, { show: 'tradeFair', fee: 0.8 }, { bookings: 0.3, days: 3 }] }] },
+      { label: 'Full price', hint: 'They might pay. They might not.',
+        outcomes: [
+          { chance: 0.4, text: 'They paid full price.', effects: [{ show: 'tradeFair', fee: 1 }, { show: 'tradeFair', fee: 1 }] },
+          { chance: 0.6, text: 'They chose a convention centre instead.', effects: [] },
+        ] },
+      { label: 'Decline', hint: 'Keep the dates open.', outcomes: [{ chance: 1, text: 'No hard feelings.', effects: [] }] },
     ],
   },
 ];

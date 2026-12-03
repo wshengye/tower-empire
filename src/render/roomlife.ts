@@ -65,6 +65,12 @@ const VENUE_LIFE: Partial<Record<RoomKind, { home: string[]; spill?: string[]; h
   // event guests sit at the boardroom table or a round table; latecomers stand at the coffee, the dance floor or the bar
   conferenceRoom: { home: ['meeting'], spill: ['coffee'] },
   ballroom: { home: ['table'], spill: ['drinks', 'dance'] },
+  // destinations: deck visitors drift between the windows and telescopes, garden visitors stroll,
+  // expo visitors browse the booths; arena fans have a seat and get up to dance
+  observationDeck: { home: ['view', 'telescope'], spill: ['bench', 'queue', 'souvenir'], hop: true },
+  skyGarden: { home: ['stroll', 'bench', 'pond'], hop: true },
+  expoHall: { home: ['booth', 'demo'], spill: ['aisle', 'queue', 'registration'], hop: true },
+  skyArena: { home: ['table'], spill: ['dance', 'drinks', 'merch'] },
 };
 
 /** Residents are asleep (in bed, not drawn, lights dimmed) between these hours. */
@@ -216,6 +222,7 @@ export function personPose(r: Room, pid: number, home: Anchor, t: number): Pose 
   const vl = VENUE_LIFE[r.kind];
   if (vl?.hop) return hop(r, pid, t, home, spots(l, vl.home), r.kind === 'pharmacy' ? LIFE.shopHop : LIFE.stationHop);
   // Ballroom: after 6pm guests get up from their table to dance now and then
+  if (r.kind === 'skyArena' && home.tag === 'table') return visit(r, pid, t, home, spots(l, ['dance']), LIFE.danceCycle, LIFE.danceShare * 0.6, 0);
   if (r.kind === 'ballroom' && home.tag === 'table') return visit(r, pid, t, home, hourOf(t) >= 18 ? spots(l, ['dance']) : [], LIFE.danceCycle, LIFE.danceShare, LIFE.eating);
   if (r.kind === 'conferenceRoom') return still(r, home, LIFE.typing);
   switch (group(r.kind)) {
@@ -294,5 +301,7 @@ export function restPose(r: Room, k: number): Pose | null {
  */
 export function eventStaffTags(kind: RoomKind, t: FunctionType | undefined): string[] {
   if (kind === 'conferenceRoom') return ['presenter'];
+  if (kind === 'expoHall') return ['exhibitor', 'registration'];
+  if (kind === 'skyArena') return t?.dancing ? ['band', 'bar', 'usher', 'merch'] : ['speaker', 'bar', 'usher', 'merch'];
   return t?.dancing ? ['band', 'bar', 'waiter'] : ['speaker', 'bar', 'waiter'];
 }

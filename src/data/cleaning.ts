@@ -20,6 +20,8 @@ export const CLEANING = {
     cinema: 0.35, arcade: 0.6, karaoke: 1.2, rooftopBar: 0.9,
     // function rooms: per event guest (a full Ballroom after a wedding is about 60)
     conferenceRoom: 2, ballroom: 0.8,
+    // Milestone 4: per visitor (a busy Expo day or a full arena leaves a real mess)
+    observationDeck: 0.4, skyGarden: 0.6, expoHall: 0.35, skyArena: 0.3,
   } as Partial<Record<RoomKind, number>>,
   /** Offices: dirt per worker for each hour they're at their desk (6 workers × 9 h ≈ 50 a day). */
   PER_WORKER_HOUR: 0.9,

@@ -69,7 +69,12 @@ export type RoomKind =
   | 'waterPumps'
   | 'commsRoom'
   | 'generator'
-  | 'binStore';
+  | 'binStore'
+  // Milestone 4: destinations
+  | 'observationDeck'
+  | 'skyGarden'
+  | 'expoHall'
+  | 'skyArena';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
 
@@ -493,6 +498,34 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'utility', asset: 'bin_store', tiles: 3, unlockStar: 1, floorRule: 'street',
     cost: 1_500, upkeep: 3, rent: 0, capacity: 0, noise: 2, noiseSensitivity: 0, draw: 0, color: '#4f7a52',
   },
+  // Milestone 4: destinations. Attractions draw visitors all day; the Expo Hall and Sky Arena are booked for big events
+  // (data/functions.ts), and promoters offer shows (data/events.ts).
+  observationDeck: {
+    kind: 'observationDeck', name: 'Observation Deck', group: 'Destinations',
+    blurb: 'A ticketed viewing deck with telescopes and a souvenir counter. Visitors come all day, and the higher you build it, the more come. Lease it out or run it yourself.',
+    category: 'leisure', asset: 'observation_deck', tiles: 12, unlockStar: 4, floorRule: 'upper',
+    cost: 40_000, upkeep: 30, rent: 320, rentPerCustomer: 2.5, capacity: 30, hours: [10, 22], stayMinutes: 40,
+    targetCustomers: 140, noise: 3, noiseSensitivity: 0, draw: 5, drawPerFloor: 0.06, color: '#7fc8f8',
+  },
+  skyGarden: {
+    kind: 'skyGarden', name: 'Sky Garden', group: 'Destinations',
+    blurb: 'Trees, planters and a winding path, free to all. Draws visitors, and homes and offices that can reach it count it as green space. You pay for the gardeners.',
+    category: 'leisure', asset: 'sky_garden', tiles: 16, unlockStar: 4, floorRule: 'upper',
+    cost: 30_000, upkeep: 45, rent: 0, capacity: 24, hours: [7, 22], stayMinutes: 30,
+    noise: 1, noiseSensitivity: 0, draw: 3, drawPerFloor: 0.03, color: '#6fbf73',
+  },
+  expoHall: {
+    kind: 'expoHall', name: 'Expo Hall', group: 'Destinations',
+    blurb: 'A hall for trade fairs, careers fairs and fan expos, up to 240 visitors. Organisers book days ahead and pay per visitor; visitors drift in and out all day and eat in your restaurants.',
+    category: 'leisure', asset: 'expo_hall', tiles: 30, unlockStar: 4, floorRule: 'commercial',
+    cost: 120_000, upkeep: 120, rent: 0, capacity: 240, noise: 8, noiseSensitivity: 0, draw: 0, color: '#c9a24a',
+  },
+  skyArena: {
+    kind: 'skyArena', name: 'Sky Arena', group: 'Destinations',
+    blurb: 'An arena for 450: concerts, fight nights, esports finals and comedy galas. Fans arrive together and leave together, so you\'ll need serious lifts. Very loud.',
+    category: 'leisure', asset: 'sky_arena', tiles: 40, unlockStar: 4, floorRule: 'upper',
+    cost: 250_000, upkeep: 220, rent: 0, capacity: 450, noise: 22, noiseSensitivity: 0, draw: 0, color: '#d4574e',
+  },
 };
 
 export const ROOM_ORDER: RoomKind[] = [
@@ -503,6 +536,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
   'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'medicalBay', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
+  'observationDeck', 'skyGarden', 'expoHall', 'skyArena',
   'skyLobby', 'carPark', 'metro',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore',
 ];
@@ -516,11 +550,15 @@ export const isTenantRoom = (k: RoomKind) => isHome(k) || isOffice(k);
 export const isHall = (k: RoomKind) => k === 'lobby' || k === 'skyLobby';
 /** Hotel rooms guests stay in (not the Front Desk or Linen Room). */
 export const isHotelRoom = (k: RoomKind) => k === 'hotelStandard' || k === 'hotelTwin' || k === 'hotelSuite';
-/** Conference Room and Ballroom: booked by groups for events (see data/functions.ts). */
-export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === 'ballroom';
+/** Conference Room, Ballroom, Expo Hall and Sky Arena: booked by groups for events (see data/functions.ts). */
+export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === 'ballroom' || k === 'expoHall' || k === 'skyArena';
+/** The big event venues (Milestone 4): one of them is needed for ★5. */
+export const isEventVenue = (k: RoomKind) => k === 'expoHall' || k === 'skyArena';
+/** Attractions: free-standing draws for visitors. */
+export const isAttraction = (k: RoomKind) => k === 'observationDeck' || k === 'skyGarden';
 /** Rooms the tower runs itself (no tenants, never for lease). */
 /** Back-of-house rooms: only staff need to get there, so a Service Lift alone is enough to reach them. */
 export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || isPlant(k);
 /** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
-export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || k === 'skyGarden' || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

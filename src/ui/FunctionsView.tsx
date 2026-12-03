@@ -26,7 +26,7 @@ const emojiOf = (id: string) => functions.typeOf(id)?.emoji ?? '📅';
 
 /** A typical event for the price examples: training days and weddings. */
 function example(r: Room): { t: FunctionType; guests: number } {
-  const t = functions.typeOf(r.kind === 'ballroom' ? 'wedding' : 'training')!;
+  const t = functions.typeOf({ ballroom: 'wedding', expoHall: 'tradeFair', skyArena: 'concert' }[r.kind as string] ?? 'training')!;
   return { t, guests: Math.round((t.guests[0] + t.guests[1]) / 2) };
 }
 
@@ -99,7 +99,7 @@ export function FunctionRoomSection({ w, r }: { w: World; r: Room }) {
             <li><span>{l.label}{l.want >= 0.8 ? ' ★' : ''}</span><b class={l.have >= 1 ? 'pos' : l.have <= 0 ? 'neg' : ''}>{l.have >= 1 ? 'Nearby' : l.have > 0.5 ? 'A short trip' : l.have > 0 ? 'A long trip' : 'None near'}</b></li>
           ))}
         </ul>
-        <p class="small muted">Guests arrive all at once, about an hour before the start: make sure your lifts (or stairs and escalators) can cope. {r.kind === 'ballroom' ? 'Weddings and galas fill weekends; conferences fill weekdays.' : 'Most bookings are on weekdays.'} {hotel.hotelRooms(w).length ? 'Some guests stay over in your hotel.' : 'With a hotel, some guests would stay over.'}</p>
+        <p class="small muted">{r.kind === 'expoHall' ? 'Visitors drift in and out all day, so the lifts stay busy rather than swamped.' : r.kind === 'skyArena' ? 'Hundreds of fans arrive in the hour before the show and leave together at the end: you\'ll need express lifts or several banks.' : 'Guests arrive all at once, about an hour before the start: make sure your lifts (or stairs and escalators) can cope.'} {r.kind === 'ballroom' ? 'Weddings and galas fill weekends; conferences fill weekdays.' : r.kind === 'skyArena' ? 'Shows fill Friday and Saturday nights. Promoters sometimes offer a date.' : r.kind === 'expoHall' ? 'Trade fairs fill weekdays, fan expos and art fairs weekends.' : 'Most bookings are on weekdays.'} {hotel.hotelRooms(w).length ? 'Some guests stay over in your hotel.' : 'With a hotel, some guests would stay over.'}</p>
       </section>
       <section>
         <h4>Past events</h4>

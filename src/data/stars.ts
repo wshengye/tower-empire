@@ -13,6 +13,8 @@ export interface StarRequirement {
   population?: number;
   avgSatisfaction?: number;
   hasRoom?: RoomKind;
+  /** Any one of these rooms. */
+  anyRoom?: RoomKind[];
   foodTypes?: number;
   minFloors?: number;
   visitorsPerDay?: number;
@@ -76,7 +78,7 @@ export const STAR_RANKS: StarRank[] = [
       { label: 'Reach level 20', level: 20 },
       { label: 'Population 6,000', population: 6000 },
       { label: 'Visitors a day 1,500', visitorsPerDay: 1500 },
-      { label: 'An event venue (Milestone 4)', future: true },
+      { label: 'An event venue: Expo Hall or Sky Arena', anyRoom: ['expoHall', 'skyArena'] },
       { label: 'Utility networks: all power, water and data from your own plant rooms', utilities: true },
       { label: 'Mystery shopper review 4★+', review: 4 },
     ],

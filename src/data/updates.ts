@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 19,
+    date: '3 Dec 2026',
+    title: 'Destinations',
+    items: [
+      'Four destinations open in the ★4 levels: an Observation Deck, an Expo Hall, a Sky Garden and the Sky Arena (Build → Leisure).',
+      'The Observation Deck sells tickets to the view, and the higher you build it, the more visitors come. The Sky Garden is free green space that families and big companies love.',
+      'The Expo Hall hosts trade fairs and fan expos: visitors drift in and out all day. The Sky Arena holds 450 for concerts and fight nights, all arriving before the show, so build big lifts.',
+      'Promoters now offer shows on event cards: take a flat fee, or gamble on ticket sales.',
+      'An Expo Hall or a Sky Arena is now what ★5 asks for as its event venue.',
+    ],
+  },
+  {
     id: 18,
     date: '3 Dec 2026',
     title: 'A smoother climb to ★2',

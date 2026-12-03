@@ -131,8 +131,18 @@ function findSubject(w: World, s: Subject): { room?: Room; other?: Room } | null
     case 'hotelBlock':
       if (!hotel.frontDesks(w).length || rooms.filter((r) => hotel.bookable(r)).length < 6) return null;
       return {};
-    case 'fnRoomFree': return pick(rooms.filter((r) => isFunctionRoom(r.kind) && !r.closed && !r.noAccess && freeWeekdays(w, r, 3).length >= 3).map((r) => ({ v: r, wt: 1 })));
+    case 'fnRoomFree': return pick(rooms.filter((r) => (r.kind === 'conferenceRoom' || r.kind === 'ballroom') && !r.closed && !r.noAccess && freeWeekdays(w, r, 3).length >= 3).map((r) => ({ v: r, wt: 1 })));
+    case 'arenaFree': return pick(rooms.filter((r) => r.kind === 'skyArena' && !r.noAccess && freeDays(w, r, [4, 5], 1).length).map((r) => ({ v: r, wt: 1 })));
+    case 'expoFree': return pick(rooms.filter((r) => r.kind === 'expoHall' && !r.noAccess && freeDays(w, r, [0, 1, 2, 3, 4, 5, 6], 2).length >= 2).map((r) => ({ v: r, wt: 1 })));
   }
+}
+
+/** The next `n` days on these weekdays (0 = Monday; from tomorrow, within 10 days) with nothing booked in this room. */
+function freeDays(w: World, r: Room, weekdays: number[], n: number): number[] {
+  const out: number[] = [];
+  const today = dayOf(w.t);
+  for (let d = today + 1; d <= today + 10 && out.length < n; d++) if (weekdays.includes(weekdayOf(d * DAY)) && !functions.onDay(w, r.id, d)) out.push(d);
+  return out;
 }
 
 /** The next `n` weekdays (from tomorrow, within 10 days) with nothing booked in this function room. */
@@ -412,6 +422,16 @@ function apply(w: World, def: EventDef, o: Outcome, scale: number, subject?: Roo
       const days = freeWeekdays(w, subject, e.fnBook);
       const booked = days.map((d) => functions.book(w, subject, d, { type, feeMul: e.fee, deal: true, quiet: true })).filter((b) => !!b);
       if (booked.length) lines.push(`${booked.length} day${booked.length === 1 ? '' : 's'} booked in ${place(subject)} (${days.map((d) => functions.dayLabel(w, d)).join(', ')}), $${booked.reduce((t, b) => t + b.fee, 0).toLocaleString()} in all`);
+    } else if ('show' in e) {
+      if (!subject || !isFunctionRoom(subject.kind)) continue;
+      const type = functions.typeOf(e.show);
+      if (!type) continue;
+      // the first free day that suits the show (a concert wants a Friday or Saturday night)
+      const best = [0, 1, 2, 3, 4, 5, 6].sort((a, b) => type.days[b] - type.days[a]).filter((d) => type.days[d] > 0);
+      const day = freeDays(w, subject, best.slice(0, 2), 1)[0] ?? freeDays(w, subject, best, 1)[0];
+      if (day === undefined) continue;
+      const b = functions.book(w, subject, day, { type, feeMul: e.fee, deal: true, quiet: true, crowd: e.crowd });
+      if (b) lines.push(`${type.emoji} ${b.name} booked in ${place(subject)} for ${functions.dayLabel(w, day)}: ${b.guests} guests, $${b.fee.toLocaleString()}`);
     } else if ('lease' in e) {
       if (!subject || subject.status !== 'vacant') continue;
       subject.status = 'occupied'; subject.lowDays = 0; subject.tripScore = 80;

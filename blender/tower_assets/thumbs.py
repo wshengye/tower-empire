@@ -130,9 +130,12 @@ def frame_camera(pts, az_deg, el_deg, lens, margin, target=None):
 
 def render_thumb(objs, path, az=32, el=16, lens=50, margin=0.06, samples=64,
                  world_strength=0.55, light_scale=1.0, target=None, size=256,
-                 tile_x=1, tile_dx=2.0, tile_z=1, tile_dz=4.0, extras=()):
+                 tile_x=1, tile_dx=2.0, tile_z=1, tile_dz=4.0, extras=(), extra_lights=()):
     """tile_x/tile_z > 1 renders extra linked copies side by side (or stacked)
-    to show how a tileable segment repeats; the copies are removed again."""
+    to show how a tileable segment repeats; the copies are removed again.
+    extra_lights: optional ((x, y, z), (tx, ty, tz), size, watts) disk lights in the
+    asset's own frame, e.g. to light a painted view that the room's ceiling shades
+    from the studio lights (the game lights rooms without shadows)."""
     scene = bpy.context.scene
     _setup_render(scene, samples, int(size))
     _world(scene, world_strength)
@@ -176,6 +179,8 @@ def render_thumb(objs, path, az=32, el=16, lens=50, margin=0.06, samples=64,
           (0.92, 0.96, 1.0))
     _area(scene, "rim", c + Vector((0.6 * R, 2.2 * R, 2.0 * R)), c, R * 1.5, P * 1.0,
           (1.0, 0.96, 0.9))
+    for i, (loc, tgt, lsize, watts) in enumerate(extra_lights):
+        _area(scene, f"extra{i}", Vector(loc), Vector(tgt), lsize, watts)
 
     os.makedirs(os.path.dirname(path), exist_ok=True)
     scene.render.filepath = path

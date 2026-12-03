@@ -243,7 +243,8 @@ export function endOfDay(w: World, day: number) {
   // satisfaction & move-outs
   let satSum = 0, satN = 0;
   for (const r of [...w.rooms.values()]) {
-    if (operated(r.kind)) continue;
+    // the tower's own venues (a Sky Garden) just roll their visitor count over
+    if (operated(r.kind)) { if (isVenue(r.kind)) { r.customersYesterday = r.customersToday; r.customersToday = 0; } continue; }
     if (r.status === 'vacant') { r.customersYesterday = r.customersToday; r.salesYesterday = r.salesToday; r.customersToday = 0; r.salesToday = 0; continue; }
     // places closed at weekends keep Friday's numbers (so an empty Sunday doesn't look like failure)
     const closedDay = ROOMS[r.kind].weekdaysOnly && isWeekend(w.t - 1);
@@ -349,8 +350,9 @@ export function reqStatus(w: World, q: StarRequirement): { met: boolean; progres
     const s = avgSatisfaction(w);
     return { met: s >= q.avgSatisfaction, progress: Math.min(1, s / q.avgSatisfaction), text: `${Math.round(s)} / ${q.avgSatisfaction}` };
   }
-  if (q.hasRoom) {
-    const has = [...w.rooms.values()].some((r) => r.kind === q.hasRoom);
+  if (q.hasRoom || q.anyRoom) {
+    const kinds = q.anyRoom ?? [q.hasRoom!];
+    const has = [...w.rooms.values()].some((r) => kinds.includes(r.kind));
     return { met: has, progress: has ? 1 : 0, text: has ? 'Built' : 'Not built' };
   }
   if (q.foodTypes !== undefined) {

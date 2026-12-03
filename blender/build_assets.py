@@ -84,11 +84,19 @@ ROOM_CAM = dict(az=22, el=7, lens=30, margin=0.03)
 WIDE_CAM = dict(az=34, el=5, lens=26, margin=0.03)
 METRO_CAM = dict(az=38, el=6, lens=24, margin=0.03)
 XWIDE_CAM = dict(az=36, el=5, lens=24, margin=0.03)   # 32 m rooms
+HUGE_CAM = dict(az=40, el=6, lens=24, margin=0.03)    # 60-80 m rooms
 NARROW_CAM = dict(az=12, el=7, lens=30, margin=0.03)  # 4-6 m rooms: near-frontal, or the
                                                       # side wall hides most of the room
 SEG_CAM = dict(az=26, el=6, lens=30, margin=0.04, tile_x=3)
 LIFT_CAM = dict(az=28, el=4, lens=35, margin=0.05)
 STAIR_CAM = dict(az=24, el=8, lens=35, margin=0.04)
+
+
+def VIEW_LIGHTS(W, y=6.4, z=3.45, watts=200):
+    """Thumbnail-only lights on a room's painted back view (its ceiling shades the
+    view from the studio lights; in the game rooms are lit without shadows)."""
+    n = max(1, round(W / 8))
+    return tuple(((W * (i + 0.5) / n, y, z), (W * (i + 0.5) / n, 8.0, 1.4), 3.0, watts) for i in range(n))
 
 ASSETS = {
     # rooms: size in game axes [x width, y height, z depth]
@@ -154,6 +162,12 @@ ASSETS = {
     "arcade":          A("rooms_leisure.arcade", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "karaoke":         A("rooms_leisure.karaoke", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "rooftop_bar":     A("rooms_leisure.rooftop_bar", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM),
+    # Milestone 4 destinations
+    "observation_deck": A("rooms_destinations.observation_deck", "room", 15000, (24, 3.7, 8), thumb=True,
+                          cam=dict(WIDE_CAM, extra_lights=VIEW_LIGHTS(24))),
+    "sky_garden":      A("rooms_destinations.sky_garden", "room", 15000, (32, 3.7, 8), thumb=True, cam=XWIDE_CAM),
+    "expo_hall":       A("rooms_destinations.expo_hall", "room", 22000, (60, 3.7, 8), thumb=True, cam=HUGE_CAM),
+    "sky_arena":       A("rooms_destinations.sky_arena", "room", 22000, (80, 3.7, 8), thumb=True, cam=HUGE_CAM),
     # tileable segments
     "lobby_segment":     A("rooms.lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                            cam=SEG_CAM),

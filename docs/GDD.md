@@ -184,4 +184,10 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - A setting for what happens while you're away: keep running for up to X days (1 real hour = 1 game day), or pause.
   - Five more restaurants.
   - A "What's new" pop-up for open games when an update goes live.
-- **Next: M4 (Destinations).**
+- **M4: done.**
+  - Observation Deck (tickets; more visitors the higher it is; lease or run it) and Sky Garden (free green space, a new amenity homes and offices value).
+  - Expo Hall (trade fairs, careers fairs, fan expos, art fairs; visitors drift in and out all day) and Sky Arena (450 fans; doors open about two hours before the show).
+  - Promoter offers on event cards (flat fee or a share of tickets), booking real shows.
+  - ★5 asks for an Expo Hall or a Sky Arena.
+- **Also: levels.** Every star tier has five levels; XP from tenants, profit, visitors, reviews and emergencies opens rooms level by level, and each star switches on new systems (see src/data/levels.ts).
+- **Next: M5 (Future transit).**
