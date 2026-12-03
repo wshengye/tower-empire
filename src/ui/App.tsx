@@ -13,6 +13,8 @@ import { TopBar } from './TopBar';
 import { CleaningPanel } from './CleaningView';
 import { CriticTag, PressPanel } from './PressView';
 import { CrisisChips } from './EventView';
+import { GoalCard } from './GoalsView';
+import * as tutorial from '../sim/tutorial';
 import { Icon } from './Icons';
 import { isMobile, useGame } from './hooks';
 
@@ -125,6 +127,10 @@ export function App() {
   const closeOnMobile = () => { if (mobile) setPanel(null); };
 
   useEffect(() => { if (g.selection && mobile) setPanel(null); }, [g.selection]);
+  // the goal list's "Open Finances / Open Rank" buttons
+  useEffect(() => { if (g.panelReq) { setPanel(g.panelReq); g.panelReq = null; } });
+  // opening Rank ticks the "See what ★2 needs" goal
+  useEffect(() => { if (panel === 'ranks') tutorial.seen(g.world, 'rank'); }, [panel]);
 
   const btn = (id: PanelId | 'inspect' | 'demolish', icon: preact.JSX.Element, label: string, onClick: () => void, active: boolean) => (
     <button class={`tbtn ${active ? 'on' : ''}`} onClick={onClick} aria-pressed={active} title={label}>
@@ -184,6 +190,7 @@ export function App() {
       {game.following !== null && <button class="follow-chip" onClick={() => g.follow(null)}><Icon.follow /> Following · tap to stop</button>}
       {g.world.incidents.pending && g.peekEvent && <button class="peek-chip primary" onClick={() => g.peek(false)}>Paused · back to the decision</button>}
       <CrisisChips />
+      <GoalCard panelOpen={panel !== null} />
     </div>
   );
 }

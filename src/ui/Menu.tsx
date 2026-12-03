@@ -6,6 +6,8 @@ import { deleteLocal, exportFile, importFile, listLocal, type SlotMeta } from '.
 import type { Quality } from '../render/renderer';
 import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
+import * as tutorial from '../sim/tutorial';
+import { TUTORIAL } from '../data/tutorial';
 
 /** Volume sliders and mute. Settings are saved in the browser by the audio module. */
 function SoundSettings() {
@@ -43,7 +45,7 @@ export function MenuPanel() {
   const [slots, setSlots] = useState<(SlotMeta | null)[]>([]);
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
-  const [newName, setNewName] = useState<{ slot: number; name: string } | null>(null);
+  const [newName, setNewName] = useState<{ slot: number; name: string; guided: boolean } | null>(null);
   const refresh = () => void listLocal(BALANCE.SAVE_SLOTS).then(setSlots);
   useEffect(refresh, [g.lastSaved, g.slot]);
 
@@ -75,6 +77,13 @@ export function MenuPanel() {
           : `Your tower keeps running while you're away (1 real hour = 1 game day), for up to ${g.awayDays} game day${g.awayDays > 1 ? 's' : ''}. Rent, wages and tenants coming and going are worked out when you're back.`}
       </p>
 
+      <h4>Getting started goals</h4>
+      <div class="row">
+        {tutorial.active(g.world)
+          ? <><span class="muted small">Showing: {tutorial.doneCount(g.world)} of {TUTORIAL.GOALS.length} done.</span><button onClick={() => { tutorial.close(g.world); g.goalsDone(); g.emit(); }}>Hide</button></>
+          : <><span class="muted small">A short list of first steps, with hints.</span><button onClick={() => { tutorial.restart(g.world); g.emit(); }}>Show goals</button></>}
+      </div>
+
       <h4>Towers</h4>
       <ul class="slots">
         {slots.map((m, i) => {
@@ -88,7 +97,7 @@ export function MenuPanel() {
               </div>
               <div class="slot-actions">
                 {m && !current && <button onClick={() => void g.loadSlot(slot)}>Load</button>}
-                <button onClick={() => setNewName({ slot, name: '' })}>New</button>
+                <button onClick={() => setNewName({ slot, name: '', guided: g.guidedDefault() })}>New</button>
                 {m && !current && <button class="danger" onClick={() => { if (confirm(`Delete "${m.name}" from slot ${slot}? This can't be undone.`)) void deleteLocal(slot).then(refresh); }}>Delete</button>}
               </div>
             </li>
@@ -96,10 +105,11 @@ export function MenuPanel() {
         })}
       </ul>
       {newName && (
-        <form class="newtower" onSubmit={(e) => { e.preventDefault(); if (newName.slot === g.slot || !slots[newName.slot - 1] || confirm('Replace the tower in this slot?')) { g.newTower(newName.name, newName.slot); setNewName(null); } }}>
+        <form class="newtower" onSubmit={(e) => { e.preventDefault(); if (newName.slot === g.slot || !slots[newName.slot - 1] || confirm('Replace the tower in this slot?')) { g.newTower(newName.name, newName.slot, newName.guided); setNewName(null); } }}>
           <label>New tower in slot {newName.slot}
             <input autoFocus maxLength={32} placeholder="Tower name" value={newName.name} onInput={(e) => setNewName({ ...newName, name: (e.target as HTMLInputElement).value })} />
           </label>
+          <label class="check-row"><input type="checkbox" checked={newName.guided} onChange={(e) => setNewName({ ...newName, guided: (e.target as HTMLInputElement).checked })} /> Show the getting-started goals</label>
           <div class="row"><button class="primary" type="submit">Start building</button><button type="button" onClick={() => setNewName(null)}>Cancel</button></div>
         </form>
       )}

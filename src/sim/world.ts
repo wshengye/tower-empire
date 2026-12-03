@@ -5,7 +5,7 @@ import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
-import type { Cleaner, CleaningContract, CriticVisit, DayStats, FunctionsState, HotelState, IncidentState, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport } from './types';
+import type { Cleaner, CleaningContract, CriticVisit, DayStats, FunctionsState, HotelState, IncidentState, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport, TutorialState } from './types';
 import { RouteGraph } from './routing';
 import { LiftBank } from './lifts';
 import * as people from './people';
@@ -19,6 +19,8 @@ import * as incidents from './incidents';
 import * as emergencies from './emergencies';
 import * as hotels from './hotel';
 import * as functions from './functions';
+import * as tutorial from './tutorial';
+import { TUTORIAL } from '../data/tutorial';
 
 export interface Check {
   ok: boolean;
@@ -89,6 +91,7 @@ export interface SaveData {
   hkContract?: CleaningContract;
   /** Conference Room and Ballroom bookings (added with function rooms; older saves start fresh). */
   functions?: FunctionsState;
+  tutorial?: TutorialState;
 }
 
 export class World {
@@ -118,6 +121,10 @@ export class World {
   hotel: HotelState = hotels.freshState();
   /** Events booked in the Conference Room and Ballroom, and organisers' rating (see sim/functions.ts). */
   functions: FunctionsState = functions.freshState();
+  /** The "Getting started" goal list, if this tower uses it (sim/tutorial.ts). */
+  tutorial?: TutorialState;
+  /** When to check the goals next (not saved). */
+  private tutorialT = 0;
   /** Lobby and sky-lobby dirt, per floor. */
   hallDirt = new Map<number, number>();
   stats: DayStats[] = [];
@@ -817,6 +824,7 @@ export class World {
     this.staffGraph.build(this, true);
     economy.refreshAccess(this);
     people.revalidateAgents(this);
+    tutorial.update(this);
     this.emit('construct');
   }
 
@@ -858,6 +866,10 @@ export class World {
     for (const b of this.banks.values()) b.update(dt, this);
     people.updateAgents(this, dt);
     reviews.update(this);
+    if (this.tutorial && !this.tutorial.closed && !this.tutorial.finished && this.t >= this.tutorialT) {
+      this.tutorialT = this.t + TUTORIAL.CHECK_EVERY_S;
+      tutorial.update(this);
+    }
   }
 
   income(category: string, amount: number) {
@@ -891,6 +903,7 @@ export class World {
       loan: this.loan ? { ...this.loan } : null,
       hotel: { ...this.hotel }, hkContract: { ...this.hkContract },
       functions: { ...this.functions, bookings: this.functions.bookings.map((b) => ({ ...b })) },
+      tutorial: this.tutorial ? { ...this.tutorial, done: [...this.tutorial.done] } : undefined,
     };
   }
 
@@ -923,6 +936,7 @@ export class World {
     w.loan = d.loan ? { ...d.loan } : null;
     w.hotel = d.hotel ? { ...hotels.freshState(), ...d.hotel } : hotels.freshState();
     if (d.hkContract) w.hkContract = { ...d.hkContract };
+    w.tutorial = d.tutorial ? { ...d.tutorial, done: [...d.tutorial.done] } : undefined;
     w.functions = d.functions ? { ...functions.freshState(), ...d.functions, bookings: d.functions.bookings.map((b) => ({ ...b })) } : functions.freshState();
     if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);
@@ -961,14 +975,15 @@ export class World {
   }
 
   /** Fresh tower. */
-  static create(name: string): World {
+  static create(name: string, guided = false): World {
     const w = new World();
     w.name = name;
+    if (guided) w.tutorial = tutorial.freshState();
     w.lastHour = Math.floor(w.t / HOUR);
     w.nextTrainT = w.t;
     w.reviews = reviews.freshState(w);
     w.incidents = incidents.freshState(w);
-    w.notify('info', 'Welcome! Start by painting a Lobby along the ground floor, then add offices above it with a lift or stairs.');
+    if (!guided) w.notify('info', 'Welcome! Start by painting a Lobby along the ground floor, then add offices above it with a lift or stairs.');
     return w;
   }
 

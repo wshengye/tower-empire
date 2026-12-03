@@ -8,6 +8,7 @@ import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
 import { ArticleView } from './PressView';
 import { EventCard } from './EventView';
+import * as tutorial from '../sim/tutorial';
 
 function Modal({ children, onClose }: { children: preact.ComponentChildren; onClose?: () => void }) {
   return (
@@ -20,6 +21,7 @@ function Modal({ children, onClose }: { children: preact.ComponentChildren; onCl
 export function Modals() {
   const g = useGame(['ui', 'world']);
   const [welcomeName, setWelcomeName] = useState('');
+  const [guided, setGuided] = useState(true);
   const firstRun = !localStorage.getItem('tower-empire:welcomed');
 
   if (g.gameOver) {
@@ -129,10 +131,22 @@ export function Modals() {
           <li><b>Connect floors</b> with stairs (short hops) and lifts (drag up to set the floors served).</li>
           <li><b>Watch the rush hours.</b> Long lift waits make tenants leave.</li>
         </ol>
-        <form onSubmit={(e) => { e.preventDefault(); g.world.name = welcomeName.trim() || 'My Tower'; localStorage.setItem('tower-empire:welcomed', '1'); g.setTool({ kind: 'room', room: 'lobby' }); g.emit('world'); void g.saveNow(false); }}>
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          const w = g.world;
+          w.name = welcomeName.trim() || 'My Tower';
+          localStorage.setItem('tower-empire:welcomed', '1');
+          // the goal list takes over from the welcome tip, or the tip stays if they'd rather go it alone
+          if (guided && !tutorial.active(w)) tutorial.restart(w);
+          if (!guided && w.tutorial) { tutorial.close(w); g.goalsDone(); }
+          if (guided) w.notices = w.notices.filter((n) => !n.text.startsWith('Welcome!'));
+          else if (!w.notices.length) w.notify('info', 'Welcome! Start by painting a Lobby along the ground floor, then add offices above it with a lift or stairs.');
+          g.setTool({ kind: 'room', room: 'lobby' }); g.emit('world'); void g.saveNow(false);
+        }}>
           <label>Name your tower
             <input autoFocus maxLength={32} placeholder="e.g. Meridian Spire" value={welcomeName} onInput={(e) => setWelcomeName((e.target as HTMLInputElement).value)} />
           </label>
+          <label class="check-row"><input type="checkbox" checked={guided} onChange={(e) => setGuided((e.target as HTMLInputElement).checked)} /> Guide me with a goal list (you can skip it any time)</label>
           <div class="row"><button class="primary" type="submit">Break ground</button></div>
         </form>
       </Modal>

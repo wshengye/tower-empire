@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 9,
+    date: '3 Dec 2026',
+    title: 'Getting started goals',
+    items: [
+      'New towers can start with a short goal list: paint a lobby, build an office, connect the floors, sign a tenant and more.',
+      'Each goal has a hint and a button that picks the right thing to build. Goals tick themselves off as you play.',
+      'Fold the list to a small chip, or skip it any time. Bring it back from Menu → Getting started goals.',
+    ],
+  },
+  {
     id: 8,
     date: '3 Dec 2026',
     title: 'Service lifts',

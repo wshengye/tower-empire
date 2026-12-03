@@ -415,6 +415,16 @@ export interface ReviewState {
   nextId: number;
 }
 
+/** The "Getting started" goal list (sim/tutorial.ts). Absent on towers that never used it. */
+export interface TutorialState {
+  /** Goals ticked so far, in the order they were met. */
+  done: import('../data/tutorial').GoalId[];
+  /** Every goal ticked. */
+  finished?: boolean;
+  /** Skipped, or closed after finishing. */
+  closed?: boolean;
+}
+
 export interface DayStats {
   day: number;
   income: number;

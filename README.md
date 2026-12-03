@@ -19,6 +19,7 @@ npm run build      # production build in dist/
 | Zoom | Mouse wheel, or + − | Pinch |
 | Build | Pick an item in Build, then click (lobbies, floors and lifts are drags) | Pick, place, then tap ✓ |
 | Inspect | Click a room, lift or person | Tap |
+| Learn the basics | New towers start with a "Getting started" goal list (bottom right; above the tab bar on phones). Each goal has a hint and a button that picks what to build. Fold it to a chip, skip it, or bring it back from Menu → Getting started goals | Same |
 | Move an empty room | Inspect it, then Move | Same |
 | Open or close a room for rent | Inspect it, then Open for rent / Not leasing | Same |
 | Set a unit's rent | Inspect it, then pick Low / Standard / High / Premium under Rent (each shows the dollars) | Same |
@@ -83,6 +84,7 @@ All the numbers live in commented data files. Change one, save, and the dev serv
 | [src/data/trips.ts](src/data/trips.ts) | When residents go out for coffee, groceries, the gym, a night out and so on (daily chances, time windows, how far they'll go), school-run drop-offs at the daycare, and office workers' coffee and after-work outings |
 | [src/data/cleaning.ts](src/data/cleaning.ts) | How fast offices, shops and lobbies get dirty, how fast cleaners clean, what dirt costs in satisfaction and customers, cleaner wages, contract rates and shifts |
 | [src/data/business.ts](src/data/business.ts) | Businesses you run yourself (cafés to cinemas): each menu (cost, fair price, popularity), staff roles (wage, customers served per hour, how many you need; a business with no serving role is self-service), utilities; staff skill, training fees, quitting; how prices change demand |
+| [src/data/tutorial.ts](src/data/tutorial.ts) | The getting-started goals: titles, hints and what each "Show me" button does |
 | [src/data/transport.ts](src/data/transport.ts) | Stairs, escalators and lifts (guest, service and express): speed, capacity, span, cost |
 | [src/data/stars.ts](src/data/stars.ts) | What each star rank needs (population, visitors a day, rooms, and the mystery shopper score) |
 | [src/data/events.ts](src/data/events.ts) | Every event card: its text, when it can happen, the options, their costs, odds and effects, and how often events come |

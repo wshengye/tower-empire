@@ -119,7 +119,7 @@ export class Game {
       const rec = await loadLocal(slot);
       if (rec) { this.slot = slot; this.useWorld(World.fromSave(rec.data), rec.data); loaded = true; }
     }
-    if (!loaded) this.useWorld(World.create('My Tower'));
+    if (!loaded) this.useWorld(World.create('My Tower', this.guidedDefault()));
     // what's new since this player last looked; then keep an eye out for newer versions
     const unseen = updates.unseenOnLoad(!localStorage.getItem('tower-empire:welcomed'));
     if (unseen.length) this.whatsNew = { updates: unseen, live: false };
@@ -247,9 +247,14 @@ export class Game {
     this.emit('world');
   }
 
-  newTower(name: string, slot: number) {
+  /** New towers start with the "Getting started" goals until the player has finished or skipped them once. */
+  guidedDefault(): boolean { return localStorage.getItem('tower-empire:goalsDone') !== '1'; }
+  /** Remember that this player has been through (or skipped) the goals. */
+  goalsDone() { localStorage.setItem('tower-empire:goalsDone', '1'); }
+
+  newTower(name: string, slot: number, guided = this.guidedDefault()) {
     this.slot = slot;
-    this.useWorld(World.create(name || 'My Tower'));
+    this.useWorld(World.create(name || 'My Tower', guided));
     this.speed = 1;
     void this.saveNow(true);
   }
@@ -339,6 +344,10 @@ export class Game {
   }
 
   follow(pid: number | null) { this.following = pid; this.emit(); }
+
+  /** A side panel something outside the toolbar asked to open (the goal list's "Open Finances"); App picks it up. */
+  panelReq: 'finance' | 'ranks' | null = null;
+  openPanel(p: 'finance' | 'ranks') { this.panelReq = p; this.emit('ui'); }
 
   setOverlay(o: Overlay) {
     this.overlay = o;
