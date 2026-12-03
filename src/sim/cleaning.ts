@@ -190,7 +190,7 @@ function pickJob(w: World, p: Person, from: { level: number; x: number }[]): num
     }
   }
   if (!cands.length) return null;
-  const tree = w.graph.search(w, from.map((f) => ({ ...f, cost: 0 })));
+  const tree = w.staffGraph.search(w, from.map((f) => ({ ...f, cost: 0 })));
   let best: number | null = null, bs = 0;
   for (const key of cands) {
     const r = jobRoom(w, key);

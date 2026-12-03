@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 8,
+    date: '3 Dec 2026',
+    title: 'Service lifts',
+    items: [
+      'New in Build → Transport (from 2★): the Service Lift. It\'s cheaper and slower, and only staff ride it.',
+      'Cleaners, housekeepers, venue staff and emergency crews take it instead of your guest lifts, so the queues there get shorter.',
+      'A Janitor\'s Room, Linen Room, Maintenance Room or Security Office can sit on a floor that only the Service Lift reaches.',
+      'Service Lifts have sage-green doors and green shaft lights, so you can tell them apart.',
+    ],
+  },
+  {
     id: 7,
     date: '3 Dec 2026',
     title: 'Conference rooms, ballrooms and hotel drama',

@@ -3,6 +3,8 @@
  *  - "hall" nodes: where you stand to use a transport on a given floor
  *  - "car" nodes: inside a lift at a given stop (rides link car nodes)
  * Walking between transports on the same floor links hall nodes.
+ * There are two graphs: the public one (no Service Lifts) and the staff one (every transport;
+ * guest lifts cost staff a little extra once there is a Service Lift, so they keep out of the way).
  * A search from one or more start points gives the cheapest trip (in sim seconds)
  * to any (floor, x) — used both to pick destinations and to build the legs of a trip.
  */
@@ -38,11 +40,13 @@ export class RouteGraph {
   }
   private edge(a: number, b: number, kind: number, cost: number) { this.adj[a].push({ to: b, kind, cost }); }
 
-  build(w: World) {
+  build(w: World, staff = false) {
     this.nTr = []; this.nLevel = []; this.nX = []; this.nCar = []; this.adj = []; this.halls.clear();
     const T = BALANCE.TILE_M;
+    const serviceLift = staff && [...w.transports.values()].some((tr) => TRANSPORT[tr.kind].staffOnly);
     for (const tr of w.transports.values()) {
       const def = TRANSPORT[tr.kind];
+      if (def.staffOnly && !staff) continue;
       if (!def.isLift) {
         const xl = tr.x * T + 0.6, xr = (tr.x + tr.w) * T - 0.6;
         const a = this.add(tr.id, tr.bottom, xl, false);
@@ -58,7 +62,7 @@ export class RouteGraph {
         for (const s of bank.stops) {
           const h = this.add(tr.id, s, cx, false);
           const c = this.add(tr.id, s, cx, true);
-          this.edge(h, c, BOARD, 0);
+          this.edge(h, c, BOARD, serviceLift && !def.staffOnly ? BALANCE.STAFF_GUEST_LIFT_S : 0);
           this.edge(c, h, ALIGHT, def.doorS * 2 + 1);
           if (prevCar >= 0) {
             const travel = Math.abs(s - prevLevel) / def.speed + 0.7;
@@ -104,7 +108,7 @@ export class RouteGraph {
         let c = e.cost;
         if (e.kind === BOARD) {
           const b = w.banks.get(this.nTr[e.to]);
-          c = b ? b.estWait(this.nLevel[u]) : 1e6;
+          c = (b ? b.estWait(this.nLevel[u]) : 1e6) + e.cost;
         }
         const nd = dist[u] + c;
         if (nd < dist[e.to]) {

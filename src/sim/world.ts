@@ -139,6 +139,8 @@ export class World {
   tgrid = new Map<number, Int32Array>();
   banks = new Map<number, LiftBank>();
   graph = new RouteGraph();
+  /** Routes for staff, cleaners and crews: the public graph plus Service Lifts. */
+  staffGraph = new RouteGraph();
   /** People currently moving (have an agent). */
   active = new Set<number>();
   events = new MinHeap<SimEvent>();
@@ -812,6 +814,7 @@ export class World {
     }
     for (const [id, b] of this.banks) if (!keep.has(id)) { b.dispose(this); this.banks.delete(id); }
     this.graph.build(this);
+    this.staffGraph.build(this, true);
     economy.refreshAccess(this);
     people.revalidateAgents(this);
     this.emit('construct');

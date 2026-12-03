@@ -468,4 +468,6 @@ export const isHotelRoom = (k: RoomKind) => k === 'hotelStandard' || k === 'hote
 /** Conference Room and Ballroom: booked by groups for events (see data/functions.ts). */
 export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === 'ballroom';
 /** Rooms the tower runs itself (no tenants, never for lease). */
+/** Back-of-house rooms: only staff need to get there, so a Service Lift alone is enough to reach them. */
+export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security';
 export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || ROOMS[k].category === 'hotel';

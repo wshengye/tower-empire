@@ -169,6 +169,79 @@ def elevator_cabin_express(b):
     _cabin(b, express=True)
 
 
+def elevator_cabin_service(b):
+    """A plain freight car for staff: steel walls hung with blue padding, timber bumper
+    rails, a ribbed steel floor with a hazard-striped sill, and a caged work light."""
+    materials.override("EMIT_cabin", strength=3.5, emit="#E8F4FF")
+    hw, dp, hc = 1.6, 3.5, 2.8
+    t = 0.04
+    # floor: base frame, ribbed steel plate, yellow/black sill at the doors
+    b.box("metal_dark", -hw, 0.0, 0.0, hw, dp, 0.1, bevel=0.012)
+    b.box("metal_brushed", -hw + 0.06, 0.03, 0.1, hw - 0.06, dp - 0.06, 0.112, bevel=0)
+    y = 0.4
+    while y < dp - 0.2:
+        b.box("metal_frame", -hw + 0.12, y, 0.112, hw - 0.12, y + 0.04, 0.12, bevel=0)
+        y += 0.28
+    n = 10
+    seg = (2 * hw - 0.12) / n
+    for k in range(n):
+        x0 = -hw + 0.06 + k * seg
+        b.box("paint_yellow" if k % 2 == 0 else "metal_black", x0, 0.03, 0.112, x0 + seg, 0.2, 0.122, bevel=0)
+    # roof and front header
+    b.box("metal_dark", -hw, 0.0, hc - 0.1, hw, dp, hc, bevel=0.012)
+    b.box("metal_dark", -hw, 0.0, hc - 0.3, hw, 0.08, hc - 0.1, bevel=0.01)
+    b.box("paint_yellow", -hw + 0.1, -0.004, hc - 0.26, hw - 0.1, 0.0, hc - 0.2, bevel=0)
+    b.box("metal_frame", -hw + 0.06, 0.08, hc - 0.115, hw - 0.06, dp - 0.06, hc - 0.1, bevel=0)
+    # solid steel side and back walls
+    for sx in (-1, 1):
+        x0 = sx * hw - (t if sx > 0 else 0)
+        b.box("metal_brushed", x0, 0.08, 0.1, x0 + t, dp, hc - 0.1, bevel=0)
+    b.box("metal_brushed", -hw + t, dp - t, 0.1, hw - t, dp, hc - 0.1, bevel=0)
+    # front corner posts
+    for x in (-hw + 0.05, hw - 0.05):
+        b.box("metal_dark", x - 0.05, 0.0, 0.1, x + 0.05, 0.1, hc - 0.1, bevel=0.01)
+    # quilted blue pads hung from a top rail: three per side, three across the back
+    pz0, pz1 = 0.5, 2.38
+    inset = 0.025
+    for sx in (-1, 1):
+        xw = sx * (hw - t)
+        xi = xw - sx * inset
+        b.box("metal_frame", min(xw, xi) - 0.005, 0.2, pz1 + 0.04, max(xw, xi) + 0.005, dp - 0.12, pz1 + 0.08, bevel=0)
+        for (y0, y1) in ((0.24, 1.26), (1.3, 2.32), (2.36, dp - 0.14)):
+            b.box("fabric_blue", min(xw, xi), y0, pz0, max(xw, xi), y1, pz1, bevel=0.01)
+            for zz in (0.97, 1.44, 1.91):
+                b.box("fabric_charcoal", min(xi, xi - sx * 0.006), y0 + 0.03, zz - 0.008, max(xi, xi - sx * 0.006), y1 - 0.03, zz + 0.008, bevel=0)
+            for hy in (y0 + 0.15, y1 - 0.15):
+                b.cyl("chrome", xi - sx * 0.02, hy, pz1 + 0.05, 0.016, 0.04, n=6, axis="x")
+    yb = dp - t
+    b.box("metal_frame", -hw + 0.12, yb - 0.035, pz1 + 0.04, hw - 0.12, yb, pz1 + 0.08, bevel=0)
+    for (x0, x1) in ((-hw + 0.1, -0.53), (-0.49, 0.49), (0.53, hw - 0.1)):
+        b.box("fabric_blue", x0, yb - inset, pz0, x1, yb, pz1, bevel=0.01)
+        for zz in (0.97, 1.44, 1.91):
+            b.box("fabric_charcoal", x0 + 0.03, yb - inset - 0.006, zz - 0.008, x1 - 0.03, yb - inset, zz + 0.008, bevel=0)
+    # timber bumper rails: a kick board low down and a rail at trolley height
+    for (z0, z1) in ((0.14, 0.42), (0.98, 1.1)):
+        d = 0.05
+        for sx in (-1, 1):
+            xw = sx * (hw - t)
+            b.box("wood_dark", min(xw, xw - sx * d), 0.14, z0, max(xw, xw - sx * d), dp - t - d, z1, bevel=0.008)
+        b.box("wood_dark", -hw + t + d, dp - t - d, z0, hw - t - d, dp - t, z1, bevel=0.008)
+    # caged work light
+    b.box("metal_dark", -0.7, 1.25, hc - 0.16, 0.7, 2.25, hc - 0.115, bevel=0.005)
+    b.box("EMIT_cabin", -0.62, 1.33, hc - 0.18, 0.62, 2.17, hc - 0.16, bevel=0)
+    for k in range(5):
+        xx = -0.6 + k * 0.3
+        b.rod("metal_dark", (xx, 1.3, hc - 0.165), (xx, 2.2, hc - 0.165), 0.008, n=5)
+    b.rod("metal_dark", (-0.66, 1.75, hc - 0.21), (0.66, 1.75, hc - 0.21), 0.008, n=5)
+    # control panel on the front-right post, with a key switch
+    b.box("metal_dark", hw - 0.34, 0.08, 0.95, hw - 0.12, 0.12, 1.7, bevel=0.006)
+    for k in range(6):
+        b.cyl("EMIT_cabin", hw - 0.23, 0.12, 1.1 + k * 0.08, 0.016, 0.006, n=8, axis="y")
+    b.cyl("paint_yellow", hw - 0.23, 0.12, 1.6, 0.022, 0.01, n=8, axis="y")
+    # capacity plate by the doors
+    b.box("paint_white", -hw + 0.14, 0.08, 1.55, -hw + 0.42, 0.095, 1.72, bevel=0.003)
+
+
 # =====================================================================
 # Stairs: 2 tiles, 4 m W x 8 m D, rising 4 m left to right
 # =====================================================================

@@ -201,6 +201,7 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
       </div>
       {def.isLift && bank && (
         <>
+          {def.staffOnly && <p class="small muted">Staff only: cleaners, housekeepers, venue staff and emergency crews ride it, which keeps them out of your guest lifts. Staff rooms (Janitor's Room, Linen Room, Maintenance Room, Security Office) can be reached by a Service Lift alone.</p>}
           <section class="facts">
             <div><span>Average wait</span><b class={bank.waitEMA > 35 ? 'neg' : ''}>{durationText(bank.waitEMA)} ({Math.round(bank.waitEMA)}s)</b></div>
             <div><span>Waiting now</span><b>{bank.totalWaiting()} people</b></div>

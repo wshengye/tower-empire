@@ -163,6 +163,8 @@ ASSETS = {
                                 thumb=True, cam=LIFT_CAM),
     "elevator_cabin_express": A("transport.elevator_cabin_express", "transport", 4000, (3.2, 2.8, 3.5),
                                 origin=CABIN, thumb=True, cam=LIFT_CAM),
+    "elevator_cabin_service": A("transport.elevator_cabin_service", "transport", 4000, (3.2, 2.8, 3.5),
+                                origin=CABIN, thumb=True, cam=LIFT_CAM),
     "stairs":                 A("transport.stairs", "transport", 4000, (4, 4, 8), thumb=True,
                                 cam=STAIR_CAM),
     "escalator":              A("transport.escalator", "transport", 4000, (6, 4, 8), thumb=True,

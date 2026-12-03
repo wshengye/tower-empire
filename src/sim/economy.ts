@@ -3,7 +3,8 @@
  */
 import { BALANCE, RENT_LOCATION, RENT_TIERS } from '../data/balance';
 import { AMENITY } from '../data/tenants';
-import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isBackOfHouse, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
+import type { RouteTree } from './routing';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
 import { DAY, durationText, isWeekend } from './time';
@@ -30,9 +31,13 @@ const operated = isOperated;
 export function refreshAccess(w: World) {
   const src = people.streetSources(w);
   const tree = src.length ? w.graph.search(w, src) : null;
+  // back-of-house rooms only need a route for staff (a Service Lift will do)
+  let staff: RouteTree | null | undefined;
   for (const r of w.rooms.values()) {
     if (isHall(r.kind)) { r.noAccess = false; continue; }
-    r.noAccess = !tree || tree.costTo(r.level, (r.x + r.w / 2) * T).cost === Infinity;
+    let t = tree;
+    if (isBackOfHouse(r.kind)) t = staff === undefined ? (staff = src.length ? w.staffGraph.search(w, src) : null) : staff;
+    r.noAccess = !t || t.costTo(r.level, (r.x + r.w / 2) * T).cost === Infinity;
   }
   refreshAmenities(w);
 }

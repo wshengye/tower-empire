@@ -2,7 +2,7 @@
  * TRANSPORT — stairs, escalators and lifts. Tweak costs, speeds and capacities here.
  */
 
-export type TransportKind = 'stairs' | 'escalator' | 'liftStd' | 'liftExpress';
+export type TransportKind = 'stairs' | 'escalator' | 'liftStd' | 'liftService' | 'liftExpress';
 
 export interface TransportDef {
   kind: TransportKind;
@@ -31,6 +31,8 @@ export interface TransportDef {
   boardS: number;
   /** Express lifts only stop at lobby, sky-lobby and transit floors. */
   expressOnly: boolean;
+  /** Service lifts carry staff, cleaners, housekeepers and emergency crews only: guests, tenants and visitors never use them. */
+  staffOnly?: boolean;
   color: string;
   asset: string;
 }
@@ -54,6 +56,12 @@ export const TRANSPORT: Record<TransportKind, TransportDef> = {
     capacity: 14, speed: 4, accel: 3, maxSpan: 30, maxCars: 6, doorS: 0.5, boardS: 0.15, expressOnly: false,
     color: '#cfd8e3', asset: 'elevator_cabin',
   },
+  liftService: {
+    kind: 'liftService', name: 'Service Lift', blurb: 'Staff only: cleaners, housekeepers, venue staff and emergency crews. Cheaper and slower, and keeps your guest lifts clear. 10 people, up to 30 floors.',
+    isLift: true, tiles: 2, unlockStar: 2, cost: 3_500, costPerFloor: 100, costPerCar: 1_800, upkeep: 10,
+    capacity: 10, speed: 2.5, accel: 2, maxSpan: 30, maxCars: 4, doorS: 0.7, boardS: 0.2, expressOnly: false, staffOnly: true,
+    color: '#9fb59a', asset: 'elevator_cabin_service',
+  },
   liftExpress: {
     kind: 'liftExpress', name: 'Express Lift', blurb: 'Fast, 24 people, any height. Only stops at lobbies, sky lobbies and transit floors.',
     isLift: true, tiles: 2, unlockStar: 2, cost: 12_000, costPerFloor: 300, costPerCar: 5_000, upkeep: 30,
@@ -62,4 +70,4 @@ export const TRANSPORT: Record<TransportKind, TransportDef> = {
   },
 };
 
-export const TRANSPORT_ORDER: TransportKind[] = ['stairs', 'escalator', 'liftStd', 'liftExpress'];
+export const TRANSPORT_ORDER: TransportKind[] = ['stairs', 'escalator', 'liftStd', 'liftService', 'liftExpress'];

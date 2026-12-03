@@ -51,7 +51,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
       cards.push(
         <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked}
           onClick={() => { g.setTool({ kind: 'transport', transport: k }); onPicked(); }}>
-          <Thumb asset={d.isLift ? (k === 'liftExpress' ? 'elevator_cabin_express' : 'elevator_cabin') : d.asset} color={d.color} label={d.name} />
+          <Thumb asset={d.asset} color={d.color} label={d.name} />
           <div class="card-body">
             <div class="card-title">{d.name}</div>
             <div class="card-meta">{locked ? `🔒 ★${d.unlockStar}` : d.isLift ? `${money(d.cost)} + ${money(d.costPerFloor)}/floor` : money(d.cost)}</div>

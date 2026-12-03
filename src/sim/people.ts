@@ -53,6 +53,14 @@ export function roomPoint(r: Room, pid: number): number {
   return (r.x + (0.15 + 0.7 * hash(pid * 7 + r.id)) * r.w) * T;
 }
 
+/** Staff, cleaners, housekeepers and emergency crews: the people allowed in Service Lifts. */
+export const isCrew = (p: Person) => p.kind === 'staff' || p.kind === 'cleaner' || p.kind === 'responder';
+
+/** The route map this person uses: crews may take Service Lifts, everyone else can't. */
+function graphOf(w: World, p: Person) {
+  return isCrew(p) ? w.staffGraph : w.graph;
+}
+
 function hereSources(w: World, p: Person): Source[] {
   if (p.ag) return [{ level: p.ag.level, x: p.ag.x, cost: 0 }];
   if (p.where === 'room' && p.roomId !== undefined) {
@@ -220,7 +228,7 @@ function startTrip(w: World, p: Person, tree: RouteTree, level: number, x: numbe
 /** Trip from wherever the person is to a room. */
 export function goTo(w: World, p: Person, r: Room, purpose: Purpose): boolean {
   if (p.ag) detachAgent(w, p);
-  const tree = w.graph.search(w, hereSources(w, p));
+  const tree = graphOf(w, p).search(w, hereSources(w, p));
   if (startTrip(w, p, tree, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, purpose)) return true;
   failTrip(w, p);
   return false;
@@ -230,7 +238,7 @@ export function goTo(w: World, p: Person, r: Room, purpose: Purpose): boolean {
 export function goExit(w: World, p: Person, purpose: Purpose, forceStreet = false, from?: Source[]): boolean {
   const src = from ?? hereSources(w, p);
   if (p.ag) detachAgent(w, p);
-  const tree = w.graph.search(w, src);
+  const tree = graphOf(w, p).search(w, src);
   type Opt = { level: number; x: number; dest: Dest };
   const opts: Opt[] = [];
   const cp = p.parkedAt !== undefined ? w.rooms.get(p.parkedAt) : undefined;
@@ -274,7 +282,7 @@ export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose
   }
   if (!sources) { sources = streetSources(w); cleaning.lobbyTraffic(w); }
   if (!sources.length) { failTrip(w, p, r); return false; }
-  const tree = w.graph.search(w, sources);
+  const tree = graphOf(w, p).search(w, sources);
   if (startTrip(w, p, tree, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, purpose)) return true;
   if (p.parkedAt !== undefined) {
     const cp = w.rooms.get(p.parkedAt);
@@ -431,7 +439,7 @@ function replan(w: World, p: Person) {
   }
   if (a.phase === 'stairs' && a.sFrom !== undefined) { a.level = a.sFrom; a.x = a.sFromX ?? a.x; }
   a.phase = 'walk';
-  const tree = w.graph.search(w, [{ level: a.level, x: a.x, cost: 0 }]);
+  const tree = graphOf(w, p).search(w, [{ level: a.level, x: a.x, cost: 0 }]);
   let target: { level: number; x: number } | null = null;
   if (a.dest.kind === 'room') {
     const r = w.rooms.get(a.dest.roomId);
@@ -544,7 +552,7 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
 
 function goVenue(w: World, p: Person, kinds: RoomKind[], maxCost: number, src?: Source[], exclude?: number): boolean {
   const sources = src ?? hereSources(w, p);
-  const tree = w.graph.search(w, sources);
+  const tree = graphOf(w, p).search(w, sources);
   const v = chooseVenue(w, tree, kinds, maxCost, exclude);
   if (!v) return false;
   if (p.ag) detachAgent(w, p);
@@ -572,7 +580,7 @@ function afterVenue(w: World, p: Person, src?: Source[], exclude?: number) {
   // event guests go back to the event after lunch, or home once it's over
   if (p.kind === 'attendee' && !functions.running(w, p)) { goExit(w, p, 'leave', false, src); return; }
   if (base) {
-    const tree = w.graph.search(w, src ?? hereSources(w, p));
+    const tree = graphOf(w, p).search(w, src ?? hereSources(w, p));
     if (startTrip(w, p, tree, base.level, roomPoint(base, p.id), { kind: 'room', roomId: base.id }, p.kind === 'worker' ? 'fromVenue' : 'home')) return;
     enterRoom(w, p, base);
   }
@@ -930,9 +938,11 @@ function trainArrived(w: World, stationId: number) {
   st.queue = [];
   const src: Source[] = [{ level: room.level, x: roomPoint(room, 1), cost: 0 }];
   const tree = queue.length ? w.graph.search(w, src) : null;
+  let crewTree: RouteTree | undefined;
   for (const pid of queue) {
     const p = w.persons.get(pid);
     if (!p || !tree) continue;
+    const t = isCrew(p) ? (crewTree ??= w.staffGraph.search(w, src)) : tree;
     const pending = p.pending ?? '';
     p.pending = undefined;
     w.income('Metro tickets', ROOMS.metro.spend ?? 0);
@@ -945,7 +955,7 @@ function trainArrived(w: World, stationId: number) {
     const [, rid, purpose] = pending.split(':');
     const r = w.rooms.get(Number(rid));
     if (!r) continue;
-    if (!startTrip(w, p, tree, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, (purpose as Purpose) || 'arrive', spawnX)) failTrip(w, p, r);
+    if (!startTrip(w, p, t, r.level, roomPoint(r, p.id), { kind: 'room', roomId: r.id }, (purpose as Purpose) || 'arrive', spawnX)) failTrip(w, p, r);
   }
 }
 

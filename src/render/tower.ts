@@ -87,6 +87,7 @@ export class TowerView {
   private doors?: InstancedModel;
   private cabin?: InstancedModel;
   private cabinX?: InstancedModel;
+  private cabinS?: InstancedModel;
   private stairs?: InstancedModel;
   private escalator?: InstancedModel;
   private person?: InstancedModel;
@@ -216,12 +217,13 @@ export class TowerView {
       this.models.set(m.name, m);
       this.rooms.set(m.name, new InstancedModel(m, this.group, 32, { receiveShadow: true }));
     });
-    const [crown, shaft, doors, cabin, cabinX, stairs, esc, person, car, train, cart] = await Promise.all([
+    const [crown, shaft, doors, cabin, cabinX, cabinS, stairs, esc, person, car, train, cart] = await Promise.all([
       loadModel('roof_crown', { size: [T, 1.5, 0.6], color: '#4b5563' }),
       loadModel('elevator_shaft', { size: [4, F, D], color: '#2b3038' }),
       loadModel('elevator_doors', { size: [4, 2.6, 0.3], color: '#9aa4ae' }),
       loadModel('elevator_cabin', { size: [3.2, 2.8, 3.5], color: '#d6dde5' }),
       loadModel('elevator_cabin_express', { size: [3.2, 2.8, 3.5], color: '#d9b45a' }),
+      loadModel('elevator_cabin_service', { size: [3.2, 2.8, 3.5], color: '#9fb59a' }),
       loadModel('stairs', { size: [4, F, D], color: '#8a9bb0' }),
       loadModel('escalator', { size: [6, F, D], color: '#7fb0a8' }),
       loadModel('person', { size: [0.5, 1.75, 0.3], color: '#d0d4da' }),
@@ -230,7 +232,7 @@ export class TowerView {
       loadModel('cleaning_cart', { size: [0.9, 1.1, 0.5], color: '#3a8fb7' }),
     ]);
     // placeholder fixes: cabins/people/cars use bottom-centre origins
-    for (const m of [cabin, cabinX, person, car, train, crown, cart]) {
+    for (const m of [cabin, cabinX, cabinS, person, car, train, crown, cart]) {
       if (m.placeholder) for (const p of m.parts) p.geometry.translate(-m.size.x / 2, 0, m.size.z / 2);
     }
     if (doors.placeholder) for (const p of doors.parts) p.geometry.translate(0, 0, D - 1.2);
@@ -239,6 +241,7 @@ export class TowerView {
     this.doors = new InstancedModel(doors, this.group, 64);
     this.cabin = new InstancedModel(cabin, this.group, 8);
     this.cabinX = new InstancedModel(cabinX, this.group, 8);
+    this.cabinS = new InstancedModel(cabinS, this.group, 8);
     this.stairs = new InstancedModel(stairs, this.group, 16);
     this.escalator = new InstancedModel(esc, this.group, 8);
     this.person = new InstancedModel(person, this.group, 256, { extraAttr: { name: 'aAnim', size: 3 }, castShadow: true });
@@ -440,7 +443,8 @@ export class TowerView {
       if (def.isLift && this.shaft) {
         for (let i = 0; i < tr.cars; i++) for (let l = tr.bottom; l <= tr.top; l++) {
           tmpM.makeTranslation(tr.x * T + i * def.tiles * T, l * F, 0);
-          this.shaft.add(tmpM, (p, out) => { if (p.role === 'emit') out.setRGB(def.expressOnly ? 1 : 0.8, def.expressOnly ? 0.8 : 0.9, def.expressOnly ? 0.4 : 1); else out.setRGB(1, 1, 1); });
+          const [er, eg, eb] = def.expressOnly ? [1, 0.8, 0.4] : def.staffOnly ? [0.45, 1, 0.55] : [0.8, 0.9, 1];
+          this.shaft.add(tmpM, (p, out) => { if (p.role === 'emit') out.setRGB(er, eg, eb); else out.setRGB(1, 1, 1); });
         }
       } else {
         const im = tr.kind === 'escalator' ? this.escalator : this.stairs;
@@ -516,6 +520,11 @@ export class TowerView {
     const k = p.role === 'emit' ? 0.6 : 0.78 - this.night * 0.12;
     out.setRGB(k, k, k);
   };
+  /** Service Lift doors are painted a sage green-grey so they stand apart from the guest lifts. */
+  private serviceDoorColor = (p: Part, out: THREE.Color) => {
+    const k = p.role === 'emit' ? 0.6 : 0.78 - this.night * 0.12;
+    if (p.role === 'emit') out.setRGB(k, k, k); else out.setRGB(k * 0.72, k * 0.9, k * 0.74);
+  };
   /** Roof crown: the light bars are an accent, a little brighter after dark. */
   private crownColor = (p: Part, out: THREE.Color) => {
     const k = p.role === 'emit' ? 0.35 + this.night * 0.25 : 1;
@@ -523,11 +532,12 @@ export class TowerView {
   };
 
   private updateLifts(w: World) {
-    if (!this.cabin || !this.cabinX || !this.doors) return;
-    this.cabin.begin(); this.cabinX.begin(); this.doors.begin();
+    if (!this.cabin || !this.cabinX || !this.cabinS || !this.doors) return;
+    this.cabin.begin(); this.cabinX.begin(); this.cabinS.begin(); this.doors.begin();
     for (const b of w.banks.values()) {
       const tr = b.tr;
-      const im = b.def.expressOnly ? this.cabinX : this.cabin;
+      const im = b.def.expressOnly ? this.cabinX : b.def.staffOnly ? this.cabinS : this.cabin;
+      const doorColor = b.def.staffOnly ? this.serviceDoorColor : this.doorColor;
       for (const c of b.cars) {
         tmpM.makeTranslation(b.carX(c.idx), c.pos * F, -1);
         im.add(tmpM, c.broken ? this.brokenCabinColor : this.cabinColor);
@@ -539,15 +549,15 @@ export class TowerView {
             // sliding open: squash the doors toward the frame
             const s = 1 - car.door * 0.92;
             tmpM.compose(tmpV.set(tr.x * T + i * b.def.tiles * T + (1 - s) * 2, l * F, 0), tmpQ.identity(), tmpS.set(s, 1, 1));
-            this.doors.add(tmpM, this.doorColor);
+            this.doors.add(tmpM, doorColor);
             continue;
           }
           tmpM.makeTranslation(tr.x * T + i * b.def.tiles * T, l * F, 0);
-          this.doors.add(tmpM, this.doorColor);
+          this.doors.add(tmpM, doorColor);
         }
       }
     }
-    this.cabin.end(); this.cabinX.end(); this.doors.end();
+    this.cabin.end(); this.cabinX.end(); this.cabinS.end(); this.doors.end();
   }
 
   /** Shop and restaurant staff aren't simulated; they get a stable made-up look. Front Desk clerks wear the hotel's blazer. */

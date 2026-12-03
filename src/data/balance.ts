@@ -51,6 +51,11 @@ export const BALANCE = {
   ESCALATOR_S: 4,
   /** People start getting stressed after waiting this long for a lift. */
   PATIENCE_S: 20,
+  /**
+   * Once the tower has a Service Lift, staff treat each ride in a guest lift as this many sim seconds
+   * slower, so they take the service lift unless it's a long way round.
+   */
+  STAFF_GUEST_LIFT_S: 25,
   /** Stress gained per second of waiting beyond patience (stress is 0–100). */
   STRESS_PER_WAIT_S: 1.2,
   /** Stress recovered per sim second while inside a room. */
