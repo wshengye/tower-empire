@@ -3,7 +3,7 @@
  */
 import { BALANCE, RENT_LOCATION, RENT_TIERS } from '../data/balance';
 import { AMENITY } from '../data/tenants';
-import { ROOMS, isBackOfHouse, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isBackOfHouse, isFunctionRoom, isPlant, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import type { RouteTree } from './routing';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
@@ -19,6 +19,7 @@ import * as reviews from './reviews';
 import * as incidents from './incidents';
 import * as hotel from './hotel';
 import * as functions from './functions';
+import * as utilities from './utilities';
 
 const T = BALANCE.TILE_M;
 
@@ -145,6 +146,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     return { total: 100, parts: [] };
   }
   parts.push(...incidents.satParts(w, r));
+  parts.push(...utilities.satParts(w, r));
   if (r.noAccess) parts.push({ label: 'No route from the street!', value: -40 });
   const total = Math.max(0, Math.min(100, parts.reduce((s, p) => s + p.value, 0)));
   return { total, parts };
@@ -223,6 +225,9 @@ export function endOfDay(w: World, day: number) {
     const def = TRANSPORT[tr.kind];
     cost('Transport upkeep', def.upkeep * (def.isLift ? tr.cars : 1));
   }
+  // power, water and data the city supplied (whatever your plant rooms didn't cover)
+  const bill = utilities.cityBill(w);
+  if (bill > 0) cost('Utility bills', bill);
   // the bank loan's daily repayment
   const repaid = loans.endOfDay(w);
   if (repaid) cost('Loan repayment', repaid);
@@ -291,7 +296,7 @@ export function endOfDay(w: World, day: number) {
 function advisor(w: World, stat: DayStats) {
   const net = stat.income - stat.expenses;
   w.notify(net >= 0 ? 'info' : 'warn', `Day ${stat.day + 1} closed: ${net >= 0 ? '+' : '−'}$${Math.abs(Math.round(net)).toLocaleString()} · population ${stat.population} · avg lift wait ${durationText(stat.avgWait)}.`);
-  const blocked = [...w.rooms.values()].filter((r) => r.noAccess);
+  const blocked = [...w.rooms.values()].filter((r) => r.noAccess && !isPlant(r.kind));
   if (blocked.length) {
     const r = blocked[0];
     w.notify('warn', `${blocked.length} room${blocked.length > 1 ? 's have' : ' has'} no route from the street. Connect with stairs or a lift.`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
@@ -308,6 +313,7 @@ function advisor(w: World, stat: DayStats) {
     w.notify('warn', `The tower is getting dirty${worst ? ` (worst: ${worst.label}, ${levelName(worst.level)})` : ''}. ${w.cleaners.size || w.contract.count ? 'Add more cleaners' : 'Build a Janitor\'s Room and hire cleaners, or book contract cleaners'} in the Cleaning panel.`, worst ? { focus: { level: worst.level, x: worst.x } } : {});
   }
   hotel.advise(w);
+  utilities.advise(w);
   const unhappy = [...w.rooms.values()].filter((r) => r.status === 'occupied' && !operated(r.kind) && r.sat < 40).sort((a, b) => a.sat - b.sat);
   if (unhappy.length) {
     const r = unhappy[0];
@@ -351,6 +357,7 @@ export function reqStatus(w: World, q: StarRequirement): { met: boolean; progres
     const desk = [...w.rooms.values()].some((r) => r.kind === 'frontDesk');
     return { met: n >= q.hotelRooms, progress: Math.min(1, n / q.hotelRooms), text: desk ? `${n} / ${q.hotelRooms} rooms` : 'Needs a Front Desk' };
   }
+  if (q.utilities) return utilities.selfSufficient(w);
   if (q.minFloors !== undefined) {
     const f = w.floorsAbove;
     return { met: f >= q.minFloors, progress: Math.min(1, f / q.minFloors), text: `${f} / ${q.minFloors}` };

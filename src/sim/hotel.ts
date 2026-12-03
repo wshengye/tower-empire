@@ -19,6 +19,7 @@ import type { World } from './world';
 import * as people from './people';
 import * as units from './units';
 import * as cleaning from './cleaning';
+import * as utilities from './utilities';
 import * as incidents from './incidents';
 import * as functions from './functions';
 import { noiseAround, type SatResult, type SatPart } from './economy';
@@ -119,6 +120,7 @@ export function appeal(w: World, r: Room): SatResult {
   if (lobby) parts.push({ label: 'Grubby lobby', value: -lobby });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: (w.stars - 1) * 2 });
   parts.push(...incidents.satParts(w, r));
+  parts.push(...utilities.satParts(w, r));
   if (r.noAccess) parts.push({ label: 'No route from the street!', value: -40 });
   return { total: Math.max(0, Math.min(100, parts.reduce((t, p) => t + p.value, 0))), parts };
 }

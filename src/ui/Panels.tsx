@@ -9,6 +9,7 @@ import { LOANS } from '../data/loans';
 import type { Overlay } from '../render/tower';
 import { Stars } from './TopBar';
 import { money, useGame } from './hooks';
+import { UtilitySummary } from './UtilitiesView';
 
 // ───────────────────────── Finance ─────────────────────────
 /** Daily net income as diverging bars around zero (profit blue, loss red). */
@@ -194,6 +195,7 @@ const OVERLAYS: { id: Overlay; label: string; desc: string }[] = [
   { id: 'traffic', label: 'Traffic', desc: 'Lift queues and how full venues are.' },
   { id: 'noise', label: 'Noise', desc: 'How much noise reaches offices and homes.' },
   { id: 'dirt', label: 'Cleanliness', desc: 'Green = clean, red = filthy. Homes are kept clean by their residents.' },
+  { id: 'utilities', label: 'Utilities', desc: 'Who supplies power, water and data to each floor: your plant rooms, the city, or nobody.' },
 ];
 
 export function OverlayPanel({ onPicked }: { onPicked: () => void }) {
@@ -207,7 +209,18 @@ export function OverlayPanel({ onPicked }: { onPicked: () => void }) {
           </button>
         ))}
       </div>
-      {g.overlay !== 'none' && (
+      {g.overlay === 'utilities' && (
+        <>
+          <div class="legend" aria-label="Overlay colours">
+            <span class="sw" style={{ background: '#4bcc40' }} /> Your plant rooms
+            <span class="sw" style={{ background: '#e6c62e' }} /> City (dearer)
+            <span class="sw" style={{ background: '#e6332e' }} /> Short
+            <span class="sw" style={{ background: '#4a8cf0' }} /> Plant room
+          </div>
+          <UtilitySummary w={g.world} />
+        </>
+      )}
+      {g.overlay !== 'none' && g.overlay !== 'utilities' && (
         <div class="legend" aria-label="Overlay colours">
           <span class="sw" style={{ background: '#e6332e' }} /> {g.overlay === 'traffic' ? 'Crowded' : 'Bad'}
           <span class="sw" style={{ background: '#e6c62e' }} /> OK

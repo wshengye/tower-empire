@@ -21,6 +21,7 @@ import type { SatPart, SatResult } from './economy';
 import { randomName, randomSurname } from './names';
 import * as people from './people';
 import * as cleaning from './cleaning';
+import * as utilities from './utilities';
 import * as incidents from './incidents';
 import * as hotel from './hotel';
 
@@ -108,6 +109,7 @@ export function appeal(w: World, r: Room): SatResult {
   if (lobby) parts.push({ label: 'Grubby lobby', value: -lobby });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: (w.stars - 1) * 2 });
   parts.push(...incidents.satParts(w, r));
+  parts.push(...utilities.satParts(w, r));
   if (r.noAccess) parts.push({ label: 'No route from the street!', value: -40 });
   return { total: clamp(parts.reduce((t, p) => t + p.value, 0), 0, 100), parts };
 }

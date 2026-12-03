@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T02:17:31+00:00",
+  "generated": "2026-12-03T02:43:10+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -1715,6 +1715,107 @@
         {"type": "stand", "x": 35.7, "y": 0.01, "z": -3.55, "yaw": 180.0, "tag": "drinks"},
         {"type": "stand", "x": 37.1, "y": 0.01, "z": -3.55, "yaw": 180.0, "tag": "drinks"},
         {"type": "stand", "x": 38.5, "y": 0.01, "z": -3.55, "yaw": 180.0, "tag": "drinks"}
+      ]
+    },
+    "substation": {
+      "file": "models/substation.glb",
+      "tris": 7327,
+      "size": [
+        12.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_indicator",
+        "EMIT_led_green",
+        "ceramic",
+        "concrete",
+        "concrete_floor",
+        "copper",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "paint_white",
+        "pipe_red",
+        "plant_green",
+        "plastic_white",
+        "prod_red",
+        "prod_yellow",
+        "screen_bezel",
+        "switch_grey",
+        "tactile_yellow",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 8.8, "y": 0.012, "z": -6.85, "yaw": 180.0, "tag": "check"}
+      ]
+    },
+    "water_pumps": {
+      "file": "models/water_pumps.glb",
+      "tris": 5792,
+      "size": [
+        12.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_indicator",
+        "EMIT_led_blue",
+        "EMIT_led_green",
+        "EMIT_screen",
+        "GLASS_case",
+        "concrete",
+        "concrete_floor",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_white",
+        "pipe_blue",
+        "pipe_red",
+        "plant_green",
+        "plastic_white",
+        "screen_bezel",
+        "switch_grey",
+        "tactile_yellow",
+        "tank_blue",
+        "wood_dark"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 7.9, "y": 0.01, "z": -4.6, "yaw": 0.0, "tag": "check"}
+      ]
+    },
+    "comms_room": {
+      "file": "models/comms_room.glb",
+      "tris": 5665,
+      "size": [
+        8.0,
+        3.7,
+        8.002
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_led_blue",
+        "EMIT_led_green",
+        "EMIT_screen",
+        "ceramic",
+        "grout",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "paint_white",
+        "pipe_red",
+        "plastic_white",
+        "prod_blue",
+        "prod_yellow",
+        "screen_bezel",
+        "switch_grey"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 2.5, "y": 0.152, "z": -5.45, "yaw": 180.0, "tag": "check"}
       ]
     },
     "fast_food": {

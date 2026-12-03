@@ -20,6 +20,8 @@ import * as emergencies from './emergencies';
 import * as hotels from './hotel';
 import * as functions from './functions';
 import * as tutorial from './tutorial';
+import * as utilities from './utilities';
+import { UTILITIES } from '../data/utilities';
 import { TUTORIAL } from '../data/tutorial';
 
 export interface Check {
@@ -92,6 +94,8 @@ export interface SaveData {
   /** Conference Room and Ballroom bookings (added with function rooms; older saves start fresh). */
   functions?: FunctionsState;
   tutorial?: TutorialState;
+  /** When shortages start to bite (towers from before utilities get a few days' grace). Absent on old saves. */
+  utilGrace?: number;
 }
 
 export class World {
@@ -125,6 +129,10 @@ export class World {
   tutorial?: TutorialState;
   /** When to check the goals next (not saved). */
   private tutorialT = 0;
+  /** Who supplies power, water and data to each floor (worked out after every build; not saved). */
+  util: utilities.UtilState = utilities.blank();
+  /** Shortages don't bite before this time (an old tower's grace period after utilities arrived). */
+  utilGrace = 0;
   /** Lobby and sky-lobby dirt, per floor. */
   hallDirt = new Map<number, number>();
   stats: DayStats[] = [];
@@ -822,6 +830,7 @@ export class World {
     for (const [id, b] of this.banks) if (!keep.has(id)) { b.dispose(this); this.banks.delete(id); }
     this.graph.build(this);
     this.staffGraph.build(this, true);
+    utilities.refresh(this);
     economy.refreshAccess(this);
     people.revalidateAgents(this);
     tutorial.update(this);
@@ -904,6 +913,7 @@ export class World {
       hotel: { ...this.hotel }, hkContract: { ...this.hkContract },
       functions: { ...this.functions, bookings: this.functions.bookings.map((b) => ({ ...b })) },
       tutorial: this.tutorial ? { ...this.tutorial, done: [...this.tutorial.done] } : undefined,
+      utilGrace: this.utilGrace,
     };
   }
 
@@ -937,6 +947,8 @@ export class World {
     w.hotel = d.hotel ? { ...hotels.freshState(), ...d.hotel } : hotels.freshState();
     if (d.hkContract) w.hkContract = { ...d.hkContract };
     w.tutorial = d.tutorial ? { ...d.tutorial, done: [...d.tutorial.done] } : undefined;
+    // towers from before utilities: a few days to build plant rooms before shortages bite
+    w.utilGrace = d.utilGrace ?? d.t + UTILITIES.GRACE_DAYS * DAY;
     w.functions = d.functions ? { ...functions.freshState(), ...d.functions, bookings: d.functions.bookings.map((b) => ({ ...b })) } : functions.freshState();
     if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);

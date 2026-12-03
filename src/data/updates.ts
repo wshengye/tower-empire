@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 10,
+    date: '3 Dec 2026',
+    title: 'Power, water and data',
+    items: [
+      'Every room now needs power, water and data. The city supplies floors up to 10F, for a daily utility bill.',
+      'New Build → Utilities tab: a Substation, Water Tanks & Pumps and a Comms Room. Each supplies a set amount to a band of floors around it, so tall towers need plant floors higher up.',
+      'Floors nobody supplies run short: tenants grumble and lifts slow down in a brownout. Nothing shuts down.',
+      'Views → Utilities shows who supplies each floor, and the city\'s bill. Inspect a plant room to see how much of it is in use.',
+      'Towers taller than 10 floors get 3 game days before shortages start to bite. 5★ now needs every floor on your own supply.',
+    ],
+  },
+  {
     id: 9,
     date: '3 Dec 2026',
     title: 'Getting started goals',

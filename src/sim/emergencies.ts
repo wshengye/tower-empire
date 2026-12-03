@@ -18,6 +18,7 @@ import * as business from './business';
 import * as cleaning from './cleaning';
 import * as incidents from './incidents';
 import * as people from './people';
+import * as utilities from './utilities';
 
 const T = BALANCE.TILE_M;
 /** Effects that last as long as the emergency does (taken off when it ends). */
@@ -320,7 +321,7 @@ function escalate(w: World, c: Crisis, crew: Crew) {
 export function update(w: World, dt: number) {
   const s = w.incidents;
   const power = s.crises.some((c) => c.kind === 'power') ? EMERGENCY.POWER_CUT_LIFT_SPEED : 1;
-  for (const b of w.banks.values()) b.power = power;
+  for (const b of w.banks.values()) b.power = Math.min(power, utilities.liftPower(w, b.tr.id));
   for (const c of [...s.crises]) step(w, c, dt);
   if (w.crewPids.size) homeward(w);
 }

@@ -20,6 +20,8 @@ export interface StarRequirement {
   review?: number;
   /** A hotel: a Front Desk and at least this many hotel rooms. */
   hotelRooms?: number;
+  /** Every floor's power, water and data from your own plant rooms (no city top-up, no shortages). */
+  utilities?: boolean;
   future?: boolean;
 }
 
@@ -69,7 +71,7 @@ export const STAR_RANKS: StarRank[] = [
       { label: 'Population 6,000', population: 6000 },
       { label: 'Visitors a day 1,500', visitorsPerDay: 1500 },
       { label: 'An event venue (Milestone 4)', future: true },
-      { label: 'Utility networks (Milestone 3)', future: true },
+      { label: 'Utility networks: all power, water and data from your own plant rooms', utilities: true },
       { label: 'Mystery shopper review 4★+', review: 4 },
     ],
   },

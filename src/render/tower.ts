@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALANCE } from '../data/balance';
 import { CREWS, type Crew } from '../data/emergencies';
-import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOperated, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isPlant, isHall, isHome, isHotelRoom, isOperated, isVenue, type RoomKind } from '../data/rooms';
 import * as functions from '../sim/functions';
 import { TRANSPORT } from '../data/transport';
 import { hash } from '../sim/rng';
@@ -25,11 +25,13 @@ import { RoomFx, roomMood, type RoomMood } from './roomfx';
 import { BuildFx } from './buildfx';
 import { CrisisFx } from './crisisfx';
 import * as emergencies from '../sim/emergencies';
+import * as utilities from '../sim/utilities';
+import { NETWORK_ORDER } from '../data/utilities';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
 
-export type Overlay = 'none' | 'satisfaction' | 'stress' | 'traffic' | 'noise' | 'dirt';
+export type Overlay = 'none' | 'satisfaction' | 'stress' | 'traffic' | 'noise' | 'dirt' | 'utilities';
 
 export interface View { cx: number; cy: number; halfW: number; halfH: number; dist: number; quality: 'low' | 'medium' | 'high' }
 
@@ -852,6 +854,24 @@ export class TowerView {
           const r = w.roomAt(level, x);
           if (r && isHall(r.kind) && !w.transportAt(level, x)) put(x * T + 0.02, (x + 1) * T - 0.02, level * F + 0.05, level * F + 0.9, 0.03, col);
         }
+      }
+    } else if (this.overlay === 'utilities') {
+      // green: your plant rooms cover it · amber: the city tops it up · red: short · blue: a plant room
+      for (const r of w.rooms.values()) {
+        if (isPlant(r.kind)) col.setRGB(0.29, 0.55, 0.94);
+        else {
+          const need = utilities.demandOf(r.kind);
+          let worst = 1, city = false;
+          NETWORK_ORDER.forEach((n, i) => {
+            if (need[i] <= 0) return;
+            worst = Math.min(worst, utilities.shareAt(w, n, r.level));
+            if ((w.util.nets[n].city.get(r.level) ?? 0) > 0.01) city = true;
+          });
+          if (worst < 0.999) heat(worst * 45, col);
+          else if (city) col.setRGB(0.9, 0.78, 0.18);
+          else col.setRGB(0.29, 0.8, 0.25);
+        }
+        put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + ROOM_H - 0.05, 0.03, col);
       }
     } else if (this.overlay === 'traffic') {
       for (const b of w.banks.values()) {

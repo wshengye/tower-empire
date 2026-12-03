@@ -62,9 +62,12 @@ export type RoomKind =
   | 'frontDesk'
   | 'linenRoom'
   | 'conferenceRoom'
-  | 'ballroom';
+  | 'ballroom'
+  | 'substation'
+  | 'waterPumps'
+  | 'commsRoom';
 
-export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit';
+export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
 
 /** Where a room may be built. */
 export type FloorRule =
@@ -443,6 +446,25 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'transit', asset: 'metro_station', tiles: 24, unlockStar: 3, floorRule: 'basement',
     cost: 60_000, upkeep: 150, rent: 0, capacity: 0, spend: 0.5, noise: 20, noiseSensitivity: 0, draw: 8, color: '#2fb3a3',
   },
+  // Plant rooms: power, water and data for a band of floors around them (see data/utilities.ts for supply and reach).
+  substation: {
+    kind: 'substation', name: 'Substation', group: 'Plant rooms',
+    blurb: 'Transformers and switchgear. Supplies 160 power a day to floors up to 25 above and 25 below it, cheaper than city power. Hums loudly.',
+    category: 'utility', asset: 'substation', tiles: 6, unlockStar: 1, floorRule: 'commercial',
+    cost: 6_000, upkeep: 22, rent: 0, capacity: 0, noise: 6, noiseSensitivity: 0, draw: 0, color: '#c9a227',
+  },
+  waterPumps: {
+    kind: 'waterPumps', name: 'Water Tanks & Pumps', group: 'Plant rooms',
+    blurb: 'Storage tanks and booster pumps. Supplies 120 water a day, pushing it up to 30 floors above and feeding 10 floors below. Noisy.',
+    category: 'utility', asset: 'water_pumps', tiles: 6, unlockStar: 1, floorRule: 'commercial',
+    cost: 5_000, upkeep: 16, rent: 0, capacity: 0, noise: 8, noiseSensitivity: 0, draw: 0, color: '#3d8fd6',
+  },
+  commsRoom: {
+    kind: 'commsRoom', name: 'Comms Room', group: 'Plant rooms',
+    blurb: 'Network switches and fibre. Supplies 140 data a day to floors up to 20 above and 20 below it. Offices hate slow internet.',
+    category: 'utility', asset: 'comms_room', tiles: 4, unlockStar: 1, floorRule: 'commercial',
+    cost: 5_000, upkeep: 14, rent: 0, capacity: 0, noise: 2, noiseSensitivity: 0, draw: 0, color: '#8a63d2',
+  },
 };
 
 export const ROOM_ORDER: RoomKind[] = [
@@ -454,6 +476,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'laundromat', 'janitor', 'maintenance', 'security', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
   'skyLobby', 'carPark', 'metro',
+  'substation', 'waterPumps', 'commsRoom',
 ];
 
 /** Shops, cafés, restaurants, gyms, cinemas …: anything with opening hours that customers visit. */
@@ -469,5 +492,7 @@ export const isHotelRoom = (k: RoomKind) => k === 'hotelStandard' || k === 'hote
 export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === 'ballroom';
 /** Rooms the tower runs itself (no tenants, never for lease). */
 /** Back-of-house rooms: only staff need to get there, so a Service Lift alone is enough to reach them. */
-export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security';
-export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || ROOMS[k].category === 'hotel';
+export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security' || isPlant(k);
+/** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts). */
+export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

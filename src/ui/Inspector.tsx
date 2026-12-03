@@ -1,5 +1,6 @@
 import { BALANCE } from '../data/balance';
-import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isPlant, isTenantRoom, isVenue } from '../data/rooms';
+import { PlantSection } from './UtilitiesView';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, MIN } from '../sim/time';
@@ -43,7 +44,9 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const hotelRoom = isHotelRoom(r.kind);
   const fnRoom = isFunctionRoom(r.kind);
   const event = fnRoom ? functions.current(w, r) : undefined;
-  const status = r.noAccess && !isHall(r.kind) ? { t: 'No access', c: 'bad' }
+  // plant rooms work whether or not anyone can walk to them
+  const blocked = r.noAccess && !isHall(r.kind) && !isPlant(r.kind);
+  const status = blocked ? { t: 'No access', c: 'bad' }
     : crisis ? { t: emergencies.defOf(crisis.kind).title.replace(/!$/, ''), c: 'bad' }
     : hotelRoom ? hotelPill(r)
     : fnRoom ? functionPill(w, r)
@@ -72,7 +75,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         </div>
         <span class={`pill ${status.c}`}>{status.t}</span>
       </div>
-      {r.noAccess && !isHall(r.kind) && <div class="callout bad">No route from the street. Connect this floor to the lobby with stairs or a lift.</div>}
+      {blocked && <div class="callout bad">No route from the street. Connect this floor to the lobby with stairs or a lift.</div>}
       <CrisisCallout w={w} r={r} />
       <BusinessSection w={w} r={r} />
       {run && <RunTabs w={w} r={r} />}
@@ -92,6 +95,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {fnRoom && <FunctionRoomSection w={w} r={r} />}
       {(r.kind === 'janitor' || r.kind === 'linenRoom') && <JanitorSection w={w} r={r} />}
       {(r.kind === 'maintenance' || r.kind === 'security') && <CrewRoomSection w={w} r={r} />}
+      {isPlant(r.kind) && <PlantSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
         {now && <div><span>Right now</span><b>{now}</b></div>}

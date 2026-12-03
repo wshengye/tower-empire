@@ -22,6 +22,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'food', label: 'Food' },
   { id: 'retail', label: 'Retail' },
   { id: 'services', label: 'Services' },
+  { id: 'utility', label: 'Utilities' },
   { id: 'leisure', label: 'Leisure' },
   { id: 'transit', label: 'Arrivals' },
 ];

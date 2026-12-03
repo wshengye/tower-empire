@@ -9,6 +9,7 @@ import { CLEANING } from '../data/cleaning';
 import { HOTEL } from '../data/hotel';
 import { DAY, HOUR } from './time';
 import type { World } from './world';
+import * as utilities from './utilities';
 import * as people from './people';
 import * as economy from './economy';
 import * as business from './business';
@@ -49,6 +50,8 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
     const def = TRANSPORT[tr.kind];
     expenses += def.upkeep * (def.isLift ? tr.cars : 1) * days;
   }
+  // the city's utility bill
+  expenses += utilities.cityBill(w) * days;
   // cleaners keep working their shifts
   for (const c of w.cleaners.values()) expenses += c.wage * 8 * days;
   expenses += w.contract.count * CLEANING.CONTRACT_RATE * 8 * days;
