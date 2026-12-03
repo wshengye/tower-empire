@@ -1,6 +1,6 @@
 import { BALANCE } from '../data/balance';
 import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isPlant, isTenantRoom, isVenue } from '../data/rooms';
-import { PlantSection, WasteSection } from './UtilitiesView';
+import { GeneratorSection, PlantSection, WasteSection } from './UtilitiesView';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, MIN } from '../sim/time';
@@ -97,6 +97,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {(r.kind === 'maintenance' || r.kind === 'security') && <CrewRoomSection w={w} r={r} />}
       {isPlant(r.kind) && <PlantSection w={w} r={r} />}
       {r.kind === 'binStore' && <WasteSection w={w} />}
+      {r.kind === 'generator' && <GeneratorSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
         {now && <div><span>Right now</span><b>{now}</b></div>}

@@ -42,6 +42,27 @@ export function PlantSection({ w, r }: { w: World; r: Room }) {
   );
 }
 
+/** A Backup Generator's panel: the floors it reaches and the lifts it keeps going in a power cut. */
+export function GeneratorSection({ w, r }: { w: World; r: Room }) {
+  useGame(['tick', 'world']);
+  const g = utilities.generatorInfo(w, r);
+  const lo = Math.max(g.lo, lowest(w));
+  return (
+    <section>
+      <h4>Backup power</h4>
+      <ul class="breakdown">
+        <li><span>Keeps going in a power cut</span><b>{g.lifts} lift{g.lifts === 1 ? '' : 's'} ({g.cars} of {UTILITIES.GENERATOR.CARS} cars)</b></li>
+        <li><span>Reaches</span><b>{levelName(lo)} – {levelName(g.hi)}</b></li>
+        <li><span>Power-cut risk</span><b>{utilities.cutRisk(w).why}</b></li>
+      </ul>
+      <p class="small muted">
+        When the power fails it starts by itself, so these lifts keep full speed instead of crawling on batteries. It doesn't supply power day to day.
+        {g.outOfReach ? ` ${g.outOfReach} lift${g.outOfReach === 1 ? ' isn\'t' : 's aren\'t'} backed up: out of reach, or this generator's cars are all taken.` : ''}
+      </p>
+    </section>
+  );
+}
+
 /** A Bin Store's panel: how full the tower's bins are, what the tower makes, and when the truck comes. */
 export function WasteSection({ w }: { w: World }) {
   useGame(['tick']);
@@ -87,6 +108,10 @@ export function UtilitySummary({ w }: { w: World }) {
             </li>
           );
         })}
+        <li>
+          <span>Power cuts</span>
+          <b class={utilities.cutRisk(w).mul > 1 ? 'neg' : ''}>{utilities.cutRisk(w).why}</b>
+        </li>
         <li>
           <span><i class="sw" style={{ background: '#5f9e63' }} /> Rubbish</span>
           <b class={waste.expected(w) > waste.capacity(w) + 0.5 ? 'neg' : ''}>

@@ -9,7 +9,7 @@
  * over, a message says what happened and what it cost.
  */
 import { BALANCE } from '../data/balance';
-import { CREWS, EMERGENCY, EMERGENCY_DEFS, type Crew, type CrisisKind, type CrisisOutcome, type EmergencyDef } from '../data/emergencies';
+import { CREWS, EMERGENCY, EMERGENCY_DEFS, type Crew, type CrisisKind, type CrisisOutcome, type EmergencyDef, POWER_CUT_TEXT } from '../data/emergencies';
 import { ROOMS, isHall, isTenantRoom, isVenue, type RoomKind } from '../data/rooms';
 import { DAY, HOUR, MIN, durationText, hourOf } from './time';
 import type { Crisis, Mod, PendingEvent, Person, Room } from './types';
@@ -151,6 +151,19 @@ function fill(text: string, w: World, c: Crisis): string {
 }
 
 // ───────────────────────── starting one ─────────────────────────
+/** How often this emergency is picked: power cuts come more or less often with the state of the power supply. */
+export function crisisWeight(w: World, def: EmergencyDef): number {
+  return def.id === 'power' ? def.weight * utilities.cutRisk(w).mul : def.weight;
+}
+
+/** The power cut card: what tripped, and whether a Backup Generator kept the lifts going. */
+function powerCutText(w: World, text: string): string {
+  const cause = utilities.cutRisk(w).mul > 1 ? POWER_CUT_TEXT.overload : POWER_CUT_TEXT.fault;
+  const { backed, lifts } = utilities.liftsBacked(w);
+  const liftLine = !lifts ? '' : !backed ? POWER_CUT_TEXT.crawl : backed >= lifts ? POWER_CUT_TEXT.backedAll : POWER_CUT_TEXT.backedSome.replace('{n}', String(backed)).replace('{m}', String(lifts));
+  return text.replace('{cause}', cause).replace('{lifts}', liftLine).trim();
+}
+
 /** Each game hour: start an emergency if one's due and nothing else is going on. */
 export function hourly(w: World) {
   const s = w.incidents;
@@ -168,7 +181,7 @@ export function start(w: World, only?: CrisisKind): boolean {
     if (only ? def.id !== only : h < def.hours[0] || h >= def.hours[1]) continue;
     if (!meetsMin(w, def)) continue;
     const spot = findSpot(w, def);
-    if (spot) options.push({ v: { def, spot }, wt: def.weight });
+    if (spot) options.push({ v: { def, spot }, wt: crisisWeight(w, def) });
   }
   const got = incidents.weighted(w, options);
   if (!got) { if (!only) s.crisisT = w.t + 6 * HOUR; return false; }
@@ -185,6 +198,7 @@ export function start(w: World, only?: CrisisKind): boolean {
     car.v = 0;
     text += c.trapped ? ` ${c.trapped === 1 ? 'One person is' : `${c.trapped} people are`} trapped inside.` : ' Nobody\'s inside, but it\'s out of service until it\'s fixed.';
   }
+  if (c.kind === 'power') text = powerCutText(w, text);
   // the options: call-out services and free ones always; your own team only if you have their room
   const choices: PendingEvent['choices'] = [];
   let tip: string | undefined;
@@ -320,8 +334,12 @@ function escalate(w: World, c: Crisis, crew: Crew) {
 /** Every sim step: lifts, damage, crews arriving and finishing, and responders heading home. */
 export function update(w: World, dt: number) {
   const s = w.incidents;
-  const power = s.crises.some((c) => c.kind === 'power') ? EMERGENCY.POWER_CUT_LIFT_SPEED : 1;
-  for (const b of w.banks.values()) b.power = Math.min(power, utilities.liftPower(w, b.tr.id));
+  const cut = s.crises.some((c) => c.kind === 'power');
+  for (const b of w.banks.values()) {
+    // in a power cut, lifts crawl on batteries unless a Backup Generator keeps them going
+    const power = cut && !w.util.backup.has(b.tr.id) ? EMERGENCY.POWER_CUT_LIFT_SPEED : 1;
+    b.power = Math.min(power, utilities.liftPower(w, b.tr.id));
+  }
   for (const c of [...s.crises]) step(w, c, dt);
   if (w.crewPids.size) homeward(w);
 }

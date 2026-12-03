@@ -6,6 +6,8 @@ import * as economy from './economy';
 import { catchUp } from './offline';
 import { NETWORKS, PLANTS, UTILITIES } from '../data/utilities';
 import { STAR_RANKS } from '../data/stars';
+import { EMERGENCY, EMERGENCY_DEFS, POWER_CUT_TEXT } from '../data/emergencies';
+import * as emergencies from './emergencies';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
 
@@ -116,5 +118,69 @@ describe('utilities', () => {
     ok(w.placeRoom('substation', 11, 24)); ok(w.placeRoom('commsRoom', 11, 30));
     const s = economy.reqStatus(w, req);
     expect(s.met, s.text).toBe(true);
+  });
+});
+
+describe('power cuts and backup generators', () => {
+  it('power cuts are likelier when floors run short, rarer on your own supply', () => {
+    const def = EMERGENCY_DEFS.find((d) => d.id === 'power')!;
+    const short = tower();
+    expect(utilities.cutRisk(short).mul).toBeGreaterThan(1);
+    expect(utilities.cutRisk(short).why).toMatch(/running short/);
+    expect(emergencies.crisisWeight(short, def)).toBeGreaterThan(def.weight);
+    // the card blames the overload
+    for (const r of short.rooms.values()) if (r.kind === 'office') r.status = 'occupied';
+    short.t = Math.floor(short.t / DAY) * DAY + 13 * (DAY / 24);
+    expect(emergencies.start(short, 'power')).toBe(true);
+    expect(short.incidents.pending!.text).toContain(POWER_CUT_TEXT.overload);
+    expect(short.incidents.pending!.text).toContain(POWER_CUT_TEXT.crawl);
+    // one Substation in the middle covers every floor with room to spare: cuts are rarer
+    const own = tower();
+    ok(own.placeRoom('substation', 7, 24));
+    expect(utilities.cutRisk(own).mul).toBe(UTILITIES.CUT_RISK.SELF);
+    expect(emergencies.crisisWeight(own, def)).toBeCloseTo(def.weight * UTILITIES.CUT_RISK.SELF, 6);
+  });
+
+  it('a Substation running flat out makes cuts likelier', () => {
+    const w = tower(true); // needs more power than one Substation gives
+    ok(w.placeRoom('substation', 12, 24));
+    expect(utilities.shortFloors(w, 'power')).toBe('');
+    expect(utilities.cutRisk(w).mul).toBeCloseTo(UTILITIES.CUT_RISK.FLAT_OUT, 6);
+    expect(utilities.cutRisk(w).why).toMatch(/flat out/);
+  });
+
+  it('old towers in their grace period get no extra cuts', () => {
+    const w = tower();
+    const save = JSON.parse(JSON.stringify(w.toSave()));
+    delete save.utilGrace;
+    expect(utilities.cutRisk(World.fromSave(save)).mul).toBe(1);
+  });
+
+  it('a Backup Generator keeps the lifts it reaches at full speed in a power cut', () => {
+    const w = tower();
+    w.stars = 2;
+    ok(w.placeTransport('liftStd', 26, 0, 14, 1));
+    ok(w.placeRoom('generator', 13, 30));
+    // both lifts are in reach (13F ± 30) and use 2 of its 8 cars
+    expect(utilities.liftsBacked(w)).toEqual({ backed: 2, lifts: 2 });
+    const info = utilities.generatorInfo(w, w.roomAt(13, 30)!);
+    expect(info).toMatchObject({ lifts: 2, cars: 2, outOfReach: 0 });
+    for (const r of w.rooms.values()) if (r.kind === 'office') r.status = 'occupied';
+    w.t = Math.floor(w.t / DAY) * DAY + 13 * (DAY / 24);
+    expect(emergencies.start(w, 'power')).toBe(true);
+    expect(w.incidents.pending!.text).toContain(POWER_CUT_TEXT.backedAll);
+    w.advance(0.1);
+    for (const b of w.banks.values()) expect(b.power).toBeGreaterThan(EMERGENCY.POWER_CUT_LIFT_SPEED);
+  });
+
+  it('a generator only backs lifts whose whole shaft it reaches, up to its car limit', () => {
+    const w = tower();
+    w.stars = 2;
+    ok(w.placeTransport('liftStd', 26, 0, 14, 7)); // 7 more cars: 8 in all, the generator's limit is 8
+    ok(w.placeRoom('generator', 13, 60));
+    expect(utilities.liftsBacked(w)).toEqual({ backed: 2, lifts: 2 });
+    ok(w.placeTransport('liftStd', 66, 0, 3, 1)); // a 9th car: no room left on this generator
+    expect(utilities.liftsBacked(w)).toEqual({ backed: 2, lifts: 3 });
+    expect(utilities.generatorInfo(w, w.roomAt(13, 60)!).outOfReach).toBe(1);
   });
 });

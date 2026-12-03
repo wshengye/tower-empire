@@ -51,7 +51,7 @@ NEW_ROOMS = {
     "curry_house": 8, "trattoria": 8, "sushi_bar": 6, "steakhouse": 10, "korean_bbq": 10,
     "hotel_standard": 4, "hotel_twin": 6, "hotel_suite": 10, "front_desk": 6, "linen_room": 2,
     "conference_room": 8, "ballroom": 20,
-    "substation": 6, "water_pumps": 6, "comms_room": 4, "bin_store": 3,
+    "substation": 6, "water_pumps": 6, "comms_room": 4, "bin_store": 3, "generator_room": 4,
     "convenience": 3, "pharmacy": 4, "bookshop": 4, "florist": 2, "electronics": 6, "supermarket": 12,
     "gym": 8, "salon": 4, "clinic": 6, "laundromat": 3, "daycare": 8, "spa": 8,
     "cinema": 16, "arcade": 6, "karaoke": 6, "rooftop_bar": 10,

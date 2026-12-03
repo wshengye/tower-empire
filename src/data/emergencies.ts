@@ -41,6 +41,15 @@ export const EMERGENCY = {
 
 export type CrisisKind = 'fire' | 'lift' | 'pipe' | 'power' | 'trouble';
 
+/** The power cut card's {cause} and {lifts}: what tripped, and whether a Backup Generator kept the lifts going. */
+export const POWER_CUT_TEXT = {
+  fault: 'The power\'s gone out across the tower: a fault in the main switchboard.',
+  overload: 'The power\'s gone out across the tower: it was drawing more than its supply could give, and the main breaker tripped.',
+  crawl: 'Lifts are crawling on backup batteries.',
+  backedAll: 'Your Backup Generator kicked in, so every lift is still running at full speed.',
+  backedSome: 'Your Backup Generator kicked in: {n} of {m} lifts are still running at full speed; the rest are crawling on batteries.',
+};
+
 export type Crew = 'brigade' | 'liftEngineer' | 'plumber' | 'electrician' | 'guards' | 'police' | 'maintenance' | 'security';
 
 export interface CrewDef {
@@ -215,7 +224,7 @@ export const EMERGENCY_DEFS: EmergencyDef[] = [
   },
   {
     id: 'power', emoji: '⚡', title: 'Power cut', where: 'tower', hours: [7, 22], weight: 0.8, min: { tenants: 6 },
-    text: 'The power\'s gone out across the tower: a fault in the main switchboard. Lifts are crawling on backup batteries, shops and venues have shut, and the lights are on emergency power.',
+    text: '{cause} Shops and venues have shut, and the lights are on emergency power. {lifts}',
     hazard: { closes: true, everyone: -10 },
     responses: [
       {

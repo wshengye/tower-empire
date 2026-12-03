@@ -418,6 +418,7 @@ export class TowerView {
       const def = ROOMS[r.kind];
       let mood = roomMood(r, h, isVenue(r.kind) && r.status !== 'vacant' ? business.isOpenNow(w, r, h) : undefined);
       if (hit.has(r.id)) mood = { ...mood, light: 1, sign: null, shutter: 0 };
+      else if (this.powerCut && r.kind === 'generator') mood = { ...mood, light: 1 }; // it's running
       else if (this.powerCut) mood = { ...mood, light: Math.min(mood.light, 0.08), sleeping: false };
       if (!isHall(r.kind)) moods.push({ r, mood });
       let asset = def.asset;

@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 12,
+    date: '3 Dec 2026',
+    title: 'Power cuts and backup generators',
+    items: [
+      'Power cuts now depend on your supply: likelier when floors run short of power or a Substation runs flat out, rarer when every floor is on your own supply.',
+      'New Backup Generator (Build → Utilities, ★2). In a power cut it keeps up to 8 lift cars within 30 floors running at full speed instead of crawling on batteries.',
+      'Views → Utilities shows your power-cut risk and why. Inspect a generator to see which lifts it covers.',
+    ],
+  },
+  {
     id: 11,
     date: '3 Dec 2026',
     title: 'Rubbish and the morning truck',

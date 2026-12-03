@@ -132,6 +132,7 @@ ASSETS = {
     "water_pumps":     A("rooms_utility.water_pumps", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "comms_room":      A("rooms_utility.comms_room", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "bin_store":       A("rooms_utility.bin_store", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "generator_room":  A("rooms_utility.generator_room", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "fast_food":       A("rooms_food.fast_food", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "fine_dining":     A("rooms_food.fine_dining", "room", 15000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
     "bar":             A("rooms_food.bar", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),

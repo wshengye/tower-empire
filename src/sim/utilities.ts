@@ -8,6 +8,11 @@
  *      rest, each from the bottom up. Each floor takes from the plant rooms that reach it, the one
  *      whose reach ends soonest first, so plants with long reach save capacity for far floors.
  *   3. What's left is bought from the city on floors within its reach; above that it's a shortage.
+ *   4. Backup Generators claim the lifts they can keep going in a power cut (whole shaft in reach,
+ *      up to their car limit), oldest lift first.
+ *
+ * Power cuts themselves are emergencies (sim/emergencies.ts); `cutRisk` says how much likelier the
+ * supply makes them, and `backup` which lifts keep full speed when one happens.
  */
 import { NETWORKS, NETWORK_ORDER, PLANTS, UTILITIES, type Network, type PlantDef } from '../data/utilities';
 import { ROOMS, isOffice, isPlant, type RoomKind } from '../data/rooms';
@@ -31,10 +36,12 @@ export interface UtilState {
   nets: Record<Network, NetState>;
   /** Lift speed share in a brownout, by transport id (1 = full speed). */
   liftPower: Map<number, number>;
+  /** Lifts a Backup Generator keeps going in a power cut: transport id → generator room id. */
+  backup: Map<number, number>;
 }
 
 /** Nothing built yet. */
-export const blank = (): UtilState => ({ nets: { power: empty(), water: empty(), data: empty() }, liftPower: new Map() });
+export const blank = (): UtilState => ({ nets: { power: empty(), water: empty(), data: empty() }, liftPower: new Map(), backup: new Map() });
 const empty = (): NetState => ({ demand: new Map(), own: new Map(), city: new Map(), short: new Map(), load: new Map(), totals: { demand: 0, own: 0, city: 0, short: 0, capacity: 0 } });
 const add = (m: Map<number, number>, k: number, v: number) => m.set(k, (m.get(k) ?? 0) + v);
 
@@ -103,7 +110,16 @@ export function refresh(w: World) {
     const avg = k ? s / k : 1;
     liftPower.set(tr.id, 1 - (1 - avg) * (1 - UTILITIES.BROWNOUT_LIFT));
   }
-  w.util = { nets, liftPower };
+  // generators: each lift whose whole shaft one reaches, while it has cars to spare (oldest lift first)
+  const G = UTILITIES.GENERATOR;
+  const gens = [...w.rooms.values()].filter((r) => r.kind === 'generator').map((r) => ({ id: r.id, lo: r.level - G.DOWN, hi: r.level + G.UP, left: G.CARS }));
+  const backup = new Map<number, number>();
+  const lifts = [...w.transports.values()].filter((t) => TRANSPORT[t.kind].isLift).sort((a, b) => a.id - b.id);
+  for (const tr of lifts) {
+    const g = gens.find((x) => x.lo <= tr.bottom && tr.top <= x.hi && x.left >= tr.cars);
+    if (g) { g.left -= tr.cars; backup.set(tr.id, g.id); }
+  }
+  w.util = { nets, liftPower, backup };
 }
 
 /** Share of a floor's demand that's met (by you or the city), 0–1. */
@@ -160,6 +176,50 @@ export function selfSufficient(w: World): { met: boolean; progress: number; text
   }
   const progress = need > 0 ? own / need : 0;
   return { met: need > 0 && !missing.length, progress, text: missing.length ? `${Math.round(progress * 100)}% own supply · short on ${missing.join(', ')}` : 'All your own' };
+}
+
+/**
+ * How much likelier a power cut is than usual (× its chance), and why, from the state of the supply:
+ * floors running short make cuts likelier, a Substation running flat out more so, and every floor on
+ * your own supply makes them rarer. During an old tower's grace period it's never worse than usual.
+ */
+export function cutRisk(w: World): { mul: number; why: string } {
+  const p = w.util.nets.power.totals, R = UTILITIES.CUT_RISK;
+  if (p.demand < 0.01) return { mul: 1, why: 'Normal' };
+  let mul = 1, why = 'Normal';
+  if (p.short > 0.01) {
+    mul = 1 + (R.SHORT_MAX - 1) * Math.min(1, (p.short / p.demand) * 3);
+    why = `Higher: floors running short of power (${shortFloors(w, 'power')})`;
+  } else if (p.city < 0.01) {
+    mul = R.SELF;
+    why = 'Lower: every floor is on your own supply';
+  }
+  const flat = [...w.rooms.values()].some((r) => r.kind === 'substation' && (w.util.nets.power.load.get(r.id) ?? 0) >= PLANTS.substation!.supply * R.FLAT_OUT_LOAD);
+  if (flat) {
+    mul *= R.FLAT_OUT;
+    why = mul > 1 ? (p.short > 0.01 ? `${why}, and a Substation running flat out` : 'Higher: a Substation is running flat out') : `${why}, though a Substation is running flat out`;
+  }
+  if (inGrace(w) && mul > 1) return { mul: 1, why: 'Normal (for now: your tower is still in its grace period)' };
+  return { mul, why };
+}
+
+/** Lifts in the tower, and how many a Backup Generator keeps going in a power cut. */
+export function liftsBacked(w: World): { backed: number; lifts: number } {
+  let lifts = 0;
+  for (const t of w.transports.values()) if (TRANSPORT[t.kind].isLift) lifts++;
+  return { backed: w.util.backup.size, lifts };
+}
+
+/** A Backup Generator's job, for the inspector: the floors it reaches and the lifts and cars it backs. */
+export function generatorInfo(w: World, r: Room): { lo: number; hi: number; lifts: number; cars: number; outOfReach: number } {
+  const G = UTILITIES.GENERATOR;
+  let lifts = 0, cars = 0, outOfReach = 0;
+  for (const [trId, gid] of w.util.backup) {
+    if (gid !== r.id) continue;
+    lifts++; cars += w.transports.get(trId)?.cars ?? 0;
+  }
+  for (const t of w.transports.values()) if (TRANSPORT[t.kind].isLift && !w.util.backup.has(t.id)) outOfReach++;
+  return { lo: r.level - G.DOWN, hi: r.level + G.UP, lifts, cars, outOfReach };
 }
 
 /** One advisor line a day while anything runs short (or the grace period is ending). */

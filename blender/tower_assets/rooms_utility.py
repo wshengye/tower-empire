@@ -370,3 +370,70 @@ def bin_store(b):
     for y in (2.0, 5.4):
         linear_light(b, 0.6, W - 0.6, y)
     b.anchor("stand", 3.0, 2.2, 0.0, facing=180, tag="check")
+
+
+# =====================================================================
+# Backup Generator (4 tiles, 8 m): a diesel set that keeps the lifts going in a power cut
+# =====================================================================
+R("gen_yellow", "#D39B22", 0.45, metal=0.3)
+R("acoustic", "#3B4046", 0.95)
+
+
+def generator_room(b):
+    W = 8.0
+    shell(b, W, floor="concrete_floor", wall="paint_grey", skirting="metal_black")
+    # acoustic panels on the back wall
+    for k in range(6):
+        for j in range(2):
+            x = 1.6 + k * 0.95
+            z = 0.9 + j * 1.15
+            b.box("acoustic", x, BACK - 0.05, z, x + 0.85, BACK, z + 1.05, bevel=0.01)
+    # the set on its skid: radiator (left), engine, alternator (right)
+    b.box("metal_dark", 1.0, 2.5, 0.0, 5.7, 4.7, 0.22, bevel=0.01)
+    b.box("metal_black", 1.0, 2.5, 0.0, 1.1, 4.7, 0.25, bevel=0)
+    # radiator with a grille and a round fan guard
+    b.box("gen_yellow", 1.05, 2.6, 0.22, 1.5, 4.6, 2.05, bevel=0.02)
+    for k in range(12):
+        z = 0.45 + k * 0.13
+        b.box("metal_black", 1.03, 2.75, z, 1.05, 4.45, z + 0.06, bevel=0)
+    b.cyl("metal_black", 1.0, 3.6, 1.15, 0.7, 0.04, n=20, axis="x")
+    # engine block, cylinder head and a row of injector covers
+    b.box("gen_yellow", 1.5, 2.85, 0.22, 3.7, 4.35, 1.45, bevel=0.04)
+    b.box("gen_yellow", 1.7, 3.1, 1.45, 3.5, 4.1, 1.75, bevel=0.03)
+    for k in range(6):
+        b.box("metal_dark", 1.8 + k * 0.28, 3.3, 1.75, 1.98 + k * 0.28, 3.9, 1.83, bevel=0.01)
+    b.box("metal_brushed", 1.6, 2.8, 0.5, 3.6, 2.85, 0.6, bevel=0)                    # oil sump rail
+    # alternator: a big drum, and its control box on top
+    b.cyl("gen_yellow", 3.7, 3.6, 1.0, 0.68, 1.6, n=20, axis="x")
+    b.cyl("metal_dark", 5.3, 3.6, 1.0, 0.6, 0.1, n=20, axis="x")
+    b.box("metal_dark", 3.9, 3.0, 0.22, 5.2, 4.2, 0.4, bevel=0.01)
+    b.box("switch_grey", 4.0, 2.95, 1.7, 5.0, 3.6, 2.35, bevel=0.015)
+    b.box("EMIT_screen", 4.2, 2.94, 2.0, 4.6, 2.95, 2.25, bevel=0)
+    b.box("EMIT_led_green", 4.7, 2.94, 2.15, 4.78, 2.95, 2.23, bevel=0)
+    b.box("prod_red", 4.85, 2.93, 2.05, 4.95, 2.95, 2.15, bevel=0)                    # emergency stop
+    # starter batteries on the skid
+    for k in range(2):
+        b.box("plastic_dark", 4.0 + k * 0.5, 4.3, 0.22, 4.4 + k * 0.5, 4.6, 0.5, bevel=0.01)
+    # exhaust: up from the engine to a silencer under the ceiling, out through the back wall
+    b.rod("metal_brushed", (2.6, 3.6, 1.83), (2.6, 3.6, CEIL - 0.6), 0.09, n=10)
+    b.cyl("metal_brushed", 2.0, 3.6, CEIL - 0.6, 0.28, 2.6, n=16, axis="y")
+    b.rod("metal_brushed", (2.0, 6.2, CEIL - 0.6), (2.0, BACK, CEIL - 0.6), 0.09, n=10)
+    # day tank in a bund on the right, with a fuel line to the engine
+    b.box("metal_dark", 6.0, 5.3, 0.0, W - WALL - 0.1, BACK - 0.1, 0.25, bevel=0.01)
+    b.box("pipe_red", 6.1, 5.45, 0.25, W - WALL - 0.2, BACK - 0.25, 1.35, bevel=0.04)
+    b.box("prod_white", 6.4, 5.44, 0.8, 7.2, 5.45, 1.05, bevel=0)                       # label
+    b.rod("metal_black", (6.1, 5.6, 0.4), (3.0, 4.35, 0.4), 0.025, n=6)
+    # transfer switch cabinet on the back wall (it starts the set when the mains drop)
+    b.box("switch_grey", 0.3, BACK - 0.55, 0.0, 1.3, BACK - 0.05, 2.1, bevel=0.015)
+    b.box("metal_dark", 0.35, BACK - 0.56, 0.1, 0.8, BACK - 0.55, 2.0, bevel=0)
+    for k in range(3):
+        b.box("EMIT_led_green" if k == 0 else "EMIT_led_blue", 0.95, BACK - 0.56, 1.7 - k * 0.12, 1.05, BACK - 0.55, 1.76 - k * 0.12, bevel=0)
+    _cable_tray(b, 1.0, 6.5, BACK - 0.6, CEIL - 0.35)
+    # floor marking around the skid, an extinguisher, and a warning sign
+    _hazard_line(b, 0.8, 5.9, 2.25)
+    b.cyl("prod_red", 6.3, 1.3, 0.0, 0.1, 0.55, n=12)
+    b.box("metal_black", 6.26, 1.26, 0.55, 6.34, 1.34, 0.65, bevel=0)
+    _sign(b, 5.3, BACK - 0.01, 2.6)
+    for y in (2.0, 5.4):
+        linear_light(b, 0.6, W - 0.6, y)
+    b.anchor("stand", 6.5, 2.6, 0.0, facing=180, tag="check")

@@ -66,6 +66,7 @@ export type RoomKind =
   | 'substation'
   | 'waterPumps'
   | 'commsRoom'
+  | 'generator'
   | 'binStore';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
@@ -467,6 +468,12 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'utility', asset: 'comms_room', tiles: 4, unlockStar: 1, floorRule: 'commercial',
     cost: 5_000, upkeep: 14, rent: 0, capacity: 0, noise: 2, noiseSensitivity: 0, draw: 0, color: '#8a63d2',
   },
+  generator: {
+    kind: 'generator', name: 'Backup Generator', group: 'Plant rooms',
+    blurb: 'A diesel generator that starts by itself when the power fails. In a power cut it keeps up to 8 lift cars running at full speed, for lifts within 30 floors of it. It doesn\'t supply power day to day. Very loud.',
+    category: 'utility', asset: 'generator_room', tiles: 4, unlockStar: 2, floorRule: 'commercial',
+    cost: 7_000, upkeep: 12, rent: 0, capacity: 0, noise: 10, noiseSensitivity: 0, draw: 0, color: '#d39b22',
+  },
   // Rubbish (see data/waste.ts): where bags wait for the collection truck each morning.
   binStore: {
     kind: 'binStore', name: 'Bin Store', group: 'Rubbish',
@@ -485,7 +492,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'laundromat', 'janitor', 'maintenance', 'security', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
   'skyLobby', 'carPark', 'metro',
-  'substation', 'waterPumps', 'commsRoom', 'binStore',
+  'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore',
 ];
 
 /** Shops, cafés, restaurants, gyms, cinemas …: anything with opening hours that customers visit. */

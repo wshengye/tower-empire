@@ -11,6 +11,10 @@
  *     but only up to `CITY_REACH` floors above the street (and every basement). Above that, uncovered
  *     floors run short.
  *   • Running short is gentle: grumbling tenants, and slower lifts in a brownout. Nothing shuts down.
+ *   • Power cuts (an emergency card) come more often when floors run short of power or a Substation
+ *     runs flat out, and less often when every floor is on your own supply (`CUT_RISK`).
+ *   • A Backup Generator doesn't supply power day to day. In a power cut it keeps the lifts in its
+ *     reach running at full speed (`GENERATOR`), instead of crawling on batteries.
  *
  * Units are "a tile's worth": an office tile needs 1 power, 0.3 water and 1 data a day.
  */
@@ -95,4 +99,16 @@ export const UTILITIES = {
   BROWNOUT_LIFT: 0.7,
   /** Towers built before utilities existed get this many game days before shortages start to bite. */
   GRACE_DAYS: 3,
+  /** How likely a power cut is, compared with usual, by the state of your power supply. */
+  CUT_RISK: {
+    /** Every floor on your own supply: half as likely. */
+    SELF: 0.5,
+    /** Floors running short: up to this many times as likely (at a third of demand short, or more). */
+    SHORT_MAX: 3,
+    /** A Substation running at FLAT_OUT_LOAD or more of its supply: this much more likely on top. */
+    FLAT_OUT: 1.5,
+    FLAT_OUT_LOAD: 0.95,
+  },
+  /** A Backup Generator (data in rooms.ts: generator): lift cars it can keep going, and floors it reaches each way. */
+  GENERATOR: { CARS: 8, UP: 30, DOWN: 30 },
 };

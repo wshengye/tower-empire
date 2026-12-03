@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T02:55:07+00:00",
+  "generated": "2026-12-03T03:05:16+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -1847,6 +1847,39 @@
       ],
       "anchors": [
         {"type": "stand", "x": 3.0, "y": 0.01, "z": -2.2, "yaw": 180.0, "tag": "check"}
+      ]
+    },
+    "generator_room": {
+      "file": "models/generator_room.glb",
+      "tris": 2609,
+      "size": [
+        8.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_led_blue",
+        "EMIT_led_green",
+        "EMIT_screen",
+        "acoustic",
+        "concrete_floor",
+        "gen_yellow",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "paint_white",
+        "pipe_red",
+        "prod_red",
+        "prod_white",
+        "prod_yellow",
+        "screen_bezel",
+        "switch_grey",
+        "tactile_yellow"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 6.5, "y": 0.01, "z": -2.6, "yaw": 180.0, "tag": "check"}
       ]
     },
     "fast_food": {
