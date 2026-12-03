@@ -5,11 +5,13 @@
 import { BALANCE } from './data/balance';
 import { ROOMS, isHall, type RoomKind } from './data/rooms';
 import { TRANSPORT, type TransportKind } from './data/transport';
-import { World, levelName, type Check, type SaveData } from './sim/world';
+import { World, levelName, type Check, type FloorPlan, type SaveData } from './sim/world';
 import type { Article } from './sim/types';
 import * as reviews from './sim/reviews';
 import * as incidents from './sim/incidents';
 import { catchUp, type AwayReport } from './sim/offline';
+import * as updates from './updates';
+import type { Update } from './data/updates';
 import * as business from './sim/business';
 import { Renderer, type Quality } from './render/renderer';
 import type { Overlay } from './render/tower';
@@ -70,6 +72,12 @@ export class Game {
   toast: { text: string; t: number } | null = null;
   conflict: Extract<SyncResult, { kind: 'conflict' }> | null = null;
   following: number | null = null;
+  /**
+   * Update notes on screen (the game waits while they're open). `live`: a newer version is out while
+   * the game is open, so offer to reload; otherwise these are notes for the version just loaded.
+   */
+  whatsNew: { updates: Update[]; live: boolean } | null = null;
+  private laterUpdate = 0;
   /** An article open for reading (the game waits while it's open). */
   article: Article | null = null;
   /** The event card is tucked away so you can look at the tower (the game stays paused). */
@@ -106,6 +114,11 @@ export class Game {
       if (rec) { this.slot = slot; this.useWorld(World.fromSave(rec.data), rec.data); loaded = true; }
     }
     if (!loaded) this.useWorld(World.create('My Tower'));
+    // what's new since this player last looked; then keep an eye out for newer versions
+    const unseen = updates.unseenOnLoad(!localStorage.getItem('tower-empire:welcomed'));
+    if (unseen.length) this.whatsNew = { updates: unseen, live: false };
+    setInterval(() => void this.checkForUpdate(), updates.CHECK_EVERY_MS);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void this.checkForUpdate(); });
     this.bindInput();
     // browsers only allow sound after the player touches the page: start it on the first tap, click or key
     const unlock = () => audio.unlock();
@@ -123,6 +136,28 @@ export class Game {
     void cloud.init().then(() => this.cloudReady());
     cloud.on(() => this.emit());
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  /** Is there a newer version on the site? If so, pop up its notes (once per version, unless updated). */
+  async checkForUpdate() {
+    if (this.whatsNew?.live) return;
+    const newer = await updates.fetchNewer();
+    if (!newer.length || newer[0].id <= this.laterUpdate) return;
+    this.whatsNew = { updates: newer, live: true };
+    this.emit('ui');
+  }
+
+  /** Close the update notes. `reload`: save, then load the new version. */
+  async closeWhatsNew(reload: boolean) {
+    const n = this.whatsNew;
+    this.whatsNew = null;
+    this.emit('ui');
+    if (!n) return;
+    if (!n.live) { updates.markSeen(updates.LATEST); return; }
+    if (!reload) { this.laterUpdate = n.updates[0].id; return; }
+    updates.markSeen(n.updates[0].id);
+    await this.saveNow(false);
+    location.reload();
   }
 
   private async cloudReady() {
@@ -347,6 +382,7 @@ export class Game {
     this.placement = p;
     const tv = this.renderer.tower;
     if (!p) { tv.hideGhost(); tv.stripPreview = null; this.emit('placement'); return; }
+    tv.showFloorGhosts(p.check.ok ? this.newFloorSpans(p.check.floors) : []);
     if (p.resize) {
       // green = new floor, amber = tiles trimmed off, red = not allowed
       const c = p.check as Check & { x0?: number; x1?: number };
@@ -581,7 +617,7 @@ export class Game {
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     const w = this.world;
-    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.article && !w.incidents.pending) w.advance(dt * this.speed);
+    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !w.incidents.pending) w.advance(dt * this.speed);
     // keyboard panning
     const k = this.panKeys, r = this.renderer;
     const sp = r.dist * 0.9 * dt;
@@ -597,7 +633,7 @@ export class Game {
     r.clampCamera(w);
     r.render(w);
     this.placeCriticTag();
-    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.gameOver || !!this.article || !!w.incidents.pending, this.speed);
+    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.whatsNew || !!this.gameOver || !!this.article || !!w.incidents.pending, this.speed);
     // UI refresh ~6 Hz
     this.uiTimer += dt;
     if (this.uiTimer > 0.16) { this.uiTimer = 0; this.emit('tick'); }
@@ -646,18 +682,34 @@ export class Game {
     this.emit('ui');
   }
 
+  /** The tiles a floor plan adds, level by level (at most one run on each side of the floor already there). */
+  private newFloorSpans(plan?: FloorPlan) {
+    const out: { level: number; x0: number; x1: number }[] = [];
+    if (!plan) return out;
+    for (const [level, h] of plan.add) {
+      const s = this.world.strips.get(level);
+      if (!s) { out.push({ level, x0: h.x0, x1: h.x1 }); continue; }
+      if (h.x0 < s.x0) out.push({ level, x0: h.x0, x1: s.x0 });
+      if (h.x1 > s.x1) out.push({ level, x0: s.x1, x1: h.x1 });
+    }
+    return out;
+  }
+
   describePlacement(): string {
     const p = this.placement;
     if (!p) return '';
     if (!p.check.ok) return p.check.reason ?? 'Cannot build here';
+    // floor the game builds for you (missing floors underneath, gaps) is in the price; say so
+    const fc = p.check.floorCost ?? 0;
+    const floors = fc > 0 ? ` (incl. $${Math.round(fc).toLocaleString()} of floor)` : '';
     if (p.resize) {
       if (p.resize.removed) return `Trim ${p.resize.removed} tile${p.resize.removed > 1 ? 's' : ''} · refund $${Math.round(-p.check.cost).toLocaleString()}`;
       return `Extend ${p.resize.added} tile${p.resize.added > 1 ? 's' : ''} · $${Math.round(p.check.cost).toLocaleString()}`;
     }
-    if (this.tool.kind === 'move') return `Move here · $${Math.round(p.check.cost).toLocaleString()}`;
+    if (this.tool.kind === 'move') return `Move here · $${Math.round(p.check.cost).toLocaleString()}${floors}`;
     const where = p.level === p.level2 ? levelName(p.level) : `${levelName(p.level)}–${levelName(p.level2)}`;
     if (this.tool.kind === 'demolish') return `Demolish · refund $${Math.round(-p.check.cost).toLocaleString()}`;
-    return `${where} · $${Math.round(p.check.cost).toLocaleString()}`;
+    return `${where} · $${Math.round(p.check.cost).toLocaleString()}${floors}`;
   }
 }
 

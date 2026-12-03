@@ -28,6 +28,7 @@ npm run build      # production build in dist/
 | Make a decision | Event cards pop up every few days and pause the game until you pick an option. "Show me where" lets you look first. Some choices play out later: watch for the follow-up message | Same |
 | Handle an emergency | Now and then a fire, a jammed lift, a burst pipe, a power cut or a rowdy crowd breaks out. The card pauses the game: call someone out for a fee, or try a free option and take your chances. The chip at the bottom shows how it's going; tap it to look. A Maintenance Room or Security Office (Build → Services, from 2★) sends your own crew for free, and sooner | Same |
 | Watch a mystery shopper | When one walks in, tap the notice (or the 🕵️ over their head) to follow them and see what they think. Their article pops up when they leave; reread old ones in the Press tab | Press is under More |
+| Build where there's no floor | Just place it: missing floor (underneath, or a gap to the floor already there) shows in blue and is built for you, priced in. Undo takes it back | Same |
 | Stretch or trim a floor or lobby | Click it, then drag the ◀ ▶ handles at its ends | Tap it, drag a handle, then tap ✓ |
 | Pause, 1×, 2×, 4× | Space, 1, 2, 3 | Top bar |
 | Undo | Ctrl+Z | Undo button |
@@ -82,6 +83,7 @@ All the numbers live in commented data files. Change one, save, and the dev serv
 | [src/data/stars.ts](src/data/stars.ts) | What each star rank needs (population, visitors a day, rooms, and the mystery shopper score) |
 | [src/data/events.ts](src/data/events.ts) | Every event card: its text, when it can happen, the options, their costs, odds and effects, and how often events come |
 | [src/data/emergencies.ts](src/data/emergencies.ts) | Emergencies: how often they come, each crew (uniform, team size, how long they take to drive over), and every emergency's text, hours, harm while it lasts, options, fees, odds and repair costs |
+| [src/data/updates.ts](src/data/updates.ts) | What's new: the notes players see in a pop-up when the game updates. Add an entry at the top for each update |
 | [src/data/reviews.ts](src/data/reviews.ts) | Mystery shoppers: when they come, what they judge and how much each part counts, what an article does to reputation and visitors, and the headlines and papers |
 | [src/audio/moods.ts](src/audio/moods.ts) | Music and ambience: chords, tempo, instruments and loudness for each time of day, and default volumes |
 | [src/render/roomlife.ts](src/render/roomlife.ts) | How people move inside rooms (`LIFE`), and when residents sleep (`SLEEP`) |

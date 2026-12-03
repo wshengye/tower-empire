@@ -389,3 +389,10 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 @keyframes cc-pulse { 50% { transform: scale(1.15); } }
 @media (prefers-reduced-motion: reduce) { .cc-emoji { animation: none; } }
 @media (max-width: 760px) { .crisis-chips { bottom: calc(76px + var(--safe-b)); } .crisis-chips.behind-sheet { display: none; } }
+
+/* update notes */
+.whats-new .wn-tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #0b1220; background: #7dd3fc; border-radius: 999px; padding: 3px 10px; margin-bottom: 6px; }
+.whats-new section + section { margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.08); }
+.whats-new h2 { margin: 4px 0 2px; }
+.whats-new ul { margin: 8px 0 0; padding-left: 18px; display: grid; gap: 6px; line-height: 1.45; }
+.whats-new .row { margin-top: 16px; }

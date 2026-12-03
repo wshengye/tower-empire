@@ -892,7 +892,27 @@ export class TowerView {
     (this.ghost.material as THREE.MeshBasicMaterial).color.set(c);
     (this.ghostEdges.material as THREE.LineBasicMaterial).color.set(c);
   }
-  hideGhost() { this.ghost.visible = false; }
+  hideGhost() { this.ghost.visible = false; this.showFloorGhosts([]); }
+
+  private floorGhosts: THREE.Mesh[] = [];
+  /** Floor the game will build for you along with the thing being placed: see-through blue slabs. */
+  showFloorGhosts(spans: { level: number; x0: number; x1: number }[]) {
+    while (this.floorGhosts.length < spans.length) {
+      const m = new THREE.Mesh(this.ghost.geometry, new THREE.MeshBasicMaterial({ color: '#7dd3fc', transparent: true, opacity: 0.4, depthWrite: false, depthTest: false }));
+      const e = new THREE.LineSegments(this.ghostEdges.geometry, new THREE.LineBasicMaterial({ color: '#7dd3fc', depthTest: false }));
+      m.renderOrder = e.renderOrder = 5;
+      m.add(e);
+      this.group.add(m);
+      this.floorGhosts.push(m);
+    }
+    this.floorGhosts.forEach((m, i) => {
+      const s = spans[i];
+      m.visible = !!s;
+      if (!s) return;
+      m.position.set(s.x0 * T, s.level * F - SLAB, WK);
+      m.scale.set((s.x1 - s.x0) * T, SLAB * 2, D + WK);
+    });
+  }
 
   /** Where a person is drawn right now (for follow-cam). */
   personPosition(w: World, pid: number): THREE.Vector3 | null {

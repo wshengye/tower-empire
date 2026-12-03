@@ -62,6 +62,28 @@ export function Modals() {
       </Modal>
     );
   }
+  if (g.whatsNew) {
+    const n = g.whatsNew;
+    return (
+      <Modal onClose={() => void g.closeWhatsNew(false)}>
+        <div class="whats-new">
+          <div class="wn-tag">{n.live ? 'Update available' : 'What\'s new'}</div>
+          {n.updates.map((u) => (
+            <section>
+              <h2>{u.title}</h2>
+              <div class="muted small">{u.date}</div>
+              <ul>{u.items.map((t) => <li>{t}</li>)}</ul>
+            </section>
+          ))}
+          {n.live && <p class="muted small">Your tower is saved before the game reloads.</p>}
+          <div class="row">
+            {n.live && <button onClick={() => void g.closeWhatsNew(false)}>Later</button>}
+            <button class="primary" onClick={() => void g.closeWhatsNew(n.live)}>{n.live ? 'Update now' : 'Back to the tower'}</button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
   if (g.article) {
     return (
       <Modal onClose={() => g.closeArticle()}>

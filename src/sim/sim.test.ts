@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ROOMS } from '../data/rooms';
 import { World } from './world';
 import { BALANCE } from '../data/balance';
 import { DAY, at } from './time';
@@ -28,12 +29,12 @@ function starterTower(): World {
 }
 
 describe('construction rules', () => {
-  it('requires support and continuity', () => {
+  it('builds missing support for you, and prices it in', () => {
     const w = World.create('T');
-    expect(w.checkRoom('office', 1, 10).ok).toBe(false); // nothing below
+    expect(w.checkRoom('office', 1, 10).floorCost).toBe(12 * BALANCE.SLAB_COST); // 1F and the ground under it
     w.paintRooms('lobby', 0, 10, 20);
-    ok(w.checkRoom('office', 1, 10));
-    expect(w.checkRoom('office', 1, 18).ok).toBe(false); // overhangs past the lobby
+    expect(w.checkRoom('office', 1, 10).floorCost).toBe(6 * BALANCE.SLAB_COST); // just its own floor
+    expect(w.checkRoom('office', 1, 18).floorCost).toBe(9 * BALANCE.SLAB_COST); // overhangs: 3 more ground tiles
     expect(w.checkRoom('office', 0, 10).ok).toBe(false); // ground floor is lobby
     expect(w.checkRoom('carPark', -1, 10).ok).toBe(false); // locked at ★1
   });
@@ -80,9 +81,9 @@ describe('construction rules', () => {
     w.placeRoom('office', 1, 0);
     w.placeRoom('office', 1, 6);
     expect(w.checkTransport('liftStd', 2, 0, 1).ok).toBe(false);
-    expect(w.checkTransport('liftStd', 12, 0, 1).ok).toBe(false); // no floor at 1F there
+    expect(w.checkTransport('liftStd', 12, 0, 1).floorCost).toBe(2 * BALANCE.SLAB_COST); // 1F floored for the shaft
     w.buildFloor(1, 12, 20);
-    ok(w.checkTransport('liftStd', 12, 0, 1));
+    expect(w.checkTransport('liftStd', 12, 0, 1).floorCost).toBe(0);
   });
 });
 
@@ -158,7 +159,9 @@ describe('moving and opening rooms', () => {
     ok(w.placeRoom('office', 1, 0));
     const r = [...w.rooms.values()].find((x) => x.kind === 'office')!;
     const funds = w.funds;
-    expect(w.checkMove(r.id, 1, 20).ok).toBe(false); // floors must stay continuous
+    const far = w.checkMove(r.id, 1, 20); // the gap gets floored for you
+    expect(far.ok).toBe(true);
+    expect(far.floorCost).toBe(20 * BALANCE.SLAB_COST);
     ok(w.moveRoom(r.id, 1, 6));
     expect(r.x).toBe(6);
     expect(w.roomAt(1, 0)).toBeUndefined(); // old spot is now bare floor
@@ -168,6 +171,8 @@ describe('moving and opening rooms', () => {
     ok(w.checkMove(r.id, 1, 3)); // may overlap its own old spot
     expect(w.undo()).toBe(true);
     expect(r.x).toBe(0);
+    expect(w.hasSlab(1, 8)).toBe(false); // the floor it built went too
+    expect(w.funds).toBe(funds);
     r.status = 'occupied';
     expect(w.checkMove(r.id, 1, 20).ok).toBe(false);
   });
@@ -207,6 +212,68 @@ describe('resizing floors', () => {
     ok(w.resizeStrip(1, 'right', 17)); // trim 3 empty tiles for a refund
     expect(w.funds).toBeGreaterThan(before);
     expect(w.strips.get(1)).toEqual({ x0: 10, x1: 17 });
-    expect(w.checkResize(1, 'right', 30).ok).toBe(false); // nothing underneath past x=25
+    expect(w.checkResize(1, 'right', 30).ok).toBe(true); // ground floor goes in underneath past x=25
+  });
+});
+
+describe('floors are built for you', () => {
+  it('a room up high builds every missing floor beneath it, and charges for it', () => {
+    const w = World.create('T');
+    ok(w.paintRooms('lobby', 0, 0, 20));
+    const funds = w.funds;
+    const c = w.checkRoom('office', 5, 30);
+    expect(c.ok).toBe(true);
+    // 1F–5F under the office, plus the ground floor bridging from x=21 to x=36
+    const tiles = (36 - 30) * 5 + (36 - 21);
+    expect(c.floorCost).toBe(tiles * BALANCE.SLAB_COST);
+    ok(w.placeRoom('office', 5, 30));
+    expect(funds - w.funds).toBe(ROOMS.office.cost + c.floorCost!);
+    for (let l = 0; l <= 5; l++) for (let x = 30; x < 36; x++) expect(w.hasSlab(l, x), `${l}:${x}`).toBe(true);
+    expect(w.strips.get(0)).toEqual({ x0: 0, x1: 36 }); // still one continuous floor
+    // undo takes the room and the floors away, money back
+    expect(w.undo()).toBe(true);
+    expect(w.funds).toBe(funds);
+    expect(w.strips.has(5)).toBe(false);
+    expect(w.strips.get(0)).toEqual({ x0: 0, x1: 21 });
+  });
+
+  it('deep basements dig the levels above them; lifts get floor on every level', () => {
+    const w = World.create('T');
+    ok(w.paintRooms('lobby', 0, 0, 30));
+    w.stars = 2;
+    const c = w.checkRoom('carPark', -3, 0);
+    expect(c.ok).toBe(true);
+    expect(c.floorCost).toBe(3 * 10 * BALANCE.DIG_COST);
+    ok(w.placeRoom('carPark', -3, 0));
+    expect(w.hasSlab(-1, 5) && w.hasSlab(-2, 5)).toBe(true);
+    const t = w.checkTransport('liftStd', 10, -3, 6);
+    expect(t.ok).toBe(true);
+    ok(w.placeTransport('liftStd', 10, -3, 6));
+    for (let l = -3; l <= 6; l++) expect(w.hasSlab(l, 11), `level ${l}`).toBe(true);
+    // the lift's refund never includes the floors
+    expect(w.transports.values().next().value!.builtCost).toBe(w.transportCost('liftStd', -3, 6, 1));
+  });
+
+  it('painting a lobby across a gap floors the gap', () => {
+    const w = World.create('T');
+    ok(w.paintRooms('lobby', 0, 0, 10));
+    const c = w.checkPaint('lobby', 0, 20, 25);
+    expect(c.ok).toBe(true);
+    expect(c.tiles.length).toBe(6);
+    expect(c.floorCost).toBe(15 * BALANCE.SLAB_COST);
+    ok(w.paintRooms('lobby', 0, 20, 25));
+    expect(w.strips.get(0)).toEqual({ x0: 0, x1: 26 });
+    expect(w.roomAt(0, 15)).toBeUndefined(); // the gap is bare floor
+  });
+
+  it('the floor tool builds the floors underneath too', () => {
+    const w = World.create('T');
+    ok(w.paintRooms('lobby', 0, 0, 10));
+    const c = w.checkFloor(3, 0, 9);
+    expect(c.ok).toBe(true);
+    expect(c.cost).toBe(30 * BALANCE.SLAB_COST);
+    expect(c.floorCost).toBe(20 * BALANCE.SLAB_COST);
+    ok(w.buildFloor(3, 0, 9));
+    expect(w.hasSlab(1, 9) && w.hasSlab(2, 9) && w.hasSlab(3, 9)).toBe(true);
   });
 });

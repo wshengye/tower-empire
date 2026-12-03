@@ -21,6 +21,17 @@ export interface Check {
   ok: boolean;
   reason?: string;
   cost: number;
+  /** Part of `cost` that pays for floor the game builds for you (missing floors underneath, gaps). */
+  floorCost?: number;
+  /** That floor, for the build preview. */
+  floors?: FloorPlan;
+}
+
+/** Floor the game will build for you: each level's new extent, how many tiles that adds, and the price. */
+export interface FloorPlan {
+  add: Map<number, Strip>;
+  tiles: number;
+  cost: number;
 }
 
 export interface SimEvent { pid: number; act: string }
@@ -122,7 +133,7 @@ export class World {
   trains = new Map<number, { phase: 'none' | 'in' | 'dwell' | 'out'; t: number; queue: number[] }>();
   /** Amenities per floor: route time (sim seconds) to the nearest of each kind. */
   amenity = new Map<number, Partial<Record<Amenity, number>>>();
-  lastUndo: { kind: 'room' | 'rooms' | 'transport' | 'move'; ids: number[]; cost: number; t: number; from?: { level: number; x: number } } | null = null;
+  lastUndo: { kind: 'room' | 'rooms' | 'transport' | 'move'; ids: number[]; cost: number; t: number; from?: { level: number; x: number }; strips?: Map<number, Strip>; floorCost?: number } | null = null;
   /** Cleaners at work now, and which place each is cleaning (runtime). */
   cleanerPids = new Set<number>();
   cleanClaims = new Map<number, number>();
@@ -198,20 +209,76 @@ export class World {
     return null;
   }
 
-  /** Cost & validity of adding slab tiles [x0,x1) on a level. */
-  slabCheck(level: number, x0: number, x1: number): { ok: boolean; reason?: string; cost: number; newTiles: number } {
-    if (x0 < 0 || x1 > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0, newTiles: 0 };
-    const s = this.strips.get(level);
-    if (s && (x1 < s.x0 || x0 > s.x1)) return { ok: false, reason: 'Floors must be continuous', cost: 0, newTiles: 0 };
-    let newTiles = 0;
-    for (let x = x0; x < x1; x++) {
-      if (s && x >= s.x0 && x < s.x1) continue;
-      newTiles++;
-      if (level > 0 && !this.hasSlab(level - 1, x)) return { ok: false, reason: 'Needs a floor underneath', cost: 0, newTiles: 0 };
-      if (level < -1 && !this.hasSlab(level + 1, x)) return { ok: false, reason: 'Dig from the level above first', cost: 0, newTiles: 0 };
+  /**
+   * The floor to build so every level in `need` has floor across its range [x0, x1): it fills any gap to
+   * the floor already there, then builds whatever holds it up: floors underneath down to the ground,
+   * or basement levels above up to B1. Nothing is refused; the price just goes up.
+   */
+  planFloors(need: Map<number, [number, number]>): FloorPlan {
+    const plan: FloorPlan = { add: new Map(), tiles: 0, cost: 0 };
+    const want = new Map<number, [number, number]>();
+    const ask = (l: number, a: number, b: number) => {
+      const cur = want.get(l);
+      want.set(l, cur ? [Math.min(cur[0], a), Math.max(cur[1], b)] : [a, b]);
+    };
+    for (const [l, [a, b]] of need) ask(l, Math.max(0, a), Math.min(BALANCE.LOT_TILES, b));
+    const top = Math.max(0, ...want.keys()), bottom = Math.min(-1, ...want.keys());
+    const visit = (l: number) => {
+      const r = want.get(l);
+      if (!r || r[1] <= r[0]) return;
+      const s = this.strips.get(l);
+      const x0 = s ? Math.min(s.x0, r[0]) : r[0], x1 = s ? Math.max(s.x1, r[1]) : r[1];
+      const added = (x1 - x0) - (s ? s.x1 - s.x0 : 0);
+      if (added <= 0) return;
+      plan.add.set(l, { x0, x1 });
+      plan.tiles += added;
+      plan.cost += added * (l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
+      // what holds the new tiles up: the floor below (upper floors) or the level above (deeper basements)
+      const support = l > 0 ? l - 1 : l < -1 ? l + 1 : null;
+      if (support === null) return;
+      const n0 = s && x0 >= s.x0 ? s.x1 : x0;
+      const n1 = s && x1 <= s.x1 ? s.x0 : x1;
+      ask(support, n0, n1);
+    };
+    for (let l = top; l >= 0; l--) visit(l);
+    for (let l = bottom; l <= -1; l++) visit(l);
+    return plan;
+  }
+
+  private applyFloors(plan: FloorPlan) {
+    for (const [l, r] of plan.add) this.addSlab(l, r.x0, r.x1);
+  }
+
+  private snapStrips(): Map<number, Strip> {
+    return new Map([...this.strips].map(([l, s]) => [l, { ...s }]));
+  }
+
+  /**
+   * Undo: put the floors back as they were before the last build, refunding the floor it added.
+   * Only if nothing now stands on those tiles; otherwise the floor stays (and isn't refunded).
+   */
+  private restoreStrips(prev: Map<number, Strip>): number {
+    const changes: [number, Strip | undefined, Strip][] = [];
+    for (const [l, s] of this.strips) {
+      const p = prev.get(l);
+      if (!p || p.x0 !== s.x0 || p.x1 !== s.x1) changes.push([l, p, s]);
     }
-    const cost = newTiles * (level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
-    return { ok: true, cost, newTiles };
+    let refund = 0;
+    for (const [l, p, s] of changes) {
+      if (p && (p.x0 < s.x0 || p.x1 > s.x1)) return 0;
+      const g = this.grid.get(l), tg = this.tgrid.get(l);
+      for (let x = s.x0; x < s.x1; x++) {
+        if (p && x >= p.x0 && x < p.x1) continue;
+        if (g?.[x] || tg?.[x]) return 0;
+        refund += l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
+      }
+    }
+    for (const [l, p] of changes) {
+      if (p) this.strips.set(l, { ...p });
+      else { this.strips.delete(l); this.grid.delete(l); this.tgrid.delete(l); }
+    }
+    this.funds += refund;
+    return refund;
   }
 
   /** `ignoreId` lets a room being moved overlap its own old spot; `baseCost` replaces the build price (moving). */
@@ -235,11 +302,10 @@ export class World {
       if (g && g[i] && g[i] !== opt.ignoreId) return { ok: false, reason: 'Space is taken', cost: 0 };
       if (tg && tg[i] && !isHall(kind)) return { ok: false, reason: 'Blocked by stairs or a lift', cost: 0 };
     }
-    const sc = this.slabCheck(level, x, x + w);
-    if (!sc.ok) return { ok: false, reason: sc.reason, cost: 0 };
-    const cost = (opt.baseCost ?? def.cost) + sc.cost;
-    if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost };
-    return { ok: true, cost };
+    const fp = this.planFloors(new Map([[level, [x, x + w]]]));
+    const cost = (opt.baseCost ?? def.cost) + fp.cost;
+    if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost, floorCost: fp.cost, floors: fp };
+    return { ok: true, cost, floorCost: fp.cost, floors: fp };
   }
 
   /** Why this room can't be moved right now, or null if it can. */
@@ -282,16 +348,15 @@ export class World {
     // which hall (lobby) kind continues from the end being dragged, if any
     const endRoom = this.roomAt(level, side === 'left' ? s.x0 : s.x1 - 1);
     const hall = endRoom && isHall(endRoom.kind) ? endRoom.kind : undefined;
-    let cost = 0;
+    let cost = 0, floors: FloorPlan | undefined;
     // growing
     const addFrom = side === 'left' ? x0 : s.x1, addTo = side === 'left' ? s.x0 : x1;
     if (addTo > addFrom) {
       const la = this.levelAllowed(level);
       if (la) return { ok: false, reason: la, cost: 0, ...res };
-      const sc = this.slabCheck(level, addFrom, addTo);
-      if (!sc.ok) return { ok: false, reason: sc.reason, cost: 0, ...res };
+      const fp = floors = this.planFloors(new Map([[level, [addFrom, addTo]]]));
       res.added = addTo - addFrom;
-      cost += sc.cost + (hall ? ROOMS[hall].cost * res.added : 0);
+      cost += fp.cost + (hall ? ROOMS[hall].cost * res.added : 0);
       if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost, ...res, hall };
     }
     // shrinking
@@ -309,7 +374,7 @@ export class World {
       }
       res.removed = remTo - remFrom;
     }
-    return { ok: true, cost: Math.round(cost), ...res, hall };
+    return { ok: true, cost: Math.round(cost), ...res, hall, floors };
   }
 
   /** For paint tools: which tiles in [x0,x1] would be painted, and the cost. */
@@ -320,37 +385,41 @@ export class World {
     const tiles: number[] = [];
     let cost = 0;
     let reason: string | undefined;
-    // build from the side touching the existing strip so continuity holds
+    // start from the side nearest the floor already there, so running out of money stops at the far end;
+    // any gap and the floors underneath are built for you
     const s = this.strips.get(level);
     const order: number[] = [];
     for (let x = x0; x <= x1; x++) order.push(x);
-    if (s && x0 >= s.x1) { /* left to right ok */ } else if (s && x1 < s.x0) order.reverse();
-    const sim = s ? { x0: s.x0, x1: s.x1 } : null;
+    if (s && x1 < s.x0) order.reverse();
+    let floorCost = 0, lo = Infinity, hi = -Infinity, floors: FloorPlan | undefined;
     for (const x of order) {
       if (x < 0 || x >= BALANCE.LOT_TILES) continue;
       if (this.roomAt(level, x)) continue;
       const base = this.checkRoom(kind, level, x);
-      if (!base.ok && base.reason !== 'Floors must be continuous' && base.reason !== 'Not enough funds') { reason = base.reason; continue; }
-      if (sim && (x < sim.x0 - 1 || x > sim.x1)) { reason = 'Floors must be continuous'; continue; }
-      const slab = sim && x >= sim.x0 && x < sim.x1 ? 0 : level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
-      if (cost + def.cost + slab > this.funds) { reason = 'Not enough funds'; break; }
-      cost += def.cost + slab;
+      if (!base.ok && base.reason !== 'Not enough funds') { reason = base.reason; continue; }
+      const fp = this.planFloors(new Map([[level, [Math.min(lo, x), Math.max(hi, x) + 1]]]));
+      if (cost + def.cost + fp.cost - floorCost > this.funds) { reason = 'Not enough funds'; break; }
+      cost += def.cost + fp.cost - floorCost;
+      floorCost = fp.cost; floors = fp;
+      lo = Math.min(lo, x); hi = Math.max(hi, x);
       tiles.push(x);
-      if (sim) { sim.x0 = Math.min(sim.x0, x); sim.x1 = Math.max(sim.x1, x + 1); }
     }
     if (!tiles.length) return { ok: false, reason: reason ?? first.reason ?? 'Nothing to build', cost: 0, tiles };
-    return { ok: true, cost, tiles, reason };
+    return { ok: true, cost, tiles, reason, floorCost, floors };
   }
 
   checkFloor(level: number, xa: number, xb: number): Check {
     const x0 = Math.min(xa, xb), x1 = Math.max(xa, xb) + 1;
     const la = this.levelAllowed(level);
     if (la) return { ok: false, reason: la, cost: 0 };
-    const sc = this.slabCheck(level, x0, x1);
-    if (!sc.ok) return { ok: false, reason: sc.reason, cost: 0 };
-    if (sc.newTiles === 0) return { ok: false, reason: 'Floor already built', cost: 0 };
-    if (sc.cost > this.funds) return { ok: false, reason: 'Not enough funds', cost: sc.cost };
-    return { ok: true, cost: sc.cost };
+    if (x0 < 0 || x1 > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
+    const fp = this.planFloors(new Map([[level, [x0, x1]]]));
+    if (!fp.add.has(level)) return { ok: false, reason: 'Floor already built', cost: 0 };
+    // the part beyond this level's own new tiles is what holds it up
+    const s = this.strips.get(level), own = fp.add.get(level)!;
+    const ownCost = ((own.x1 - own.x0) - (s ? s.x1 - s.x0 : 0)) * (level < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
+    if (fp.cost > this.funds) return { ok: false, reason: 'Not enough funds', cost: fp.cost, floorCost: fp.cost - ownCost };
+    return { ok: true, cost: fp.cost, floorCost: fp.cost - ownCost, floors: fp };
   }
 
   transportCost(kind: TransportKind, bottom: number, top: number, cars: number): number {
@@ -370,7 +439,6 @@ export class World {
     if (x < 0 || x + w > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
     for (let l = bottom; l <= top; l++) {
       for (let i = x; i < x + w; i++) {
-        if (!this.hasSlab(l, i)) return { ok: false, reason: `Needs floor on every level (${levelName(l)})`, cost: 0 };
         const tid = this.tgrid.get(l)?.[i];
         if (tid && tid !== ignoreId) {
           // stairs and escalators stack: a flight may start on the landing of the one below (or end where one starts)
@@ -387,9 +455,12 @@ export class World {
       for (let l = bottom; l <= top; l++) if (!def.expressOnly || this.isHubLevel(l)) stops++;
       if (stops < 2) return { ok: false, reason: 'Express lifts need 2+ lobby / sky-lobby / transit floors in range', cost: 0 };
     }
-    const cost = this.transportCost(kind, bottom, top, cars);
-    if (cost > this.funds && !ignoreId) return { ok: false, reason: 'Not enough funds', cost };
-    return { ok: true, cost };
+    const need = new Map<number, [number, number]>();
+    for (let l = bottom; l <= top; l++) need.set(l, [x, x + w]);
+    const floors = this.planFloors(need), floorCost = floors.cost;
+    const cost = this.transportCost(kind, bottom, top, cars) + floorCost;
+    if (cost > this.funds && !ignoreId) return { ok: false, reason: 'Not enough funds', cost, floorCost };
+    return { ok: true, cost, floorCost, floors };
   }
 
   // ───────────────────────── construction actions ─────────────────────────
@@ -411,9 +482,9 @@ export class World {
 
   private createRoom(kind: RoomKind, level: number, x: number): Room {
     const def = ROOMS[kind];
-    const sc = this.slabCheck(level, x, x + def.tiles);
-    this.addSlab(level, x, x + def.tiles);
-    this.spend(def.cost + sc.cost, 'Construction');
+    const fp = this.planFloors(new Map([[level, [x, x + def.tiles]]]));
+    this.applyFloors(fp);
+    this.spend(def.cost + fp.cost, 'Construction');
     const operated = isOperated(kind);
     const room: Room = {
       id: this.nextId++, kind, level, x, w: def.tiles, tier: 1,
@@ -432,8 +503,9 @@ export class World {
   placeRoom(kind: RoomKind, level: number, x: number): Check {
     const c = this.checkRoom(kind, level, x);
     if (!c.ok) return c;
+    const strips = this.snapStrips();
     const r = this.createRoom(kind, level, x);
-    this.lastUndo = { kind: 'room', ids: [r.id], cost: c.cost, t: Date.now() };
+    this.lastUndo = { kind: 'room', ids: [r.id], cost: c.cost, t: Date.now(), strips };
     this.afterConstruction();
     return c;
   }
@@ -442,8 +514,9 @@ export class World {
     const c = this.checkPaint(kind, level, xa, xb);
     if (!c.ok) return c;
     const ids: number[] = [];
+    const strips = this.snapStrips();
     for (const x of c.tiles) ids.push(this.createRoom(kind, level, x).id);
-    this.lastUndo = { kind: 'rooms', ids, cost: c.cost, t: Date.now() };
+    this.lastUndo = { kind: 'rooms', ids, cost: c.cost, t: Date.now(), strips };
     this.afterConstruction();
     return c;
   }
@@ -451,7 +524,7 @@ export class World {
   buildFloor(level: number, xa: number, xb: number): Check {
     const c = this.checkFloor(level, xa, xb);
     if (!c.ok) return c;
-    this.addSlab(level, Math.min(xa, xb), Math.max(xa, xb) + 1);
+    this.applyFloors(this.planFloors(new Map([[level, [Math.min(xa, xb), Math.max(xa, xb) + 1]]])));
     this.spend(c.cost, 'Construction');
     this.lastUndo = null;
     this.afterConstruction();
@@ -463,16 +536,25 @@ export class World {
     if (!def.isLift) top = bottom + 1;
     const c = this.checkTransport(kind, x, bottom, top, cars);
     if (!c.ok) return c;
+    const strips = this.snapStrips();
     const tr: Transport = {
       id: this.nextId++, kind, x, w: def.isLift ? def.tiles * cars : def.tiles, bottom, top, cars,
-      disabledStops: [], homeLevel: Math.max(bottom, Math.min(top, 0)), builtCost: c.cost,
+      disabledStops: [], homeLevel: Math.max(bottom, Math.min(top, 0)), builtCost: c.cost - (c.floorCost ?? 0),
     };
+    this.buildSpan(tr);
     this.transports.set(tr.id, tr);
     this.rebuildTransportGrid();
     this.spend(c.cost, 'Construction');
-    this.lastUndo = { kind: 'transport', ids: [tr.id], cost: c.cost, t: Date.now() };
+    this.lastUndo = { kind: 'transport', ids: [tr.id], cost: c.cost, t: Date.now(), strips };
     this.afterConstruction();
     return c;
+  }
+
+  /** Build any floor a lift shaft or flight of stairs still needs. */
+  private buildSpan(tr: Transport) {
+    const need = new Map<number, [number, number]>();
+    for (let l = tr.bottom; l <= tr.top; l++) need.set(l, [tr.x, tr.x + tr.w]);
+    this.applyFloors(this.planFloors(need));
   }
 
   /**
@@ -508,11 +590,12 @@ export class World {
     if (cars > tr.cars) {
       const c = this.checkTransport(tr.kind, tr.x, tr.bottom, tr.top, cars, tr.id);
       if (!c.ok) return c;
-      const add = def.costPerCar * (cars - tr.cars);
-      if (add > this.funds) return { ok: false, reason: 'Not enough funds', cost: add };
-      this.spend(add, 'Construction');
+      const add = def.costPerCar * (cars - tr.cars), floors = c.floorCost ?? 0;
+      if (add + floors > this.funds) return { ok: false, reason: 'Not enough funds', cost: add + floors };
+      this.spend(add + floors, 'Construction');
       tr.builtCost += add;
       tr.cars = cars; tr.w = def.tiles * cars;
+      this.buildSpan(tr);
       this.rebuildTransportGrid();
       this.afterConstruction();
       return { ok: true, cost: add };
@@ -583,9 +666,10 @@ export class World {
     if (!c.ok) return c;
     const r = this.rooms.get(id)!;
     const from = { level: r.level, x: r.x };
+    const strips = this.snapStrips();
     this.relocate(r, level, x);
     this.spend(c.cost, 'Construction');
-    this.lastUndo = { kind: 'move', ids: [id], cost: c.cost, t: Date.now(), from };
+    this.lastUndo = { kind: 'move', ids: [id], cost: c.cost, t: Date.now(), from, strips, floorCost: c.floorCost };
     this.afterConstruction();
     return c;
   }
@@ -593,7 +677,7 @@ export class World {
   private relocate(r: Room, level: number, x: number) {
     const old = this.grid.get(r.level);
     if (old) for (let i = r.x; i < r.x + r.w; i++) if (old[i] === r.id) old[i] = 0;
-    this.addSlab(level, x, x + r.w);
+    this.applyFloors(this.planFloors(new Map([[level, [x, x + r.w]]])));
     const g = this.gridFor(level, this.grid);
     for (let i = x; i < x + r.w; i++) g[i] = r.id;
     r.level = level; r.x = x;
@@ -612,11 +696,13 @@ export class World {
       if (id) { this.rooms.delete(id); g[x] = 0; }
     }
     const addFrom = side === 'left' ? c.x0 : s.x1, addTo = side === 'left' ? s.x0 : c.x1;
-    let slabCost = 0;
-    if (addTo > addFrom) slabCost = this.slabCheck(level, addFrom, addTo).cost;
+    if (addTo > addFrom) {
+      const fp = this.planFloors(new Map([[level, [addFrom, addTo]]]));
+      this.applyFloors(fp);
+      this.spend(fp.cost, 'Construction');
+    }
     s.x0 = c.x0; s.x1 = c.x1;
     if (addTo > addFrom) {
-      this.spend(slabCost, 'Construction');
       if (c.hall) for (let x = addFrom; x < addTo; x++) this.createRoom(c.hall, level, x);
     }
     if (c.cost < 0) this.funds -= c.cost; // refund for trimmed tiles
@@ -676,12 +762,14 @@ export class World {
       const g = this.grid.get(u.from.level);
       for (let i = u.from.x; i < u.from.x + r.w; i++) if (g && g[i] && g[i] !== r.id) return false;
       this.relocate(r, u.from.level, u.from.x);
-      this.funds += u.cost;
+      this.funds += u.cost - (u.floorCost ?? 0);
+      if (u.strips) this.restoreStrips(u.strips);
       this.afterConstruction();
       return true;
     }
     if (u.kind === 'transport') this.demolishTransport(u.ids[0], 1);
     else for (const id of u.ids) this.demolishRoom(id, 1);
+    if (u.strips && this.restoreStrips(u.strips)) this.afterConstruction();
     return true;
   }
 

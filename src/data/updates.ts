@@ -1,0 +1,43 @@
+/**
+ * WHAT'S NEW — the notes players see when the game updates.
+ *
+ * Newest first. Every update pushed to the live site adds an entry at the TOP with the next `id`
+ * (ids only ever go up). Players with the game open get a pop-up with the new entries and an
+ * "Update now" button; players who open the game later see the entries they haven't seen yet, once.
+ *
+ * Keep each item to one short sentence, written for players.
+ */
+
+export interface Update {
+  /** 1, 2, 3 … one more than the entry below it. */
+  id: number;
+  /** Shown under the title, e.g. "3 Dec 2026". */
+  date: string;
+  title: string;
+  items: string[];
+}
+
+export const UPDATES: Update[] = [
+  {
+    id: 2,
+    date: '3 Dec 2026',
+    title: 'Floors build themselves',
+    items: [
+      'Place a room, lift or stairs where there\'s no floor yet and the game builds the floor for you, including any floors underneath and gaps. You see it in blue first, and the price includes it.',
+      'Undo takes back the floor it built, too, with a full refund.',
+      'When the game updates, a pop-up like this one tells you what\'s new.',
+    ],
+  },
+  {
+    id: 1,
+    date: '3 Dec 2026',
+    title: 'Reviews, events and emergencies',
+    items: [
+      'Mystery shoppers visit and write an article about your tower. Follow one to read their thoughts as they go. Old articles are in the Press tab.',
+      'Star ranks now ask for visitors a day and a good mystery shopper review.',
+      'Event cards pause the game and ask you to decide. Some choices are a gamble.',
+      'Emergencies: fires, jammed lifts, burst pipes, power cuts and rowdy crowds. Call someone out, or try a free option and hope.',
+      'New: Maintenance Room and Security Office (from 2★), whose crews handle emergencies for free.',
+    ],
+  },
+];
