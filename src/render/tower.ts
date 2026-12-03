@@ -41,6 +41,7 @@ const HAIR = ['#1c1714', '#3b2a1e', '#6b4a2f', '#a07a4c', '#d8c091', '#8c8c8c', 
 const UNIFORM: Record<string, string> = {
   cafe: '#2f5d50', restaurant: '#1d1f24', shop: '#e8e4dc', foodCourt: '#b23a32', cleaner: '#2a9d8f',
   bakery: '#f1e3c8', bubbleTea: '#e58fb5', noodleBar: '#2b2b2b', fastFood: '#d62828', fineDining: '#111318', bar: '#3a2e26',
+  curryHouse: '#0f6b6b', trattoria: '#f4f1ea', sushiBar: '#f2efe6', steakhouse: '#1f1b18', koreanBbq: '#2b2d42',
   convenience: '#2f9e44', pharmacy: '#f8f9fa', bookshop: '#5c4033', florist: '#6a994e', electronics: '#1d4ed8', supermarket: '#e9c46a',
   gym: '#ff6b1a', salon: '#1f1f1f', clinic: '#cfe8ef', laundromat: '#5ea4d6', daycare: '#ffb703', spa: '#e8f1f2',
   cinema: '#7b2cbf', arcade: '#f72585', karaoke: '#560bad', rooftopBar: '#14213d',

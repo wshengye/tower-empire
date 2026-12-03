@@ -32,7 +32,7 @@ const plainTitle = (def: EmergencyDef) => def.title.replace(/!$/, '');
 const is = (crew: Crew) => (crew === 'police' ? 'are' : 'is');
 
 const NIGHTLIFE = new Set<RoomKind>(['bar', 'rooftopBar', 'karaoke']);
-const DINING = new Set<RoomKind>(['restaurant', 'fineDining', 'foodCourt', 'noodleBar', 'bar', 'rooftopBar', 'karaoke']);
+const DINING = new Set<RoomKind>(['restaurant', 'fineDining', 'foodCourt', 'noodleBar', 'bar', 'rooftopBar', 'karaoke', 'trattoria', 'steakhouse', 'koreanBbq', 'curryHouse']);
 
 /** Happiness line for neighbours, by emergency. */
 const NEAR_LABEL: Partial<Record<CrisisKind, string>> = { fire: 'Smoke from a fire', trouble: 'Rowdy crowd nearby' };

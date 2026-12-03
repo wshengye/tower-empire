@@ -19,6 +19,15 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 4,
+    date: '3 Dec 2026',
+    title: 'Five new restaurants',
+    items: [
+      'Curry House (1★), Trattoria and Sushi Bar (2★), Steakhouse and Korean BBQ (3★), each with its own look, menu and staff.',
+      'Build → Food now lists Quick bites, Restaurants and Bars separately.',
+    ],
+  },
+  {
     id: 3,
     date: '3 Dec 2026',
     title: 'Your choice while you\'re away',

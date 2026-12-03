@@ -53,9 +53,12 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
       );
     }
   } else {
+    let group: string | undefined;
     for (const k of ROOM_ORDER) {
       const d = ROOMS[k];
       if (d.category !== tab) continue;
+      if (d.group && d.group !== group) cards.push(<div class="card-group">{d.group}</div>);
+      group = d.group;
       const locked = d.unlockStar > w.stars;
       const active = t.kind === 'room' && t.room === k;
       cards.push(
@@ -100,7 +103,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
       <div class="hint">
         {tab === 'transport' ? 'Lifts: drag up or down to set the floors served. Stairs link a floor to the one above.' :
           tab === 'core' ? 'Drag along the ground floor to paint a lobby. Tap a floor or lobby later to stretch it from its ends.' :
-            'Click to place. Rooms need a floor or room underneath, and a route from the lobby.'}
+            'Click to place. Any missing floor is built for you (shown in blue). Rooms need a route from the lobby.'}
       </div>
     </div>
   );

@@ -29,6 +29,11 @@ export type RoomKind =
   | 'noodleBar'
   | 'fastFood'
   | 'fineDining'
+  | 'trattoria'
+  | 'sushiBar'
+  | 'curryHouse'
+  | 'steakhouse'
+  | 'koreanBbq'
   | 'bar'
   | 'convenience'
   | 'pharmacy'
@@ -106,6 +111,8 @@ export interface RoomDef {
   drawPerFloor?: number;
   /** Badge colour in the UI and placeholder colour before models load. */
   color: string;
+  /** A heading in its Build tab (e.g. "Restaurants"); rooms with the same heading are listed together. */
+  group?: string;
 }
 
 export const ROOMS: Record<RoomKind, RoomDef> = {
@@ -170,13 +177,13 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     cost: 9_000, upkeep: 12, rent: 420, capacity: 4, noise: 1, noiseSensitivity: 1.5, draw: 0, color: '#c98a3a',
   },
   cafe: {
-    kind: 'cafe', name: 'Café', blurb: 'Coffee and light lunches. Busy at breakfast and lunch.',
+    kind: 'cafe', name: 'Café', group: 'Quick bites', blurb: 'Coffee and light lunches. Busy at breakfast and lunch.',
     category: 'food', asset: 'cafe', tiles: 4, unlockStar: 1, floorRule: 'commercial',
     cost: 2_000, upkeep: 3, rent: 40, rentPerCustomer: 0.9, capacity: 8, hours: [7, 20], stayMinutes: 30,
     targetCustomers: 30, noise: 8, noiseSensitivity: 0, draw: 1, color: '#b07a4f',
   },
   restaurant: {
-    kind: 'restaurant', name: 'Restaurant', blurb: 'Sit-down dining. Peaks at lunch and dinner. Draws evening visitors.',
+    kind: 'restaurant', name: 'Restaurant', blurb: 'Sit-down dining. Peaks at lunch and dinner. Draws evening visitors.', group: 'Restaurants',
     category: 'food', asset: 'restaurant', tiles: 8, unlockStar: 2, floorRule: 'commercial',
     cost: 5_000, upkeep: 6, rent: 100, rentPerCustomer: 1.5, capacity: 16, hours: [11, 23], stayMinutes: 70,
     targetCustomers: 40, noise: 12, noiseSensitivity: 0, draw: 2.5, color: '#c4453c',
@@ -188,44 +195,80 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     targetCustomers: 35, noise: 6, noiseSensitivity: 0, draw: 2, color: '#b55fd6',
   },
   foodCourt: {
-    kind: 'foodCourt', name: 'Food Court', blurb: 'Big, fast and cheap. Feeds the lunch rush and pulls in lots of visitors.',
+    kind: 'foodCourt', name: 'Food Court', group: 'Quick bites', blurb: 'Big, fast and cheap. Feeds the lunch rush and pulls in lots of visitors.',
     category: 'food', asset: 'food_court', tiles: 12, unlockStar: 3, floorRule: 'commercial',
     cost: 9_000, upkeep: 12, rent: 150, rentPerCustomer: 0.8, capacity: 30, hours: [10, 22], stayMinutes: 35,
     targetCustomers: 90, noise: 15, noiseSensitivity: 0, draw: 4, color: '#e0663a',
   },
   // ── more food ──
   bakery: {
-    kind: 'bakery', name: 'Bakery', blurb: 'Fresh bread, pastries and coffee from early morning. Residents pick up breakfast on the way out.',
+    kind: 'bakery', name: 'Bakery', group: 'Quick bites', blurb: 'Fresh bread, pastries and coffee from early morning. Residents pick up breakfast on the way out.',
     category: 'food', asset: 'bakery', tiles: 4, unlockStar: 1, floorRule: 'commercial',
     cost: 2_200, upkeep: 3, rent: 45, rentPerCustomer: 0.8, capacity: 6, hours: [7, 19], stayMinutes: 15,
     targetCustomers: 40, noise: 6, noiseSensitivity: 0, draw: 1, color: '#d9a066',
   },
   bubbleTea: {
-    kind: 'bubbleTea', name: 'Bubble Tea Bar', blurb: 'A tiny counter selling milk tea and fruit tea. Cheap to build, popular in the afternoon.',
+    kind: 'bubbleTea', name: 'Bubble Tea Bar', group: 'Quick bites', blurb: 'A tiny counter selling milk tea and fruit tea. Cheap to build, popular in the afternoon.',
     category: 'food', asset: 'bubble_tea', tiles: 2, unlockStar: 1, floorRule: 'commercial',
     cost: 1_400, upkeep: 2, rent: 30, rentPerCustomer: 0.7, capacity: 5, hours: [12, 21], stayMinutes: 10,
     targetCustomers: 30, noise: 5, noiseSensitivity: 0, draw: 2, color: '#e7a1c4',
   },
   noodleBar: {
-    kind: 'noodleBar', name: 'Noodle Bar', blurb: 'Ramen and dumplings at the counter. Quick lunches and late dinners.',
+    kind: 'noodleBar', name: 'Noodle Bar', group: 'Quick bites', blurb: 'Ramen and dumplings at the counter. Quick lunches and late dinners.',
     category: 'food', asset: 'noodle_bar', tiles: 6, unlockStar: 2, floorRule: 'commercial',
     cost: 3_800, upkeep: 4, rent: 70, rentPerCustomer: 1.4, capacity: 12, hours: [11, 22], stayMinutes: 35,
     targetCustomers: 45, noise: 9, noiseSensitivity: 0, draw: 1.6, color: '#c8553d',
   },
   fastFood: {
-    kind: 'fastFood', name: 'Burger Joint', blurb: 'Burgers, fries and shakes, fast. Huge lunch crowds and thin margins.',
+    kind: 'fastFood', name: 'Burger Joint', group: 'Quick bites', blurb: 'Burgers, fries and shakes, fast. Huge lunch crowds and thin margins.',
     category: 'food', asset: 'fast_food', tiles: 6, unlockStar: 1, floorRule: 'commercial',
     cost: 4_000, upkeep: 5, rent: 75, rentPerCustomer: 0.6, capacity: 16, hours: [8, 23], stayMinutes: 20,
     targetCustomers: 80, noise: 10, noiseSensitivity: 0, draw: 2, color: '#e94f37',
   },
   fineDining: {
-    kind: 'fineDining', name: 'Fine Dining', blurb: 'Tasting menus and a sommelier, dinner only. Few covers, big bills, and a classy address.',
+    kind: 'fineDining', name: 'Fine Dining', group: 'Restaurants', blurb: 'Tasting menus and a sommelier, dinner only. Few covers, big bills, and a classy address.',
     category: 'food', asset: 'fine_dining', tiles: 12, unlockStar: 3, floorRule: 'commercial',
     cost: 14_000, upkeep: 18, rent: 260, rentPerCustomer: 3.5, capacity: 18, hours: [17, 23.5], stayMinutes: 100,
     targetCustomers: 30, noise: 6, noiseSensitivity: 0, draw: 4, color: '#6d2e46',
   },
+  // ── more restaurants ──
+  curryHouse: {
+    kind: 'curryHouse', name: 'Curry House', group: 'Restaurants',
+    blurb: 'Curries from a clay tandoor, naan and biryani. Good value at lunch and busy at dinner; families love it.',
+    category: 'food', asset: 'curry_house', tiles: 8, unlockStar: 1, floorRule: 'commercial',
+    cost: 4_600, upkeep: 5, rent: 90, rentPerCustomer: 1.3, capacity: 16, hours: [11, 23], stayMinutes: 55,
+    targetCustomers: 50, noise: 10, noiseSensitivity: 0, draw: 2, color: '#e0a526',
+  },
+  trattoria: {
+    kind: 'trattoria', name: 'Trattoria', group: 'Restaurants',
+    blurb: 'Pizza from a wood-fired oven, fresh pasta and house wine under string lights. A crowd-pleaser at lunch and dinner.',
+    category: 'food', asset: 'trattoria', tiles: 8, unlockStar: 2, floorRule: 'commercial',
+    cost: 5_200, upkeep: 6, rent: 105, rentPerCustomer: 1.5, capacity: 16, hours: [11, 23], stayMinutes: 60,
+    targetCustomers: 45, noise: 12, noiseSensitivity: 0, draw: 2.4, color: '#c8553d',
+  },
+  sushiBar: {
+    kind: 'sushiBar', name: 'Sushi Bar', group: 'Restaurants',
+    blurb: 'Plates go round on a conveyor while the chefs work in front of you. Quiet, quick and a little pricey.',
+    category: 'food', asset: 'sushi_bar', tiles: 6, unlockStar: 2, floorRule: 'commercial',
+    cost: 4_800, upkeep: 5, rent: 95, rentPerCustomer: 2, capacity: 12, hours: [11.5, 22], stayMinutes: 45,
+    targetCustomers: 40, noise: 6, noiseSensitivity: 0, draw: 2.2, color: '#2f6f8f',
+  },
+  steakhouse: {
+    kind: 'steakhouse', name: 'Steakhouse', group: 'Restaurants',
+    blurb: 'Leather booths, a charcoal grill and a dry-ageing cabinet. Long dinners and big bills; business crowds love it.',
+    category: 'food', asset: 'steakhouse', tiles: 10, unlockStar: 3, floorRule: 'commercial',
+    cost: 9_500, upkeep: 12, rent: 200, rentPerCustomer: 2.8, capacity: 18, hours: [12, 23.5], stayMinutes: 85,
+    targetCustomers: 32, noise: 9, noiseSensitivity: 0, draw: 3, color: '#7a2e22',
+  },
+  koreanBbq: {
+    kind: 'koreanBbq', name: 'Korean BBQ', group: 'Restaurants',
+    blurb: 'Groups grill their own meat at tables with built-in grills, until midnight. Loud, smoky and a big draw.',
+    category: 'food', asset: 'korean_bbq', tiles: 10, unlockStar: 3, floorRule: 'commercial',
+    cost: 8_800, upkeep: 11, rent: 180, rentPerCustomer: 2.2, capacity: 20, hours: [11.5, 24], stayMinutes: 90,
+    targetCustomers: 40, noise: 14, noiseSensitivity: 0, draw: 3.2, color: '#d1495b',
+  },
   bar: {
-    kind: 'bar', name: 'Bar', blurb: 'After-work drinks until midnight. Busy and loud in the evening.',
+    kind: 'bar', name: 'Bar', group: 'Bars', blurb: 'After-work drinks until midnight. Busy and loud in the evening.',
     category: 'food', asset: 'bar', tiles: 6, unlockStar: 2, floorRule: 'commercial',
     cost: 4_500, upkeep: 5, rent: 90, rentPerCustomer: 1.4, capacity: 11, hours: [16, 24], stayMinutes: 60,
     targetCustomers: 40, noise: 16, noiseSensitivity: 0, draw: 2.2, color: '#8c5e3c',
@@ -359,7 +402,8 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
 
 export const ROOM_ORDER: RoomKind[] = [
   'lobby', 'officeSmall', 'office', 'officeExec', 'coworking', 'officeHq', 'aptStudio', 'apt1Bed', 'apartment', 'apt3Bed', 'penthouse',
-  'cafe', 'bakery', 'bubbleTea', 'fastFood', 'restaurant', 'noodleBar', 'bar', 'foodCourt', 'fineDining',
+  'cafe', 'bakery', 'bubbleTea', 'fastFood', 'noodleBar', 'foodCourt',
+  'curryHouse', 'restaurant', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'fineDining', 'bar',
   'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
   'laundromat', 'janitor', 'maintenance', 'security', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',

@@ -62,7 +62,7 @@ export function closedNow(w: World, r: Room): boolean {
 }
 
 // ───────────────────────── picking an event ─────────────────────────
-const DINING = new Set(['restaurant', 'fineDining', 'foodCourt', 'bar', 'rooftopBar', 'noodleBar']);
+const DINING = new Set(['restaurant', 'fineDining', 'foodCourt', 'bar', 'rooftopBar', 'noodleBar', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'curryHouse']);
 
 export function weighted<T>(w: World, items: { v: T; wt: number }[]): T | null {
   const total = items.reduce((t, i) => t + i.wt, 0);

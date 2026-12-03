@@ -14,6 +14,7 @@ export const CLEANING = {
   PER_CUSTOMER: {
     cafe: 0.8, restaurant: 0.6, shop: 0.4, foodCourt: 0.3,
     bakery: 1, bubbleTea: 1, noodleBar: 1, fastFood: 0.6, fineDining: 1.5, bar: 1.2,
+    curryHouse: 0.8, trattoria: 0.7, sushiBar: 0.6, steakhouse: 0.9, koreanBbq: 1.1,
     convenience: 0.5, pharmacy: 0.6, bookshop: 0.8, florist: 1.5, electronics: 0.8, supermarket: 0.35,
     gym: 1.1, salon: 2.5, clinic: 1.6, laundromat: 1.2, daycare: 5, spa: 2.2,
     cinema: 0.35, arcade: 0.6, karaoke: 1.2, rooftopBar: 0.9,

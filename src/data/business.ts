@@ -166,6 +166,73 @@ export const BUSINESS: Partial<Record<RoomKind, BusinessDef>> = {
     ],
     utilities: 280, supplies: 0.03,
   },
+  // ── more restaurants ──
+  curryHouse: {
+    menu: [
+      { id: 'curry', name: 'Curry', cost: 3.4, price: 15, pop: 0.55 },
+      { id: 'biryani', name: 'Biryani', cost: 3.6, price: 16, pop: 0.3 },
+      { id: 'naan', name: 'Garlic naan', cost: 0.5, price: 4, pop: 0.55 },
+      { id: 'lassi', name: 'Mango lassi', cost: 0.9, price: 5, pop: 0.3 },
+    ],
+    roles: [
+      { id: 'chef', name: 'Tandoor chef', wage: 20, rate: 10, min: 1, max: 3 },
+      { id: 'server', name: 'Server', wage: 15, rate: 0, min: 0, max: 3, priceBonus: 0.05 },
+    ],
+    utilities: 70, supplies: 0.04,
+  },
+  trattoria: {
+    menu: [
+      { id: 'pizza', name: 'Wood-fired pizza', cost: 3, price: 15, pop: 0.5 },
+      { id: 'pasta', name: 'Fresh pasta', cost: 3.4, price: 17, pop: 0.45 },
+      { id: 'wine', name: 'House wine', cost: 2.2, price: 9, pop: 0.4 },
+      { id: 'tiramisu', name: 'Tiramisu', cost: 1.6, price: 8, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'chef', name: 'Pizza chef', wage: 21, rate: 9, min: 1, max: 3 },
+      { id: 'waiter', name: 'Waiter', wage: 16, rate: 0, min: 0, max: 3, priceBonus: 0.06 },
+    ],
+    utilities: 80, supplies: 0.04,
+  },
+  sushiBar: {
+    menu: [
+      { id: 'set', name: 'Sushi set', cost: 7, price: 24, pop: 0.5 },
+      { id: 'plates', name: 'Conveyor plates', cost: 1.2, price: 4.5, pop: 0.6 },
+      { id: 'miso', name: 'Miso soup', cost: 0.5, price: 4, pop: 0.35 },
+      { id: 'sake', name: 'Sake', cost: 2.4, price: 10, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'chef', name: 'Sushi chef', wage: 26, rate: 8, min: 1, max: 3 },
+      { id: 'server', name: 'Server', wage: 15, rate: 0, min: 0, max: 2, speedBonus: 0.15 },
+    ],
+    utilities: 70, supplies: 0.04,
+  },
+  steakhouse: {
+    menu: [
+      { id: 'ribeye', name: 'Ribeye', cost: 15, price: 44, pop: 0.45 },
+      { id: 'fillet', name: 'Fillet', cost: 18, price: 52, pop: 0.3 },
+      { id: 'sides', name: 'Sides', cost: 1.8, price: 9, pop: 0.55 },
+      { id: 'redWine', name: 'Red wine', cost: 4, price: 15, pop: 0.45 },
+    ],
+    roles: [
+      { id: 'chef', name: 'Grill chef', wage: 30, rate: 6, min: 1, max: 3 },
+      { id: 'waiter', name: 'Waiter', wage: 18, rate: 7, min: 1, max: 4 },
+      { id: 'host', name: 'Host', wage: 17, rate: 0, min: 0, max: 1, priceBonus: 0.05 },
+    ],
+    utilities: 160, supplies: 0.03,
+  },
+  koreanBbq: {
+    menu: [
+      { id: 'bbqSet', name: 'BBQ set for two', cost: 12, price: 38, pop: 0.5 },
+      { id: 'bibimbap', name: 'Bibimbap', cost: 3.2, price: 15, pop: 0.3 },
+      { id: 'soju', name: 'Soju', cost: 2.5, price: 12, pop: 0.45 },
+      { id: 'pancake', name: 'Seafood pancake', cost: 2.6, price: 14, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'kitchen', name: 'Kitchen', wage: 19, rate: 10, min: 1, max: 3 },
+      { id: 'grill', name: 'Grill server', wage: 16, rate: 8, min: 1, max: 4 },
+    ],
+    utilities: 150, supplies: 0.05,
+  },
   bar: {
     menu: [
       { id: 'beer', name: 'Beer', cost: 1.6, price: 7.5, pop: 0.6 },

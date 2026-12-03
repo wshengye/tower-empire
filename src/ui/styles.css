@@ -94,6 +94,8 @@ svg { width: 20px; height: 20px; flex: none; }
 .tabs { display: flex; gap: 4px; padding: 10px 12px 6px; overflow-x: auto; scrollbar-width: none; }
 .tabs button { padding: 5px 10px; font-size: 12px; white-space: nowrap; border-radius: 20px; }
 .cards { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; overflow-y: auto; }
+.card-group { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); padding: 8px 2px 0; }
+.card-group:first-child { padding-top: 2px; }
 .card { display: flex; gap: 10px; text-align: left; padding: 8px; align-items: stretch; }
 .card.active { border-color: var(--accent); background: rgba(108, 200, 255, 0.12); }
 .card.locked { filter: grayscale(0.8); }
