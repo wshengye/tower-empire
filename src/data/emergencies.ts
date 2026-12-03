@@ -1,5 +1,5 @@
 /**
- * EMERGENCIES — fires, stuck lifts, burst pipes, power cuts and trouble at the bar.
+ * EMERGENCIES — fires, stuck lifts, burst pipes, power cuts, trouble at the bar and someone collapsing.
  *
  * Every week or so something goes wrong. A card pauses the game and asks what to do; then it
  * plays out live on the tower: flames, water, a jammed lift or dark floors, and the people you
@@ -8,8 +8,8 @@
  * WHO CAN HELP
  *   • Call-out services (fire brigade, lift engineer, plumber, electrician, security firm) always
  *     come, for a fee, after a drive across town (`driveMin`).
- *   • Your own team, if you've built a Maintenance Room (pipes, lifts, power) or a Security Office
- *     (fires, trouble). They're already in the building, so they get there sooner, and they're
+ *   • Your own team, if you've built a Maintenance Room (pipes, lifts, power), a Security Office or
+ *     Security HQ (fires, trouble) or a Medical Bay (someone collapsing). They're already in the building, so they get there sooner, and they're
  *     free (their pay is in the room's daily upkeep). These rooms help but are never needed:
  *     their option only shows on the card when you have the room.
  *   • Free options (sprinklers, waiting it out, asking the staff) cost nothing up front but leave
@@ -39,7 +39,7 @@ export const EMERGENCY = {
   BROKEN_BANK_WAIT_S: 300,
 };
 
-export type CrisisKind = 'fire' | 'lift' | 'pipe' | 'power' | 'trouble';
+export type CrisisKind = 'fire' | 'lift' | 'pipe' | 'power' | 'trouble' | 'collapse';
 
 /** The power cut card's {cause} and {lifts}: what tripped, and whether a Backup Generator kept the lifts going. */
 export const POWER_CUT_TEXT = {
@@ -50,7 +50,7 @@ export const POWER_CUT_TEXT = {
   backedSome: 'Your Backup Generator kicked in: {n} of {m} lifts are still running at full speed; the rest are crawling on batteries.',
 };
 
-export type Crew = 'brigade' | 'liftEngineer' | 'plumber' | 'electrician' | 'guards' | 'police' | 'maintenance' | 'security';
+export type Crew = 'brigade' | 'liftEngineer' | 'plumber' | 'electrician' | 'guards' | 'police' | 'ambulance' | 'maintenance' | 'security' | 'medics';
 
 export interface CrewDef {
   /** As it reads in a sentence: "the fire brigade". */
@@ -73,8 +73,10 @@ export const CREWS: Record<Crew, CrewDef> = {
   electrician:  { name: 'the electrician', uniform: '#f2c12e', trousers: '#2a2d33', size: 1, driveMin: [20, 35] },
   guards:       { name: 'the security firm', uniform: '#26272b', trousers: '#16171a', size: 2, driveMin: [10, 20] },
   police:       { name: 'the police', uniform: '#14306b', trousers: '#101a33', size: 2, driveMin: [30, 60] },
+  ambulance:    { name: 'the ambulance crew', uniform: '#2f7a4a', trousers: '#1d3326', size: 2, driveMin: [15, 25] },
   maintenance:  { name: 'your maintenance crew', uniform: '#e8892a', trousers: '#3a4250', size: 2, room: 'maintenance' },
   security:     { name: 'your security team', uniform: '#1f2a44', trousers: '#15192a', size: 2, room: 'security' },
+  medics:       { name: 'your medics', uniform: '#e9eef2', trousers: '#2b4a6e', size: 2, room: 'medicalBay' },
 };
 
 export interface CrisisOutcome {
@@ -114,9 +116,10 @@ export interface EmergencyDef {
   weight: number;
   /**
    * What it happens to: a food venue's kitchen, a unit (home, office or venue), a lift with at
-   * least 3 stops, the whole tower, or a bar/restaurant that's open now.
+   * least 3 stops, the whole tower, a bar/restaurant that's open now, or somewhere people gather
+   * ('public': a busy venue, the lobby, a sky lobby, or by a lift; the card's {at} says which).
    */
-  where: 'kitchen' | 'unit' | 'lift' | 'tower' | 'nightlife';
+  where: 'kitchen' | 'unit' | 'lift' | 'tower' | 'nightlife' | 'public';
   /** Only between these hours. */
   hours: [number, number];
   /** The tower needs at least this much for it to happen. */
@@ -245,6 +248,36 @@ export const EMERGENCY_DEFS: EmergencyDef[] = [
         outcomes: [
           { chance: 3, selfMin: [90, 150], text: 'The power company found the fault and the lights came back on.' },
           { chance: 2, selfMin: [180, 300], rep: -2, text: 'The power company took their time. The tower was dark for hours.' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'collapse', emoji: '🚑', title: 'Someone collapsed', where: 'public', hours: [7, 23], weight: 0.9, min: { tenants: 4 },
+    text: 'Someone has collapsed {at}. A small crowd has gathered and people are asking whether anyone has called for help.',
+    hazard: { sat: -4, neighbours: -2, customers: -0.5 },
+    responses: [
+      {
+        label: 'Send your medics', hint: 'They\'re in the building with a defibrillator. Usually all that\'s needed.',
+        crew: 'medics', workMin: [10, 20],
+        outcomes: [
+          { chance: 4, rep: 1, text: '{Crew} were there in minutes. A faint: a glass of water, a sit-down, and they walked home.' },
+          { chance: 1, escalate: 'ambulance', text: '{Crew} kept them stable and called an ambulance to take them to hospital, to be safe.' },
+        ],
+      },
+      {
+        label: 'Call an ambulance', hint: 'Free, but it has to come across town.',
+        crew: 'ambulance', workMin: [15, 25],
+        outcomes: [
+          { chance: 3, text: '{Crew} checked them over and took them to hospital. They\'ll be fine.' },
+          { chance: 1, rep: -2, text: '{Crew} took them to hospital. People noticed how long it took: why doesn\'t a tower this size have medics?' },
+        ],
+      },
+      {
+        label: 'Ask if anyone\'s a doctor', hint: 'Free. Someone might step in, or nobody will.',
+        outcomes: [
+          { chance: 1, selfMin: [20, 40], text: 'A doctor picking up a coffee stepped in and sat with them until they felt better.' },
+          { chance: 2, selfMin: [20, 40], escalate: 'ambulance', rep: -2, text: 'Nobody came forward, and in the end someone called an ambulance after a long wait.' },
         ],
       },
     ],

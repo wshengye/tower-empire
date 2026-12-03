@@ -134,6 +134,7 @@ ASSETS = {
     "bin_store":       A("rooms_utility.bin_store", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
     "generator_room":  A("rooms_utility.generator_room", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "security_hq":     A("rooms_service.security_hq", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "medical_bay":     A("rooms_wellness.medical_bay", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "fast_food":       A("rooms_food.fast_food", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "fine_dining":     A("rooms_food.fine_dining", "room", 15000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
     "bar":             A("rooms_food.bar", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),

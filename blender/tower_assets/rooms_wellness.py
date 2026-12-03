@@ -830,3 +830,66 @@ def spa(b):
             downlight(b, x, y, z=CEIL, r=0.06, trim="brass")
     for x in (10.4, 14.1):
         downlight(b, x, 4.5, z=CEIL, r=0.06, trim="brass")
+
+
+def medical_bay(b):
+    """Medical Bay (4 tiles, 8 m): the tower's first-aid room with two medics on call. A treatment
+    couch behind a curtain rail, a response bag and defibrillator by the door, an oxygen cylinder,
+    a carry chair and a stretcher trolley, a sink and supply shelves, and a desk."""
+    W = 8.0
+    shell(b, W, floor="clinic_floor", wall="paint_white", skirting="clinic_blue")
+    # green cross on the back wall (a generic first-aid sign)
+    b.box("EMIT_sign_green", 3.65, BACK - 0.03, 2.0, 4.05, BACK, 2.8, bevel=0.01)
+    b.box("EMIT_sign_green", 3.45, BACK - 0.03, 2.2, 4.25, BACK, 2.6, bevel=0.01)
+    # treatment couch on the left, with a curtain on a ceiling rail around it
+    _exam_bed(b, 0.6, 2.6, BACK - 1.6, BACK - 0.9)
+    b.box("metal_brushed", 0.3, BACK - 2.25, CEIL - 0.08, 3.0, BACK - 2.2, CEIL - 0.04, bevel=0)
+    b.box("metal_brushed", 2.95, BACK - 2.25, CEIL - 0.08, 3.0, BACK - 0.1, CEIL - 0.04, bevel=0)
+    for k in range(6):                                       # gathered curtain folds, pulled back to the wall
+        y = BACK - 2.2 + k * 0.09
+        b.box("clinic_blue", 2.9, y, 0.3, 2.98, y + 0.07, CEIL - 0.1, bevel=0.01)
+    # monitor on a stand by the couch, an oxygen cylinder
+    b.rod("metal_brushed", (2.85, BACK - 0.6, 0.0), (2.85, BACK - 0.6, 1.5), 0.02, n=6)
+    b.box("screen_bezel", 2.7, BACK - 0.7, 1.5, 3.0, BACK - 0.5, 1.75, bevel=0.01)
+    b.box("EMIT_screen", 2.72, BACK - 0.71, 1.53, 2.98, BACK - 0.7, 1.72, bevel=0)
+    b.cyl("prod_white", 0.45, BACK - 0.4, 0.0, 0.11, 1.0, n=12)
+    b.sphere("prod_white", 0.45, BACK - 0.4, 1.0, 0.11, u=12, v=6)
+    b.cyl("metal_dark", 0.45, BACK - 0.4, 1.1, 0.03, 0.1, n=6)
+    # sink and supply shelves on the back wall, right of the cross
+    b.box("plastic_white", 4.6, BACK - 0.6, 0.0, 5.8, BACK - 0.02, 0.88, bevel=0.01)
+    b.box("ceramic", 4.55, BACK - 0.65, 0.88, 5.85, BACK - 0.02, 0.92, bevel=0.01)
+    b.box("metal_brushed", 4.85, BACK - 0.55, 0.86, 5.25, BACK - 0.2, 0.92, bevel=0.005)
+    b.rod("metal_brushed", (5.05, BACK - 0.08, 0.92), (5.05, BACK - 0.3, 1.15), 0.015, n=6)
+    _shelf_unit(b, 6.0, 7.6, BACK - 0.35, BACK - 0.02, 2.0, (0.4, 0.9, 1.4, 1.9), frame="plastic_white")
+    for z in (0.4, 0.9, 1.4):
+        for i in range(5):
+            b.box(("clinic_blue", "plastic_white", "prod_green", "prod_white", "prod_red")[(i + int(z * 10)) % 5],
+                  6.08 + i * 0.3, BACK - 0.3, z, 6.32 + i * 0.3, BACK - 0.06, z + 0.26, bevel=0.01)
+    # stretcher trolley in the middle, ready to go
+    b.box("metal_brushed", 3.4, 3.2, 0.62, 5.4, 3.85, 0.66, bevel=0.01)
+    b.box("spa_linen", 3.45, 3.25, 0.66, 5.35, 3.8, 0.74, bevel=0.03)
+    b.box("spa_linen", 3.5, 3.3, 0.74, 3.85, 3.75, 0.82, bevel=0.03)                     # pillow
+    for x in (3.5, 5.3):
+        for y in (3.28, 3.77):
+            b.rod("metal_brushed", (x, y, 0.1), (x, y, 0.62), 0.015, n=5)
+            b.cyl("metal_black", x - 0.04, y, 0.05, 0.05, 0.08, n=8, axis="x")
+    # by the door (front right): the defibrillator cabinet and the response bag, a carry chair
+    b.box("prod_green", W - WALL - 0.12, 1.2, 1.2, W - WALL, 1.6, 1.65, bevel=0.01)
+    b.box("prod_white", W - WALL - 0.125, 1.32, 1.35, W - WALL - 0.12, 1.48, 1.5, bevel=0)
+    b.box("prod_red", W - WALL - 0.7, 2.1, 0.0, W - WALL - 0.2, 2.45, 0.35, bevel=0.04)
+    b.box("prod_white", W - WALL - 0.5, 2.09, 0.12, W - WALL - 0.4, 2.1, 0.24, bevel=0)
+    with b.at(W - WALL - 0.55, 3.2, 0, rz=-90):
+        _wheelchair(b)
+    # a desk with a computer on the left, near the front
+    b.box("plastic_white", 0.4, 1.4, 0.72, 2.2, 2.1, 0.76, bevel=0.008)
+    for x in (0.45, 2.1):
+        b.box("metal_brushed", x, 1.45, 0.0, x + 0.05, 2.05, 0.72, bevel=0)
+    with b.at(1.3, 1.95, 0.76, rz=180):
+        monitor(b, 0.45, 0.28, z=0.18)
+    with b.at(1.3, 1.6, 0.76):
+        keyboard(b)
+    for y in (2.4, 5.4):
+        linear_light(b, 0.6, W - 0.6, y)
+    # the two medics: one at the stretcher, one by the response bag
+    b.anchor("staff", 4.4, 2.6, 0, facing=0, tag="trolley")
+    b.anchor("staff", W - WALL - 1.2, 2.0, 0, facing=0, tag="bag")

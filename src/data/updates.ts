@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 14,
+    date: '3 Dec 2026',
+    title: 'Medical Bay',
+    items: [
+      'New emergency: someone collapses in a busy venue, the lobby or by a lift. Send help quickly, or the crowd and your reputation suffer.',
+      'New Medical Bay (Build → Services, ★2): two medics on call, day and night. They walk over in minutes, for free.',
+      'No Medical Bay? Call an ambulance (it takes a while to arrive), or ask whether anyone nearby is a doctor.',
+    ],
+  },
+  {
     id: 13,
     date: '3 Dec 2026',
     title: 'Security HQ',

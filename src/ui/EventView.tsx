@@ -90,8 +90,8 @@ export function CrisisCallout({ w, r }: { w: World; r: Room }) {
 /** Inspector: a Maintenance Room or Security Office and its on-call crew. */
 export function CrewRoomSection({ w, r }: { w: World; r: Room }) {
   const hq = r.kind === 'securityHq';
-  const crew = r.kind === 'maintenance' ? CREWS.maintenance : CREWS.security;
-  const jobs = r.kind === 'maintenance' ? 'burst pipes, stuck lifts and power cuts' : 'kitchen fires and trouble at your venues';
+  const crew = r.kind === 'maintenance' ? CREWS.maintenance : r.kind === 'medicalBay' ? CREWS.medics : CREWS.security;
+  const jobs = r.kind === 'maintenance' ? 'burst pipes, stuck lifts and power cuts' : r.kind === 'medicalBay' ? 'someone collapsing in a venue, the lobby or by a lift' : 'kitchen fires and trouble at your venues';
   const out = emergencies.crewOut(w, r.id);
   const job = w.incidents.crises.find((c) => c.base === r.id);
   const spots = hq ? security.patrolSpots(w, r) : [];

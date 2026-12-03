@@ -38,11 +38,12 @@ const NIGHTLIFE = new Set<RoomKind>(['bar', 'rooftopBar', 'karaoke']);
 const DINING = new Set<RoomKind>(['restaurant', 'fineDining', 'foodCourt', 'noodleBar', 'bar', 'rooftopBar', 'karaoke', 'trattoria', 'steakhouse', 'koreanBbq', 'curryHouse']);
 
 /** Happiness line for neighbours, by emergency. */
-const NEAR_LABEL: Partial<Record<CrisisKind, string>> = { fire: 'Smoke from a fire', trouble: 'Rowdy crowd nearby' };
+const NEAR_LABEL: Partial<Record<CrisisKind, string>> = { fire: 'Smoke from a fire', trouble: 'Rowdy crowd nearby', collapse: 'Someone collapsed nearby' };
 /** What the status line says while it's left to luck. */
 const WAITING: Record<CrisisKind, string> = {
   fire: 'Sprinklers on', lift: 'Waiting for it to reset', pipe: 'Buckets out, waiting',
   power: 'Waiting for the power company', trouble: 'Staff trying to calm things down',
+  collapse: 'Waiting for a doctor in the crowd',
 };
 /** What the card says once you've left it to luck. */
 const WAIT_TEXT: Record<CrisisKind, string> = {
@@ -51,6 +52,7 @@ const WAIT_TEXT: Record<CrisisKind, string> = {
   pipe: 'The buckets are out. Let\'s hope it eases off.',
   power: 'The power company has been told. Now you wait.',
   trouble: 'The staff are having a word. Let\'s see how it goes.',
+  collapse: 'Someone\'s asking the crowd for a doctor. Let\'s hope one steps forward.',
 };
 
 export function crisisById(w: World, id?: number): Crisis | undefined {
@@ -71,7 +73,8 @@ export function focusOf(c: Crisis, w?: World) {
 }
 
 // ───────────────────────── where it happens ─────────────────────────
-interface Spot { room?: Room; bank?: number; car?: number; spot: Room; work: { level: number; x: number } }
+/** `at`: where it happened, for the card ("in the Café on 3F", "by the lift on 12F"). */
+interface Spot { room?: Room; bank?: number; car?: number; spot: Room; work: { level: number; x: number }; at?: string }
 
 const centre = (r: Room) => ({ level: r.level, x: (r.x + r.w / 2) * T });
 
@@ -109,6 +112,23 @@ function findSpot(w: World, def: EmergencyDef): Spot | null {
       const lobby = rooms.filter((r) => r.kind === 'lobby' && r.level === 0 && !w.transportAt(0, r.x)).sort((a, b) => a.x - b.x);
       const r = lobby.find((l) => !s0 || l.x > s0.x0) ?? lobby[0];
       return r ? { spot: r, work: centre(r) } : null;
+    }
+    case 'public': {
+      // someone collapses where people are: a busy venue, the lobby, a sky lobby, or waiting for a lift
+      const c: { v: Spot; wt: number }[] = [];
+      for (const r of rooms) {
+        if (isVenue(r.kind) && open(r) && (r.inside ?? 0) > 0) c.push({ v: { room: r, spot: r, work: centre(r), at: `in ${incidents.place(r)}` }, wt: 1 + (r.inside ?? 0) / 4 });
+        if (r.kind === 'skyLobby' && !w.transportAt(r.level, r.x) && r.x % 4 === 0) c.push({ v: { room: r, spot: r, work: centre(r), at: `in the sky lobby on ${levelName(r.level)}` }, wt: 0.5 });
+      }
+      const lobby = rooms.filter((r) => r.kind === 'lobby' && r.level === 0 && !w.transportAt(0, r.x));
+      if (lobby.length) { const r = lobby[Math.floor(w.rng.next() * lobby.length)]; c.push({ v: { room: r, spot: r, work: centre(r), at: 'in the lobby' }, wt: 2 }); }
+      for (const b of w.banks.values()) {
+        if (b.stops.length < 2) continue;
+        const level = b.stops[Math.floor(w.rng.next() * b.stops.length)];
+        const r = roomNear(w, level, b.tr.x, b.tr.x + b.tr.w);
+        if (r) c.push({ v: { room: r, spot: r, work: { level, x: (b.tr.x + b.tr.w + 1) * T }, at: level === 0 ? 'by the lifts in the lobby' : `by the lift on ${levelName(level)}` }, wt: 1 });
+      }
+      return incidents.weighted(w, c);
     }
     case 'lift': {
       // engineers work from the landing at the bottom of the shaft
@@ -211,6 +231,7 @@ export function start(w: World, only?: CrisisKind): boolean {
     text += c.trapped ? ` ${c.trapped === 1 ? 'One person is' : `${c.trapped} people are`} trapped inside.` : ' Nobody\'s inside, but it\'s out of service until it\'s fixed.';
   }
   if (c.kind === 'power') text = powerCutText(w, text);
+  if (c.kind === 'collapse') text = text.replace('{at}', spot.at ?? 'in the tower');
   // the options: call-out services and free ones always; your own team only if you have their room
   const choices: PendingEvent['choices'] = [];
   let tip: string | undefined;

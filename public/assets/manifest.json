@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T03:17:52+00:00",
+  "generated": "2026-12-03T03:20:09+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -1916,6 +1916,37 @@
         {"type": "seat", "x": 8.6, "y": 0.525, "z": -5.395, "yaw": 180.0, "tag": "console"},
         {"type": "staff", "x": 12.2, "y": 0.01, "z": -6.85, "yaw": 0.0, "tag": "radios"},
         {"type": "stand", "x": 4.0, "y": 0.01, "z": -2.0, "yaw": 0.0, "tag": "briefing"}
+      ]
+    },
+    "medical_bay": {
+      "file": "models/medical_bay.glb",
+      "tris": 3420,
+      "size": [
+        8.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "EMIT_sign_green",
+        "ceramic",
+        "clinic_blue",
+        "clinic_floor",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_white",
+        "plastic_white",
+        "prod_green",
+        "prod_red",
+        "prod_white",
+        "screen_bezel",
+        "spa_linen"
+      ],
+      "anchors": [
+        {"type": "staff", "x": 4.4, "y": 0.01, "z": -2.6, "yaw": 0.0, "tag": "trolley"},
+        {"type": "staff", "x": 6.7, "y": 0.01, "z": -2.0, "yaw": 0.0, "tag": "bag"}
       ]
     },
     "fast_food": {

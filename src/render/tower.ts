@@ -63,6 +63,7 @@ const tmpQ = new THREE.Quaternion();
 const tmpV = new THREE.Vector3();
 const tmpS = new THREE.Vector3(1, 1, 1);
 const UP = new THREE.Vector3(0, 1, 0);
+const FWD = new THREE.Vector3(0, 0, 1);
 
 function heat(v: number, out: THREE.Color) {
   // 0 red → 50 amber → 100 green
@@ -76,9 +77,10 @@ function heat(v: number, out: THREE.Color) {
  * doors, or the switchboard), shifting about a little.
  */
 function crewPose(kind: string, at: { level: number; x: number }, k: number, n: number, t: number, pid: number): Pose {
-  const spread = kind === 'lift' || kind === 'power' ? 0.9 : 1.3;
-  const x = at.x + (k - (n - 1) / 2) * spread + Math.sin(t * 0.7 + k * 2.1) * 0.25;
-  const z = kind === 'lift' ? 0.7 : kind === 'power' ? -2.2 : -1.2 - hash(pid) * 0.8;
+  const spread = kind === 'lift' || kind === 'power' ? 0.9 : kind === 'collapse' ? 1.1 : 1.3;
+  const x = at.x + (k - (n - 1) / 2) * spread + Math.sin(t * 0.7 + k * 2.1) * (kind === 'collapse' ? 0.08 : 0.25);
+  // at a collapse they kneel just behind the patient (who lies at z −1.7)
+  const z = kind === 'lift' ? 0.7 : kind === 'power' ? -2.2 : kind === 'collapse' ? -2.55 : -1.2 - hash(pid) * 0.8;
   return { x, y: at.level * F, z, yaw: Math.PI, sit: false, moving: false, busy: 1 };
 }
 
@@ -768,14 +770,23 @@ export class TowerView {
           if (visible(pose.x, pose.y)) { putPose(p, pose); seen.add(pid); }
         });
       }
+      // someone who collapsed: lying on their side on the floor until it's over
+      for (const c of w.incidents.crises) {
+        if (c.kind !== 'collapse') continue;
+        const px = c.work.x, py = c.work.level * F + 0.25;
+        if (!visible(px, py)) continue;
+        tmpQ.setFromAxisAngle(FWD, Math.PI / 2);
+        tmpM.compose(tmpV.set(px + 0.85, py, -1.7), tmpQ, tmpS.set(1, 1, 1));
+        im.add(tmpM, this.personColor(this.staffPerson(700_000 + c.id)), [0, 0, 0]);
+      }
       for (const r of w.rooms.values()) {
-        if (r.kind !== 'maintenance' && r.kind !== 'security' && r.kind !== 'securityHq') continue;
+        if (r.kind !== 'maintenance' && r.kind !== 'security' && r.kind !== 'securityHq' && r.kind !== 'medicalBay') continue;
         // a Security HQ's patrols are out walking (drawn below); the rest watch the cameras
         const hq = r.kind === 'securityHq';
         const n = ROOMS[r.kind].capacity - emergencies.crewOut(w, r.id) - (hq ? SECURITY.PATROLLERS : 0);
         for (let k = 0; k < n; k++) {
           const pose = restPose(r, k);
-          if (pose && visible(pose.x, pose.y)) putPose(this.crewPerson(r.id, k, hq ? 'security' : r.kind as Crew), pose);
+          if (pose && visible(pose.x, pose.y)) putPose(this.crewPerson(r.id, k, hq ? 'security' : r.kind === 'medicalBay' ? 'medics' : r.kind as Crew), pose);
         }
       }
       // Security HQ patrols: walking the length of the lobby, shop or venue they've stopped at
