@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 17,
+    date: '3 Dec 2026',
+    title: 'Levels and unlocks',
+    items: [
+      'Your tower now has a level (the Lv badge in the top bar). Tenants, new kinds of rooms, profit, visitors, reviews, emergencies and decisions all earn XP.',
+      'New towers start small, with one office, one home and a café; each level opens something new. Tap one on the level-up card to build it.',
+      'Every fifth level needs the next star, and each star brings new challenges: emergencies and event cards from ★2, power cuts and the city\'s height limit from ★3. The Rank panel shows what\'s coming.',
+      'Towers you already have keep everything their star had opened, and start at the top level of that star.',
+    ],
+  },
+  {
     id: 16,
     date: '3 Dec 2026',
     title: 'Easier building on phones and tablets',

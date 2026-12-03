@@ -36,7 +36,9 @@ describe('construction rules', () => {
     expect(w.checkRoom('office', 1, 10).floorCost).toBe(6 * BALANCE.SLAB_COST); // just its own floor
     expect(w.checkRoom('office', 1, 18).floorCost).toBe(9 * BALANCE.SLAB_COST); // overhangs: 3 more ground tiles
     expect(w.checkRoom('office', 0, 10).ok).toBe(false); // ground floor is lobby
-    expect(w.checkRoom('carPark', -1, 10).ok).toBe(false); // locked at ★1
+    w.sandbox = false;
+    expect(w.checkRoom('carPark', -1, 10).ok).toBe(false); // locked at level 1
+    expect(w.checkRoom('carPark', -1, 10).reason).toMatch(/level 6/);
   });
 
   it('stacks stairs and escalators floor after floor', () => {

@@ -27,5 +27,5 @@ export default defineConfig({
   base: process.env.BASE_PATH || '/',
   plugins: [preact(), versionFile()],
   server: { host: true },
-  test: { environment: 'node', include: ['src/**/*.test.ts'] },
+  test: { environment: 'node', include: ['src/**/*.test.ts'], setupFiles: ['src/sim/testSetup.ts'] },
 } as any);

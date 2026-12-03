@@ -14,6 +14,7 @@
  * Power cuts themselves are emergencies (sim/emergencies.ts); `cutRisk` says how much likelier the
  * supply makes them, and `backup` which lifts keep full speed when one happens.
  */
+import * as progress from './progress';
 import { NETWORKS, NETWORK_ORDER, PLANTS, UTILITIES, type Network, type PlantDef } from '../data/utilities';
 import { ROOMS, isOffice, isPlant, type RoomKind } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
@@ -48,7 +49,8 @@ const add = (m: Map<number, number>, k: number, v: number) => m.set(k, (m.get(k)
 export const plantOf = (k: RoomKind): PlantDef | undefined => PLANTS[k];
 /** Floors a plant room on this level reaches. */
 export const reach = (p: PlantDef, level: number): [number, number] => [level - p.down, level + p.up];
-export const cityReaches = (level: number) => level <= UTILITIES.CITY_REACH;
+/** Can the city's mains supply this floor? Every floor before ★3, then only up to `CITY_REACH`. */
+export const cityReaches = (w: World, level: number) => !progress.has(w, 'shortages') || level <= UTILITIES.CITY_REACH;
 
 /** What this room needs each day: [power, water, data]. */
 export function demandOf(k: RoomKind): [number, number, number] {
@@ -84,7 +86,7 @@ export function refresh(w: World) {
     });
     net.totals.capacity = mine.reduce((t, m) => t + m.left, 0);
     // floors the city can't reach come first (they've no other supply), then the rest, each from the bottom up
-    const levels = [...net.demand.keys()].sort((a, b) => Number(cityReaches(a)) - Number(cityReaches(b)) || a - b);
+    const levels = [...net.demand.keys()].sort((a, b) => Number(cityReaches(w, a)) - Number(cityReaches(w, b)) || a - b);
     for (const l of levels) {
       const need = net.demand.get(l)!;
       let got = 0;
@@ -96,9 +98,9 @@ export function refresh(w: World) {
       }
       const rest = Math.max(0, need - got);
       net.own.set(l, got);
-      if (cityReaches(l)) net.city.set(l, rest); else net.short.set(l, rest);
+      if (cityReaches(w, l)) net.city.set(l, rest); else net.short.set(l, rest);
       net.totals.demand += need; net.totals.own += got;
-      if (cityReaches(l)) net.totals.city += rest; else net.totals.short += rest;
+      if (cityReaches(w, l)) net.totals.city += rest; else net.totals.short += rest;
     }
   }
   // lifts slow down in a brownout, by how short of power the floors they serve are

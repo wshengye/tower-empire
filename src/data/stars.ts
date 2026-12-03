@@ -22,6 +22,8 @@ export interface StarRequirement {
   hotelRooms?: number;
   /** Every floor's power, water and data from your own plant rooms (no city top-up, no shortages). */
   utilities?: boolean;
+  /** The tower's level (data/levels.ts): the last level of the tier below. */
+  level?: number;
   future?: boolean;
 }
 
@@ -37,6 +39,7 @@ export const STAR_RANKS: StarRank[] = [
   {
     stars: 2, title: 'Rising Tower',
     requirements: [
+      { label: 'Reach level 5', level: 5 },
       { label: 'Population 300', population: 300 },
       { label: 'Visitors a day 100', visitorsPerDay: 100 },
       { label: 'Average satisfaction 50+', avgSatisfaction: 50 },
@@ -46,6 +49,7 @@ export const STAR_RANKS: StarRank[] = [
   {
     stars: 3, title: 'City Landmark',
     requirements: [
+      { label: 'Reach level 10', level: 10 },
       { label: 'Population 1,000', population: 1000 },
       { label: 'Visitors a day 250', visitorsPerDay: 250 },
       { label: '2 kinds of food venue', foodTypes: 2 },
@@ -57,6 +61,7 @@ export const STAR_RANKS: StarRank[] = [
   {
     stars: 4, title: 'Supertall',
     requirements: [
+      { label: 'Reach level 15', level: 15 },
       { label: 'Population 3,000', population: 3000 },
       { label: 'Visitors a day 700', visitorsPerDay: 700 },
       { label: 'A metro station', hasRoom: 'metro' },
@@ -68,6 +73,7 @@ export const STAR_RANKS: StarRank[] = [
   {
     stars: 5, title: 'Megatall',
     requirements: [
+      { label: 'Reach level 20', level: 20 },
       { label: 'Population 6,000', population: 6000 },
       { label: 'Visitors a day 1,500', visitorsPerDay: 1500 },
       { label: 'An event venue (Milestone 4)', future: true },

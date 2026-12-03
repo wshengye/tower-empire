@@ -1,0 +1,137 @@
+/**
+ * LEVELS — how a tower grows: XP fills a level bar, each level opens something new, and each star
+ * (the big milestones) switches on new systems that make the game harder.
+ *
+ * HOW IT WORKS
+ *   • You earn XP by playing (`XP` below): tenants moving in, the first of each kind of room you
+ *     build, each day's profit and visitors, reviews, emergencies dealt with, decisions made, and the
+ *     getting-started steps.
+ *   • `LEVELS` lists what each level opens and the total XP it takes. Levels come in tiers of five,
+ *     one tier per star. The first level of a tier (`starUp: true`) needs that star instead of XP:
+ *     you can't pass the last level of a tier until the tower is promoted (data/stars.ts). XP you
+ *     earn while waiting is kept, so the next levels can come quickly after a promotion.
+ *   • `STAR_CHANGES` says what each new star switches on (the systems themselves are gated by
+ *     `FEATURE_STAR`).
+ *
+ * TO EDIT
+ *   • Move a room to another level by moving its name between `unlocks` lists. Every room and
+ *     transport must appear exactly once (a test checks this). Names are the keys in data/rooms.ts
+ *     and data/transport.ts.
+ *   • `xp` is the total from the start, so each level's number must be bigger than the one before
+ *     (a star-up level repeats the one before it).
+ */
+import type { RoomKind } from './rooms';
+import type { TransportKind } from './transport';
+
+export type Unlock = RoomKind | TransportKind;
+
+export interface LevelDef {
+  level: number;
+  /** Total XP needed (from the start of the game). */
+  xp: number;
+  /** The star tier this level belongs to. */
+  star: number;
+  /** The first level of a star's tier: reached by the promotion, not by XP. */
+  starUp?: boolean;
+  unlocks: Unlock[];
+}
+
+/** Where XP comes from. */
+export const XP = {
+  /** A tenant signs a lease: a home, an office, a shop or a venue. */
+  TENANT: 20,
+  /** The first of each kind of room or transport you build. */
+  FIRST_BUILD: 15,
+  /** A getting-started step done. */
+  GOAL: 20,
+  /** At midnight: 1 XP per this many dollars of the day's profit … */
+  PROFIT_PER: 100,
+  /** … up to this much a day. */
+  PROFIT_MAX: 400,
+  /** At midnight: 1 XP per this many visitors that day. */
+  VISITORS_PER: 10,
+  /** A review: this many XP for each star it gave. */
+  REVIEW_PER_STAR: 20,
+  /** An emergency dealt with. */
+  EMERGENCY: 15,
+  /** An event card decided. */
+  EVENT: 5,
+};
+
+export const LEVELS: LevelDef[] = [
+  // ★1 Startup Tower
+  { level: 1, xp: 0, star: 1, unlocks: ['lobby', 'stairs', 'liftStd', 'officeSmall', 'aptStudio', 'cafe'] },
+  { level: 2, xp: 50, star: 1, unlocks: ['convenience', 'janitor'] },
+  { level: 3, xp: 150, star: 1, unlocks: ['apt1Bed', 'bubbleTea'] },
+  { level: 4, xp: 320, star: 1, unlocks: ['office', 'bakery'] },
+  { level: 5, xp: 600, star: 1, unlocks: ['apartment', 'fastFood', 'laundromat'] },
+  // ★2 Rising Tower
+  { level: 6, xp: 600, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark'] },
+  { level: 7, xp: 1000, star: 2, unlocks: ['restaurant', 'florist', 'shop'] },
+  { level: 8, xp: 1500, star: 2, unlocks: ['apt3Bed', 'officeExec', 'liftService'] },
+  { level: 9, xp: 2100, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon'] },
+  { level: 10, xp: 2800, star: 2, unlocks: ['substation', 'waterPumps', 'commsRoom', 'escalator'] },
+  // ★3 City Landmark
+  { level: 11, xp: 2800, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym'] },
+  { level: 12, xp: 3800, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom'] },
+  { level: 13, xp: 5000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar'] },
+  { level: 14, xp: 6400, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare'] },
+  { level: 15, xp: 8000, star: 3, unlocks: ['securityHq', 'arcade', 'karaoke', 'foodCourt'] },
+  // ★4 Supertall
+  { level: 16, xp: 8000, star: 4, starUp: true, unlocks: ['hotelSuite', 'conferenceRoom', 'electronics'] },
+  { level: 17, xp: 10000, star: 4, unlocks: ['penthouse', 'officeHq', 'supermarket'] },
+  { level: 18, xp: 12500, star: 4, unlocks: ['fineDining', 'steakhouse', 'koreanBbq'] },
+  { level: 19, xp: 15500, star: 4, unlocks: ['spa', 'cinema'] },
+  { level: 20, xp: 19000, star: 4, unlocks: ['rooftopBar', 'ballroom'] },
+  // ★5 Megatall: event venues and attractions arrive with Milestone 4
+];
+
+/** Systems that switch on at a star. */
+export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave';
+
+export const FEATURE_STAR: Record<Feature, number> = {
+  /** Event cards: tenant drama, city news, offers and gambles. */
+  events: 2,
+  /** Fires, stuck lifts, burst pipes, rowdy crowds. */
+  emergencies: 2,
+  /** Rubbish piles up unless you have a Bin Store (before this, the city takes it all). */
+  rubbish: 2,
+  /** Lift cars wear out and jam more (data/liftService.ts). */
+  liftWear: 2,
+  /** The city's power, water and data only reach `UTILITIES.CITY_REACH` floors (before this, they reach every floor). */
+  shortages: 3,
+  /** Power cut emergencies. */
+  powerCuts: 3,
+  /** "Someone collapsed" emergencies. */
+  collapse: 3,
+  /** Theft event cards (a shoplifter, stolen laptops). */
+  theft: 3,
+  /** Trouble and thefts come `CRIME_WAVE_MUL` × as often. */
+  crimeWave: 4,
+};
+
+/** From ★4, bar trouble and thefts come this many times as often (a Security HQ still cuts them). */
+export const CRIME_WAVE_MUL = 2;
+
+/** What each new star switches on, for the star-up screen and the Rank panel (the floor limit is added for you). */
+export const STAR_CHANGES: Record<number, string[]> = {
+  2: [
+    'Emergencies begin: fires, stuck lifts and burst pipes. A Maintenance Room or Security Office sends your own crew.',
+    'Event cards begin: tenant drama, city news, offers and gambles.',
+    'Rubbish is yours to deal with now: build a Bin Store, or bags pile up at the kerb.',
+    'Lift cars wear out as they work, and worn cars get stuck more often.',
+    'Shops can open on the ground floor.',
+  ],
+  3: [
+    'The city\'s power, water and data only reach 10 floors up. Higher floors need your own plant rooms.',
+    'Power cuts can happen, more often when the tower runs short.',
+    'Someone may collapse in a busy place. A Medical Bay keeps medics on call.',
+    'Thefts begin: shoplifters, and laptops stolen from offices.',
+  ],
+  4: [
+    'Crime grows: trouble at the bar and thefts come twice as often. A Security HQ cuts them back.',
+  ],
+  5: [
+    'Event venues and attractions (coming in Milestone 4).',
+  ],
+};

@@ -2,6 +2,8 @@
  * The "Getting started" goal list: which goals the tower has met. Goals tick themselves off in any
  * order and stay ticked. The text lives in data/tutorial.ts.
  */
+import { XP } from '../data/levels';
+import * as progress from './progress';
 import { TUTORIAL, type Goal, type GoalId } from '../data/tutorial';
 import { isHome, isOffice, isVenue } from '../data/rooms';
 import type { TutorialState } from './types';
@@ -44,6 +46,9 @@ function tick(w: World, ids: GoalId[], quiet = false) {
   const fresh = ids.filter((id) => !s.done.includes(id));
   if (!fresh.length) return;
   s.done.push(...fresh);
+  // each step pays XP once per tower, and not when the list is shown again on a tower that's already done it
+  const pay = quiet ? [] : fresh.filter((id) => !s.rewarded?.includes(id));
+  if (pay.length) { s.rewarded = [...(s.rewarded ?? []), ...pay]; progress.gain(w, XP.GOAL * pay.length, pay.length > 1 ? 'Goals done' : 'Goal done'); }
   const next = current(w);
   if (!next) {
     s.finished = true;
@@ -88,7 +93,8 @@ export function close(w: World) {
 
 /** Show the goal list from the start (Menu): goals the tower already meets tick straight away, quietly. */
 export function restart(w: World) {
-  w.tutorial = freshState();
+  const rewarded = [...(w.tutorial?.rewarded ?? []), ...(w.tutorial?.done ?? [])];
+  w.tutorial = { ...freshState(), rewarded: [...new Set(rewarded)] };
   update(w, true);
   w.stateVersion++;
   w.emit('changed');

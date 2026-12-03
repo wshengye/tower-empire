@@ -39,7 +39,7 @@ export const TUTORIAL = {
     },
     {
       id: 'office', title: 'Build an office',
-      hint: 'Place a Small Office or an Office Suite on the floor above the lobby. The floor under it is built for you.',
+      hint: 'Place a Small Office on the floor above the lobby. The floor under it is built for you.',
       show: { room: 'officeSmall' }, button: 'Pick Small Office',
     },
     {
@@ -54,12 +54,12 @@ export const TUTORIAL = {
     },
     {
       id: 'home', title: 'Build a home',
-      hint: 'Add a Studio or a 2-Bed Apartment. Residents pay rent, live in the tower all week and spend money in your shops.',
+      hint: 'Add a Studio. Residents pay rent, live in the tower all week and spend money in your shops. Bigger homes open as you level up.',
       show: { room: 'aptStudio' }, button: 'Pick Studio',
     },
     {
-      id: 'venue', title: 'Open a café or shop',
-      hint: 'Add a Café, or a shop from the Retail tab, on a floor people can reach. Tenants buy coffee and lunch, and visitors come in from the street.',
+      id: 'venue', title: 'Open a café',
+      hint: 'Add a Café on a floor people can reach. Tenants buy coffee and lunch, and visitors come in from the street.',
       show: { room: 'cafe' }, button: 'Pick Café',
     },
     {
@@ -68,8 +68,8 @@ export const TUTORIAL = {
       show: { panel: 'finance' }, button: 'Open Finances',
     },
     {
-      id: 'rank', title: 'See what ★2 needs',
-      hint: 'Rank shows the next star\'s goals: more people, more visitors, happy tenants and a good review from a mystery shopper.',
+      id: 'rank', title: 'See your level and what ★2 needs',
+      hint: 'Every level opens something new to build. Rank shows what\'s next, how to earn XP, and what ★2 needs: level 5, more people, happy tenants and a good review.',
       show: { panel: 'ranks' }, button: 'Open Rank',
     },
   ] as Goal[],

@@ -12,6 +12,7 @@ import { TRANSPORT, type TransportDef } from '../data/transport';
 import type { Transport } from './types';
 import type { World } from './world';
 import * as people from './people';
+import * as progress from './progress';
 
 export interface Car {
   idx: number;
@@ -352,8 +353,10 @@ export class LiftBank {
     c.pos = L; c.v = 0;
     if (L === c.lastLevel) c.reopened++; else { c.reopened = 0; c.lastLevel = L; }
     // every stop wears the car a little (a Maintenance Room's crew services it: sim/liftService.ts)
-    const wear = (this.tr.wear ??= []);
-    wear[c.idx] = Math.min(1, (wear[c.idx] ?? 0) + LIFT_SERVICE.WEAR_PER_STOP);
+    if (progress.has(w, 'liftWear')) {
+      const wear = (this.tr.wear ??= []);
+      wear[c.idx] = Math.min(1, (wear[c.idx] ?? 0) + LIFT_SERVICE.WEAR_PER_STOP);
+    }
     c.calls.delete(L);
     const hasAlight = c.riders.some((pid) => people.riderDest(w, pid) === L);
     const ahead = (dir: number) => {

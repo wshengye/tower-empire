@@ -22,6 +22,8 @@ import * as utilities from './utilities';
 import * as security from './security';
 import * as liftService from './liftService';
 import { SECURITY } from '../data/security';
+import { XP } from '../data/levels';
+import * as progress from './progress';
 
 const T = BALANCE.TILE_M;
 /** Effects that last as long as the emergency does (taken off when it ends). */
@@ -204,6 +206,7 @@ function powerCutText(w: World, text: string): string {
 export function hourly(w: World) {
   const s = w.incidents;
   if (s.pending || s.crises.length || w.t < s.crisisT) return;
+  if (!progress.has(w, 'emergencies')) return; // from ★2
   start(w);
 }
 
@@ -216,6 +219,9 @@ export function start(w: World, only?: CrisisKind): boolean {
   for (const def of EMERGENCY_DEFS) {
     if (only ? def.id !== only : h < def.hours[0] || h >= def.hours[1]) continue;
     if (!meetsMin(w, def)) continue;
+    // power cuts and collapses join in at ★3
+    if (def.id === 'power' && !progress.has(w, 'powerCuts')) continue;
+    if (def.id === 'collapse' && !progress.has(w, 'collapse')) continue;
     const spot = findSpot(w, def);
     if (spot) options.push({ v: { def, spot }, wt: crisisWeight(w, def) });
   }
@@ -242,7 +248,7 @@ export function start(w: World, only?: CrisisKind): boolean {
   def.responses.forEach((r, i) => {
     const room = r.crew ? CREWS[r.crew].room : undefined;
     if (room && !hasRoom(w, room)) {
-      if (ROOMS[room].unlockStar <= w.stars) tip = `Tip: with a ${ROOMS[room].name}, your own crew could handle this for free, and sooner.`;
+      if (progress.unlocked(w, room)) tip = `Tip: with a ${ROOMS[room].name}, your own crew could handle this for free, and sooner.`;
       return;
     }
     choices.push({ label: r.label, hint: r.hint, cost: r.cost ? incidents.tidy(r.cost * c.scale) : 0, ref: i });
@@ -446,6 +452,7 @@ function end(w: World, c: Crisis, quiet = false) {
   if (s.pending?.crisis === c.id && !s.pending.result) s.pending = undefined;
   w.stateVersion++;
   if (quiet) { w.emit('changed'); return; }
+  progress.gain(w, XP.EMERGENCY, `${plainTitle(def)} dealt with`);
   const lines: string[] = [];
   const bill = incidents.tidy(c.damage * c.scale);
   if (bill > 0) w.charge(bill, 'Emergencies');

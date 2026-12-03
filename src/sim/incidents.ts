@@ -4,6 +4,8 @@
  * one that fits the tower, applies the player's choice, plays out delayed outcomes, and answers
  * "is anything boosting / closing / discounting this room right now?" for the rest of the sim.
  */
+import { XP } from '../data/levels';
+import * as progress from './progress';
 import { EMERGENCY, EMERGENCY_DEFS } from '../data/emergencies';
 import { EVENTS, EVENT_DEFS, type Effect, type EventDef, type Outcome, type Scope, type Subject } from '../data/events';
 import { ROOMS, isFunctionRoom, isHome, isHotelRoom, isOffice, isTenantRoom, isVenue } from '../data/rooms';
@@ -196,6 +198,7 @@ export function hourly(w: World) {
   for (const f of s.followUps.filter((f) => f.t <= w.t)) followUp(w, f);
   s.followUps = s.followUps.filter((f) => f.t > w.t);
   if (s.pending || w.t < s.nextT || s.crises.length) return;
+  if (!progress.has(w, 'events')) return; // from ★2
   const h = hourOf(w.t);
   if (h < EVENTS.HOURS[0] || h >= EVENTS.HOURS[1]) return;
   start(w);
@@ -208,6 +211,7 @@ export function start(w: World, only?: string): boolean {
   for (const def of EVENT_DEFS) {
     if (only ? def.id !== only : s.recent.includes(def.id)) continue;
     if (!meetsMin(w, def)) continue;
+    if (def.crime && !progress.has(w, 'theft')) continue; // thefts from ★3
     const subj = findSubject(w, def.subject);
     if (subj) options.push({ v: { def, ...subj }, wt: def.crime ? def.weight * security.crimeMul(w) : def.weight });
   }
@@ -256,6 +260,7 @@ export function choose(w: World, i: number) {
   if (!def || !c) { s.pending = undefined; return; }
   const cost = p.choices[i].cost;
   if (cost > 0) w.charge(cost, 'Events');
+  progress.gain(w, XP.EVENT, 'Decision made');
   const subject = p.subject !== undefined ? w.rooms.get(p.subject) : undefined;
   const other = p.other !== undefined ? w.rooms.get(p.other) : undefined;
   const o = roll(w, c.outcomes, subject);

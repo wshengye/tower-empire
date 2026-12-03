@@ -14,6 +14,7 @@ import { CleaningPanel } from './CleaningView';
 import { CriticTag, PressPanel } from './PressView';
 import { CrisisChips } from './EventView';
 import { GoalCard } from './GoalsView';
+import { LevelUpCard } from './LevelView';
 import * as tutorial from '../sim/tutorial';
 import { Icon } from './Icons';
 import { isMobile, useGame, useSwipeDown } from './hooks';
@@ -97,11 +98,12 @@ function openNotice(n: Notice) {
 }
 const tappable = (n: Notice) => !!n.focus || n.article !== undefined || (n.follow !== undefined && game.world.persons.has(n.follow));
 
-function Toasts() {
-  const g = useGame(['notice', 'ui']);
+/** Pop-ups under the top bar. `sheetOpen`: a phone's bottom sheet is up, so the level-up card waits for it to close. */
+function Toasts({ sheetOpen }: { sheetOpen: boolean }) {
+  const g = useGame(['notice', 'ui', 'select']);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const i = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(i); }, []);
-  const recent = g.world.notices.filter((n) => n.level !== 'info').slice(0, 3);
+  const recent = g.world.notices.filter((n) => n.level !== 'info' && n.toast !== false).slice(0, 3);
   const [seen, setSeen] = useState<Record<number, number>>({});
   useEffect(() => {
     const s = { ...seen };
@@ -119,6 +121,7 @@ function Toasts() {
   const toast = g.toast && performance.now() - g.toast.t < 2600 ? g.toast : null;
   return (
     <div class="toasts" aria-live="polite">
+      <LevelUpCard held={sheetOpen} />
       {toast && <div class="toast plain">{toast.text}</div>}
       {visible.map(({ n, count }) => (
         <button class={`toast ${n.level}`} onClick={() => openNotice(n)}>{n.text}{count > 1 && <span class="toast-count"> ×{count}</span>}</button>
@@ -211,7 +214,7 @@ export function App() {
       <Inspector />
       <PlacementTip />
       <CriticTag />
-      <Toasts />
+      <Toasts sheetOpen={mobile && (panel !== null || g.selection !== null)} />
       <Modals />
       {game.following !== null && <button class="follow-chip" onClick={() => g.follow(null)}><Icon.follow /> Following · tap to stop</button>}
       {g.world.incidents.pending && g.peekEvent && <button class="peek-chip primary" onClick={() => g.peek(false)}>Paused · back to the decision</button>}

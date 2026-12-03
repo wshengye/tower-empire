@@ -12,6 +12,8 @@ import type { World } from './world';
 import * as utilities from './utilities';
 import * as waste from './waste';
 import * as liftService from './liftService';
+import * as progress from './progress';
+import { XP } from '../data/levels';
 import * as people from './people';
 import * as economy from './economy';
 import * as business from './business';
@@ -90,6 +92,9 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   w.t += days * DAY;
   waste.afterAway(w);
   liftService.afterAway(w, days);
+  // XP: the tenants who moved in, and each day's profit (visitors aren't counted while you're away)
+  const perDay = Math.min(XP.PROFIT_MAX, Math.max(0, Math.floor((income - expenses) / days / XP.PROFIT_PER)));
+  progress.gain(w, XP.TENANT * movedIn + perDay * Math.floor(days), 'While you were away');
   void HOUR;
   hotel.catchUp(w);
   // events booked in function rooms went ahead (and were paid for); the calendar fills up again

@@ -1,3 +1,6 @@
+import * as progress from '../sim/progress';
+import type { Unlock } from '../data/levels';
+import type { World } from '../sim/world';
 import { useState } from 'preact/hooks';
 import { ROOMS, ROOM_ORDER, isFunctionRoom, type RoomCategory, type RoomKind } from '../data/rooms';
 import { FUNCTION_TYPES } from '../data/functions';
@@ -27,7 +30,24 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'transit', label: 'Arrivals' },
 ];
 
-function Thumb({ asset, color, label }: { asset: string; color: string; label: string }) {
+/** "Level 7", or "★2 · level 6" for what a promotion opens. */
+function lockText(k: Unlock): string {
+  const n = progress.unlockLevel(k);
+  const L = progress.levelDef(n);
+  return L?.starUp ? `★${L.star} · level ${n}` : `Level ${n}`;
+}
+
+/** What's open first, then what's locked in the order it opens (kept within each group of the list). */
+function byOpen<K extends Unlock>(w: World, keys: K[], groupOf: (k: K) => string | undefined = () => undefined): K[] {
+  const groups = [...new Set(keys.map(groupOf))];
+  const rank = (k: K) => (progress.unlocked(w, k) ? 0 : progress.unlockLevel(k));
+  return keys
+    .map((k, i) => ({ k, i }))
+    .sort((a, b) => groups.indexOf(groupOf(a.k)) - groups.indexOf(groupOf(b.k)) || rank(a.k) - rank(b.k) || a.i - b.i)
+    .map((x) => x.k);
+}
+
+export function Thumb({ asset, color, label }: { asset: string; color: string; label: string }) {
   const [failed, setFailed] = useState(false);
   return (
     <div class="thumb" style={{ background: failed ? `linear-gradient(135deg, ${color}, #1b2230)` : undefined }}>
@@ -45,9 +65,9 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
 
   const cards: preact.JSX.Element[] = [];
   if (tab === 'transport') {
-    for (const k of TRANSPORT_ORDER) {
+    for (const k of byOpen(w, TRANSPORT_ORDER)) {
       const d = TRANSPORT[k];
-      const locked = d.unlockStar > w.stars;
+      const locked = !progress.unlocked(w, k);
       const active = t.kind === 'transport' && t.transport === k;
       cards.push(
         <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked}
@@ -55,7 +75,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
           <Thumb asset={d.asset} color={d.color} label={d.name} />
           <div class="card-body">
             <div class="card-title">{d.name}</div>
-            <div class="card-meta">{locked ? `🔒 ★${d.unlockStar}` : d.isLift ? `${money(d.cost)} + ${money(d.costPerFloor)}/floor` : money(d.cost)}</div>
+            <div class="card-meta">{locked ? `🔒 ${lockText(k)}` : d.isLift ? `${money(d.cost)} + ${money(d.costPerFloor)}/floor` : money(d.cost)}</div>
             <div class="card-blurb">{d.blurb}</div>
           </div>
         </button>,
@@ -63,12 +83,11 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
     }
   } else {
     let group: string | undefined;
-    for (const k of ROOM_ORDER) {
+    for (const k of byOpen(w, ROOM_ORDER.filter((x) => ROOMS[x].category === tab), (x) => ROOMS[x].group)) {
       const d = ROOMS[k];
-      if (d.category !== tab) continue;
       if (d.group && d.group !== group) cards.push(<div class="card-group">{d.group}</div>);
       group = d.group;
-      const locked = d.unlockStar > w.stars;
+      const locked = !progress.unlocked(w, k);
       const active = t.kind === 'room' && t.room === k;
       cards.push(
         <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked}
@@ -77,7 +96,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
           <div class="card-body">
             <div class="card-title">{d.name}</div>
             <div class="card-meta">
-              {locked ? `🔒 ★${d.unlockStar}` : `${money(d.cost)}${d.paint ? '/tile' : ''} · ${d.tiles * BALANCE.TILE_M} m`}
+              {locked ? `🔒 ${lockText(k)}` : `${money(d.cost)}${d.paint ? '/tile' : ''} · ${d.tiles * BALANCE.TILE_M} m`}
               {!locked && d.rent > 0 && (d.category === 'hotel' ? <> · {money(d.rent)}/night</> : <> · rent {money(d.rent)}{d.rentPerCustomer ? '+' : ''}/d</>)}
               {!locked && isFunctionRoom(k) && <> · events {money(eventRange(k)[0])}–{money(eventRange(k)[1])}</>}
             </div>

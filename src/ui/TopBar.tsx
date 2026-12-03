@@ -4,6 +4,8 @@ import { reqStatus } from '../sim/economy';
 import { cloud } from '../save/cloud';
 import { Icon } from './Icons';
 import { money, useGame } from './hooks';
+import { LevelChip } from './LevelView';
+import { useEffect, useRef } from 'preact/hooks';
 
 export function Stars({ n, size = 14 }: { n: number; size?: number }) {
   return (
@@ -15,6 +17,18 @@ export function Stars({ n, size = 14 }: { n: number; size?: number }) {
 
 export function TopBar({ onRanks }: { onRanks: () => void }) {
   const g = useGame(['tick', 'ui', 'world']);
+  // pop-ups sit just under the bar, which is taller on phones (and wraps on narrow ones): share where it ends
+  const bar = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const put = () => document.documentElement.style.setProperty('--tb-bottom', `${Math.round(el.getBoundingClientRect().bottom)}px`);
+    put();
+    const ro = new ResizeObserver(put);
+    ro.observe(el);
+    window.addEventListener('resize', put);
+    return () => { ro.disconnect(); window.removeEventListener('resize', put); };
+  }, []);
   const w = g.world;
   const next = STAR_RANKS[w.stars + 1];
   let progress = 1;
@@ -27,13 +41,15 @@ export function TopBar({ onRanks }: { onRanks: () => void }) {
   const h = hourOf(w.t);
   const isNight = h < 6.3 || h > 19.5;
   return (
-    <header class="topbar">
+    <header class="topbar" ref={bar}>
       <div class="tb-name">
         <div class="tower-name">{w.name}</div>
-        <button class="tb-stars" onClick={onRanks} title="Star rank progress">
-          <Stars n={w.stars} />
-          {next && <span class="tb-prog"><span style={{ width: `${progress * 100}%` }} /></span>}
-        </button>
+        <div class="tb-rank">
+          <button class="tb-stars" onClick={onRanks} title={next ? `Star rank: ${Math.round(progress * 100)}% of the way to ★${next.stars}` : 'Star rank'}>
+            <Stars n={w.stars} />
+          </button>
+          <LevelChip onClick={onRanks} />
+        </div>
       </div>
       <div class="tb-stat" title="Funds (yesterday's net in brackets)">
         <span class="label">Funds</span>

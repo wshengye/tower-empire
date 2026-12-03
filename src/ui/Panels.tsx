@@ -1,6 +1,6 @@
+import { LevelSection } from './LevelView';
+import { STAR_CHANGES } from '../data/levels';
 import { useState } from 'preact/hooks';
-import { ROOMS, ROOM_ORDER } from '../data/rooms';
-import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
 import { STAR_RANKS } from '../data/stars';
 import { MAX_FLOORS_BY_STAR, BALANCE } from '../data/balance';
 import { reqStatus } from '../sim/economy';
@@ -153,13 +153,10 @@ export function RanksPanel() {
   const w = g.world;
   const cur = STAR_RANKS[w.stars];
   const next = STAR_RANKS[w.stars + 1];
-  const unlocks = next ? [
-    ...ROOM_ORDER.filter((k) => ROOMS[k].unlockStar === next.stars).map((k) => ROOMS[k].name),
-    ...TRANSPORT_ORDER.filter((k) => TRANSPORT[k].unlockStar === next.stars).map((k) => TRANSPORT[k].name),
-    `${MAX_FLOORS_BY_STAR[next.stars]} floors`,
-  ] : [];
+  const changes = next ? [...(STAR_CHANGES[next.stars] ?? []), `Up to ${MAX_FLOORS_BY_STAR[next.stars]} floors.`] : [];
   return (
     <div class="panel-body">
+      <LevelSection w={w} />
       <div class="rank-cur">
         <Stars n={w.stars} size={22} />
         <div class="rank-title">{cur.title}</div>
@@ -179,8 +176,8 @@ export function RanksPanel() {
               );
             })}
           </ul>
-          <h4>Unlocks</h4>
-          <div class="chips">{unlocks.map((u) => <span class="chip">{u}</span>)}</div>
+          <h4>What ★{next.stars} brings</h4>
+          <ul class="star-changes">{changes.map((c) => <li>{c}</li>)}</ul>
         </>
       ) : <p>You've reached the top rank. Incredible.</p>}
     </div>

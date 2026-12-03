@@ -3,6 +3,7 @@
  * Front Desk (the line, and the whole hotel's numbers), and contract housekeepers for the
  * Cleaning panel. In-house housekeepers are hired from the Linen Room (see CleaningView).
  */
+import * as progress from '../sim/progress';
 import { HOTEL } from '../data/hotel';
 import { ROOMS } from '../data/rooms';
 import { CLEANING } from '../data/cleaning';
@@ -140,7 +141,7 @@ const ShiftPick = ({ value, onPick, label }: { value: ShiftId; onPick: (s: Shift
 /** For the Cleaning panel: hotel rooms waiting to be made up, and contract housekeepers. */
 export function HousekeepingSection({ w }: { w: World }) {
   const rooms = hotel.hotelRooms(w);
-  if (!rooms.length && w.stars < 3) return null;
+  if (!rooms.length && !progress.unlocked(w, 'frontDesk')) return null;
   const unmade = rooms.filter(hotel.needsMakeUp).length;
   const inHouse = [...w.cleaners.values()].filter((c) => w.rooms.get(c.roomId)?.kind === 'linenRoom');
   const c = w.hkContract;

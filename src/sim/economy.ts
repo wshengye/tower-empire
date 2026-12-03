@@ -6,6 +6,8 @@ import { AMENITY } from '../data/tenants';
 import { ROOMS, isBackOfHouse, isFunctionRoom, isPlant, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import type { RouteTree } from './routing';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
+import { XP } from '../data/levels';
+import * as progress from './progress';
 import { TRANSPORT } from '../data/transport';
 import { DAY, durationText, isWeekend } from './time';
 import type { DayStats, Room } from './types';
@@ -185,6 +187,7 @@ export function hourly(w: World) {
   if (movedIn) {
     w.stateVersion++;
     w.notify('good', movedIn === 1 ? 'A new tenant moved in.' : `${movedIn} new tenants moved in.`);
+    progress.gain(w, XP.TENANT * movedIn, movedIn === 1 ? 'New tenant' : `${movedIn} new tenants`);
   }
   // businesses you run: customers react to prices and service within the hour
   for (const r of w.rooms.values()) if (business.isRun(r)) r.sat = computeSat(w, r).total;
@@ -272,6 +275,7 @@ export function endOfDay(w: World, day: number) {
   };
   w.stats.push(stat);
   if (w.stats.length > 60) w.stats.shift();
+  progress.endOfDay(w, income - expenses, L.visitors);
   w.ledger = emptyLedger();
   for (const b of w.banks.values()) b.servedToday = 0;
 
@@ -333,6 +337,10 @@ export function avgSatisfaction(w: World): number {
 
 export function reqStatus(w: World, q: StarRequirement): { met: boolean; progress: number; text: string } {
   if (q.future) return { met: false, progress: 0, text: 'Coming in a later milestone' };
+  if (q.level !== undefined) {
+    const need = progress.levelDef(q.level)?.xp ?? 0;
+    return { met: w.level >= q.level, progress: w.level >= q.level ? 1 : Math.min(0.99, w.xp / Math.max(1, need)), text: `Level ${w.level} / ${q.level}` };
+  }
   if (q.population !== undefined) {
     const p = w.population;
     return { met: p >= q.population, progress: Math.min(1, p / q.population), text: `${p.toLocaleString()} / ${q.population.toLocaleString()}` };
@@ -394,7 +402,11 @@ export function checkStars(w: World) {
   if (next.requirements.every((q) => reqStatus(w, q).met)) {
     w.stars++;
     w.stateVersion++;
-    w.notify('good', `★${w.stars} reached — "${next.title}"! New rooms and taller floors unlocked.`);
+    w.notify('good', `★${w.stars} reached — "${next.title}"! New rooms, new challenges and taller floors.`);
+    // the star opens the first level of its tier (and any banked XP carries on from there)
+    progress.check(w);
+    // a new star can switch systems on (the city's reach, for one): work the utilities out again
+    utilities.refresh(w);
     w.emit('starUp', w.stars);
   }
 }

@@ -76,6 +76,8 @@ export class Game {
   syncMsg = '';
   awayReport: AwayReport | null = null;
   starUp: number | null = null;
+  /** Levels just reached, from..to (shows the level-up card; it gathers any more that come before it's closed). */
+  levelUp: { from: number; to: number } | null = null;
   gameOver: string | null = null;
   toast: { text: string; t: number } | null = null;
   conflict: Extract<SyncResult, { kind: 'conflict' }> | null = null;
@@ -233,13 +235,18 @@ export class Game {
     this.awayReport = null;
     this.article = null;
     this.gameOver = null;
+    this.levelUp = null;
     if (fromSave?.savedAt) {
       const away = (Date.now() - fromSave.savedAt) / 1000;
+      const before = w.level;
       const rep = catchUp(w, away, this.awayDays);
       if (rep && rep.days >= 0.05) this.awayReport = rep;
+      // levels reached while away show on the level-up card once the report is closed
+      if (w.level > before) this.levelUp = { from: before + 1, to: w.level };
     }
     this.unsubWorld = w.on((type, payload) => {
       if (type === 'starUp') { this.starUp = payload as number; this.emit(); }
+      if (type === 'levelUp') { this.levelUp = { from: this.levelUp?.from ?? (payload as number), to: payload as number }; this.emit(); }
       if (type === 'gameOver') { this.gameOver = payload as string; this.speed = 0; this.emit(); }
       if (type === 'construct') { this.saveState = 'dirty'; }
       if (type === 'notice') this.emit('notice');

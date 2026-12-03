@@ -4,6 +4,8 @@
  * here); this module schedules visits, collects notes and turns them into an article.
  * All the numbers and wording live in data/reviews.ts.
  */
+import { XP } from '../data/levels';
+import * as progress from './progress';
 import { HEADLINES, PAPERS, PART_GRIPE, PART_PRAISE, REVIEWS, VERDICTS } from '../data/reviews';
 import { ROOMS } from '../data/rooms';
 import { STAR_RANKS } from '../data/stars';
@@ -279,5 +281,6 @@ function finish(w: World) {
   const verdict = forRank === undefined ? '' : passed ? ` That's the ★${forRank} review passed.` : ` ★${forRank} needed ${c.bar}★: they'll send someone again in about ${REVIEWS.RETRY_DAYS} days.`;
   w.notify(stars >= 3 ? 'good' : 'warn', `📰 ${c.paper} gave ${tower} ${stars}★: "${headline}".${verdict} Tap to read.`, { article: article.id });
   w.emit('article', article);
+  progress.gain(w, XP.REVIEW_PER_STAR * stars, `${stars}★ review`);
   economy.checkStars(w);
 }

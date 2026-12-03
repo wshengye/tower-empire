@@ -427,6 +427,8 @@ export interface TutorialState {
   finished?: boolean;
   /** Skipped, or closed after finishing. */
   closed?: boolean;
+  /** Goals that have earned their XP on this tower (kept when the list is shown again, so it pays once). */
+  rewarded?: import('../data/tutorial').GoalId[];
 }
 
 export interface DayStats {
@@ -452,4 +454,6 @@ export interface Notice {
   follow?: number;
   /** Tapping it opens this article. */
   article?: number;
+  /** false: the message log only, no pop-up (something else on screen already says it). */
+  toast?: false;
 }

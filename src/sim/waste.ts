@@ -9,6 +9,7 @@
  *   • If the pile outgrows the bins (now, or it did before the truck last came), people grumble.
  *     Building a Bin Store counts straight away: the check uses today's capacity.
  */
+import * as progress from './progress';
 import { WASTE } from '../data/waste';
 import { ROOMS, isFunctionRoom, isHome, isHotelRoom, isOffice, isPlant, isVenue } from '../data/rooms';
 import { DAY, dayOf, hourOf } from './time';
@@ -84,6 +85,7 @@ export const inGrace = (w: World) => w.t < w.waste.grace;
 
 /** Bags with nowhere to go: now, or the most the pile reached before the truck last came (whichever is worse). */
 export function overflow(w: World): number {
+  if (!progress.has(w, 'rubbish')) return 0; // before ★2 the city takes everything
   const s = w.waste;
   return Math.max(0, Math.max(s.pile, s.lastLoad) - capacity(w));
 }
@@ -160,6 +162,7 @@ export const expected = (w: World) => Math.max(w.waste.rate, w.waste.lastLoad, w
 
 /** End-of-day tip when the bins can't hold a day's rubbish. */
 export function advise(w: World) {
+  if (!progress.has(w, 'rubbish')) return;
   const need = expected(w), cap = capacity(w);
   if (need <= cap + 0.5) return;
   const stores = binStores(w).length;

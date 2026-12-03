@@ -1,8 +1,7 @@
+import { StarChanges } from './LevelView';
 import { useState } from 'preact/hooks';
 import { STAR_RANKS } from '../data/stars';
-import { ROOMS, ROOM_ORDER } from '../data/rooms';
-import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
-import { BALANCE, MAX_FLOORS_BY_STAR } from '../data/balance';
+import { BALANCE } from '../data/balance';
 import { durationText } from '../sim/time';
 import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
@@ -104,17 +103,13 @@ export function Modals() {
   }
   if (g.starUp) {
     const rank = STAR_RANKS[g.starUp];
-    const unlocks = [
-      ...ROOM_ORDER.filter((k) => ROOMS[k].unlockStar === g.starUp).map((k) => ROOMS[k].name),
-      ...TRANSPORT_ORDER.filter((k) => TRANSPORT[k].unlockStar === g.starUp).map((k) => TRANSPORT[k].name),
-    ];
     return (
       <Modal onClose={() => { g.starUp = null; g.emit(); }}>
         <div class="starup">
           <Stars n={g.starUp} size={34} />
           <h2>{rank.title}</h2>
-          <p>Your tower reached ★{g.starUp}. You can now build up to {MAX_FLOORS_BY_STAR[g.starUp]} floors.</p>
-          {unlocks.length > 0 && <div class="chips">{unlocks.map((u) => <span class="chip">{u}</span>)}</div>}
+          <p>Your tower reached ★{g.starUp}. It's a bigger game from here.</p>
+          <StarChanges star={g.starUp} />
           <button class="primary" onClick={() => { g.starUp = null; g.emit(); }}>Keep building</button>
         </div>
       </Modal>

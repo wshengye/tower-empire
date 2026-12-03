@@ -20,6 +20,8 @@ import * as emergencies from './emergencies';
 import * as hotels from './hotel';
 import * as functions from './functions';
 import * as tutorial from './tutorial';
+import * as progress from './progress';
+import type { Unlock } from '../data/levels';
 import * as utilities from './utilities';
 import * as waste from './waste';
 import * as security from './security';
@@ -102,6 +104,10 @@ export interface SaveData {
   utilGrace?: number;
   /** Rubbish waiting for the truck (absent on saves from before rubbish existed). */
   waste?: waste.WasteSave;
+  /** XP, level and the kinds of room built so far (absent on saves from before levels: see progress.migrate). */
+  progress?: { xp: number; level: number; legacyStars: number; built: string[] };
+  /** Everything open and every system on (tests and the dev sandbox). */
+  sandbox?: boolean;
 }
 
 export class World {
@@ -109,6 +115,18 @@ export class World {
   t = at(0, 7);
   funds: number = BALANCE.START_FUNDS;
   stars = 1;
+  /** XP earned so far, the level it (and the star) allows, and for towers from before levels the star whose old unlocks they keep. See sim/progress.ts. */
+  xp = 0;
+  level = 1;
+  legacyStars = 0;
+  /** Kinds of room and transport built at least once (the first of each earns XP). */
+  builtKinds = new Set<Unlock>();
+  /** The last XP earned, for the level bar's "+20 XP" (not saved). */
+  lastXp: { amount: number; why: string; t: number } | null = null;
+  /** Everything open and every system on, whatever the level and star (tests and the dev sandbox). */
+  sandbox = false;
+  /** New towers start in the sandbox when this is set (the test setup sets it). */
+  static sandboxDefault = false;
   reputation: number = BALANCE.START_REPUTATION;
   rng = new Rng();
   nextId = 1;
@@ -336,7 +354,8 @@ export class World {
   /** `ignoreId` lets a room being moved overlap its own old spot; `baseCost` replaces the build price (moving). */
   checkRoom(kind: RoomKind, level: number, x: number, opt: { ignoreId?: number; baseCost?: number } = {}): Check {
     const def = ROOMS[kind];
-    if (def.unlockStar > this.stars) return { ok: false, reason: `Unlocks at ★${def.unlockStar}`, cost: 0 };
+    const locked = progress.lockReason(this, kind);
+    if (locked) return { ok: false, reason: locked, cost: 0 };
     const la = this.levelAllowed(level);
     if (la) return { ok: false, reason: la, cost: 0 };
     switch (def.floorRule) {
@@ -483,7 +502,8 @@ export class World {
 
   checkTransport(kind: TransportKind, x: number, bottom: number, top: number, cars = 1, ignoreId = 0): Check {
     const def = TRANSPORT[kind];
-    if (def.unlockStar > this.stars) return { ok: false, reason: `Unlocks at ★${def.unlockStar}`, cost: 0 };
+    const locked = progress.lockReason(this, kind);
+    if (locked) return { ok: false, reason: locked, cost: 0 };
     if (!def.isLift) top = bottom + 1;
     if (top <= bottom) return { ok: false, reason: 'Drag to span at least 2 floors', cost: 0 };
     if (top - bottom > def.maxSpan) return { ok: false, reason: `Max span ${def.maxSpan} floors — use a sky lobby`, cost: 0 };
@@ -561,6 +581,7 @@ export class World {
     const r = this.createRoom(kind, level, x);
     this.lastUndo = { kind: 'room', ids: [r.id], cost: c.cost, t: Date.now(), strips };
     this.afterConstruction();
+    progress.built(this, kind);
     return c;
   }
 
@@ -572,6 +593,7 @@ export class World {
     for (const x of c.tiles) ids.push(this.createRoom(kind, level, x).id);
     this.lastUndo = { kind: 'rooms', ids, cost: c.cost, t: Date.now(), strips };
     this.afterConstruction();
+    progress.built(this, kind);
     return c;
   }
 
@@ -601,6 +623,7 @@ export class World {
     this.spend(c.cost, 'Construction');
     this.lastUndo = { kind: 'transport', ids: [tr.id], cost: c.cost, t: Date.now(), strips };
     this.afterConstruction();
+    progress.built(this, kind);
     return c;
   }
 
@@ -933,6 +956,8 @@ export class World {
       tutorial: this.tutorial ? { ...this.tutorial, done: [...this.tutorial.done] } : undefined,
       utilGrace: this.utilGrace,
       waste: waste.toSave(this.waste),
+      progress: { xp: this.xp, level: this.level, legacyStars: this.legacyStars, built: [...this.builtKinds] },
+      ...(this.sandbox ? { sandbox: true } : {}),
     };
   }
 
@@ -972,6 +997,11 @@ export class World {
     w.waste = waste.fromSave(w, d.waste);
     w.functions = d.functions ? { ...functions.freshState(), ...d.functions, bookings: d.functions.bookings.map((b) => ({ ...b })) } : functions.freshState();
     if ((d.v ?? 1) < 2) w.migrateMoney();
+    w.sandbox = !!d.sandbox;
+    if (d.progress) {
+      w.xp = d.progress.xp; w.level = d.progress.level; w.legacyStars = d.progress.legacyStars ?? 0;
+      w.builtKinds = new Set(d.progress.built as Unlock[]);
+    } else progress.migrate(w);
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
     w.resync();
@@ -1013,6 +1043,7 @@ export class World {
   static create(name: string, guided = false): World {
     const w = new World();
     w.name = name;
+    w.sandbox = World.sandboxDefault;
     if (guided) w.tutorial = tutorial.freshState();
     w.waste = waste.freshState(w);
     w.lastHour = Math.floor(w.t / HOUR);
