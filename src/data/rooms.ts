@@ -401,7 +401,7 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
   },
   // Optional: on-call crews for emergencies (see data/emergencies.ts). Their pay is in the upkeep.
   maintenance: {
-    kind: 'maintenance', name: 'Maintenance Room', blurb: 'Workshop for an on-call crew of 2. When a pipe bursts, a lift jams or the power goes, they get there sooner than call-out services, and for free. Their pay is in the upkeep. Handy, never required.',
+    kind: 'maintenance', name: 'Maintenance Room', blurb: 'Workshop for an on-call crew of 2. When a pipe bursts, a lift jams or the power goes, they get there sooner than call-out services, and for free. At night they service worn lifts so they jam less. Their pay is in the upkeep.',
     category: 'services', asset: 'maintenance', tiles: 3, unlockStar: 2, floorRule: 'commercial',
     cost: 3_000, upkeep: 40, rent: 0, capacity: 2, noise: 2, noiseSensitivity: 0, draw: 0, color: '#d98a3a',
   },

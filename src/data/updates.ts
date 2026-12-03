@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 15,
+    date: '3 Dec 2026',
+    title: 'Lift servicing',
+    items: [
+      'Lift cars now wear out as they work, and worn cars get stuck more often. Tap a lift to see how worn each car is.',
+      'A Maintenance Room\'s crew now services worn cars between 1am and 5am. You can watch them work with the doors open.',
+      'Fixing a stuck lift helps too: the lift engineer leaves the car like new, and your own crew takes half the wear off.',
+    ],
+  },
+  {
     id: 14,
     date: '3 Dec 2026',
     title: 'Medical Bay',

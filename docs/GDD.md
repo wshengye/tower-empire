@@ -166,3 +166,22 @@ Population counts residents plus office workers (plus hotel guests from Mileston
 | M4 | Destinations | event venues (sky arena, expo hall, observation deck), booked events calendar, promoter offers, attractions |
 | M5 | Future transit | ropeless maglev cabins (sideways travel), drone pads, cargo tubes |
 | M6 | Twin tower | second tower, sky bridges, shared services, Icon rank |
+
+### Where things stand (3 Dec 2026)
+
+- **M1: done.**
+- **M2: done.** Hotels (check-in, housekeeping, a front desk), conference rooms and ballrooms with booked events, service lifts, simple bank loans, the getting-started goals, and audio.
+- **M3: done.**
+  - Power, water and data plant rooms, with plant floors.
+  - Rubbish: a Bin Store, and a truck every morning.
+  - Power cuts tied to how much power the tower uses, and a Backup Generator that keeps lifts running.
+  - Security HQ (★3, needed for 4★), with guards patrolling.
+  - Medical Bay, with medics for the "someone collapsed" emergency.
+  - Lift wear, with servicing at night by the Maintenance Room's crew.
+  - "Utility networks" are needed for 5★.
+- **Also shipped along the way:**
+  - Floors build themselves under new rooms.
+  - A setting for what happens while you're away: keep running for up to X days (1 real hour = 1 game day), or pause.
+  - Five more restaurants.
+  - A "What's new" pop-up for open games when an update goes live.
+- **Next: M4 (Destinations).**

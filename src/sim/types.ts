@@ -172,6 +172,8 @@ export interface Transport {
   disabledStops: number[];
   homeLevel: number;
   builtCost: number;
+  /** Lifts: each car's wear, 0 (just serviced) to 1 (worn out). Missing = 0. See data/liftService.ts. */
+  wear?: number[];
 }
 
 /** Staff work in a business you run; cleaners clean (in-house or on contract; housekeepers are cleaners too); responders come to emergencies; guests stay in the hotel. */

@@ -21,6 +21,8 @@ import { CleanSection, JanitorSection } from './CleaningView';
 import { CLEANING } from '../data/cleaning';
 import { CREWS } from '../data/emergencies';
 import * as emergencies from '../sim/emergencies';
+import * as liftService from '../sim/liftService';
+import { LIFT_SERVICE, clockHour } from '../data/liftService';
 import { CrewRoomSection, CrisisCallout } from './EventView';
 import { tenantsFor } from '../data/tenants';
 import { FrontDeskSection, HotelRoomSection, hotelPill } from './HotelView';
@@ -214,6 +216,18 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
             <div><span>Riders today</span><b>{bank.servedToday}</b></div>
             <div><span>Capacity</span><b>{def.capacity} per car</b></div>
             <div><span>Upkeep</span><b>{money(def.upkeep * tr.cars)}/day</b></div>
+          </section>
+          <section>
+            <h4>Condition</h4>
+            <div class="facts">
+              {bank.cars.map((c) => {
+                const wear = liftService.wearOf(tr, c.idx);
+                return <div key={c.idx}><span>Car {c.idx + 1}</span><b class={!c.service && (c.broken || wear >= 0.75) ? 'neg' : ''}>{c.broken ? 'Stuck' : c.service ? 'Being serviced' : liftService.condition(wear)} · {Math.round(wear * 100)}% worn</b></div>;
+              })}
+            </div>
+            <p class="small muted">{liftService.rooms(w).length
+              ? `Cars wear as they work, and worn cars jam more. Your Maintenance Room's crew services cars over ${Math.round(LIFT_SERVICE.SERVICE_FROM * 100)}% worn from ${clockHour(LIFT_SERVICE.HOURS[0])} to ${clockHour(LIFT_SERVICE.HOURS[1])}.`
+              : 'Cars wear as they work, and worn cars jam more. A Maintenance Room (Build → Services) has a crew who would service them at night.'}</p>
           </section>
           <section>
             <h4>Cars</h4>

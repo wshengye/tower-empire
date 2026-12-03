@@ -7,6 +7,7 @@
  */
 import { BALANCE } from '../data/balance';
 import { EMERGENCY } from '../data/emergencies';
+import { LIFT_SERVICE } from '../data/liftService';
 import { TRANSPORT, type TransportDef } from '../data/transport';
 import type { Transport } from './types';
 import type { World } from './world';
@@ -32,7 +33,12 @@ export interface Car {
   lastLevel: number;
   /** Jammed (an emergency): it doesn't move or open until it's fixed. */
   broken?: boolean;
+  /** Held at its landing while the maintenance crew services it: out of use, like a jammed car. */
+  service?: boolean;
 }
+
+/** Out of use: jammed, or being serviced. */
+export const outOfUse = (c: Car) => !!(c.broken || c.service);
 
 /** Cars brake this many times harder than they accelerate. */
 const BRAKE = 1.5;
@@ -90,6 +96,7 @@ export class LiftBank {
       const c = this.cars.pop()!;
       for (const pid of c.riders) people.ejectRider(w, pid, this.nearestStop(c.pos));
     }
+    if (this.tr.wear && this.tr.wear.length > this.tr.cars) this.tr.wear.length = this.tr.cars;
     // drop riders whose destination stop vanished, and queues on vanished stops
     for (const c of this.cars) {
       for (const l of [...c.calls]) if (!this.stopSet.has(l)) c.calls.delete(l);
@@ -128,9 +135,9 @@ export class LiftBank {
 
   /** Expected wait in sim seconds at a level (used by route planning). */
   estWait(level: number): number {
-    if (this.cars.length && this.cars.every((c) => c.broken)) return EMERGENCY.BROKEN_BANK_WAIT_S;
+    if (this.cars.length && this.cars.every(outOfUse)) return EMERGENCY.BROKEN_BANK_WAIT_S;
     const span = Math.max(1, this.tr.top - this.tr.bottom);
-    const cars = Math.max(1, this.cars.filter((c) => !c.broken).length);
+    const cars = Math.max(1, this.cars.filter((c) => !outOfUse(c)).length);
     const roundTrip = (2 * span) / (this.def.speed * this.power) + this.stops.length * 0.6 + 4;
     const base = Math.max(2, roundTrip / (2 * cars));
     const q = this.queueLen(level);
@@ -171,7 +178,7 @@ export class LiftBank {
   }
 
   private eta(c: Car, level: number, dir: number): number {
-    if (c.broken) return Infinity;
+    if (outOfUse(c)) return Infinity;
     const sp = this.def.speed * this.power;
     let t: number;
     if (c.state === 'idle' || c.dir === 0) {
@@ -196,7 +203,7 @@ export class LiftBank {
     const rebalance = this.rebalanceT > 3;
     if (rebalance) this.rebalanceT = 0;
     for (const [k, ci] of this.assign) {
-      if (ci >= 0 && !rebalance && !this.cars[ci]?.broken) continue;
+      if (ci >= 0 && !rebalance && !(this.cars[ci] && outOfUse(this.cars[ci]))) continue;
       const level = keyLevel(k), dir = keyDir(k);
       let best = -1, bt = Infinity;
       for (const c of this.cars) {
@@ -273,7 +280,13 @@ export class LiftBank {
 
   private updateCar(c: Car, dt: number, w: World) {
     const def = this.def;
-    if (c.broken) { c.v = 0; c.door = Math.max(0, c.door - dt / Math.max(0.2, def.doorS)); return; }
+    if (outOfUse(c)) {
+      // jammed: doors shut; being serviced: doors open while the crew works on it
+      c.v = 0;
+      const k = dt / Math.max(0.2, def.doorS);
+      c.door = c.service && !c.broken ? Math.min(1, c.door + k) : Math.max(0, c.door - k);
+      return;
+    }
     const doorTarget = c.state === 'doors' || c.state === 'board' ? 1 : 0;
     c.door += Math.sign(doorTarget - c.door) * Math.min(Math.abs(doorTarget - c.door), dt / Math.max(0.2, def.doorS));
     switch (c.state) {
@@ -338,6 +351,9 @@ export class LiftBank {
     const L = Math.round(c.pos);
     c.pos = L; c.v = 0;
     if (L === c.lastLevel) c.reopened++; else { c.reopened = 0; c.lastLevel = L; }
+    // every stop wears the car a little (a Maintenance Room's crew services it: sim/liftService.ts)
+    const wear = (this.tr.wear ??= []);
+    wear[c.idx] = Math.min(1, (wear[c.idx] ?? 0) + LIFT_SERVICE.WEAR_PER_STOP);
     c.calls.delete(L);
     const hasAlight = c.riders.some((pid) => people.riderDest(w, pid) === L);
     const ahead = (dir: number) => {

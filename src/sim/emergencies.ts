@@ -20,6 +20,7 @@ import * as incidents from './incidents';
 import * as people from './people';
 import * as utilities from './utilities';
 import * as security from './security';
+import * as liftService from './liftService';
 import { SECURITY } from '../data/security';
 
 const T = BALANCE.TILE_M;
@@ -84,7 +85,7 @@ function inRoom(w: World, rooms: Room[], weight: (r: Room) => number): Spot | nu
 }
 
 /** A room on this level as close as possible to tiles [x0, x1): a lobby first, else anything within a few tiles. */
-function roomNear(w: World, level: number, x0: number, x1: number): Room | undefined {
+export function roomNear(w: World, level: number, x0: number, x1: number): Room | undefined {
   for (const hallOnly of [true, false]) {
     for (let d = 0; d < (hallOnly ? 40 : 6); d++) {
       for (const x of d === 0 ? Array.from({ length: x1 - x0 }, (_, i) => x0 + i) : [x0 - d, x1 - 1 + d]) {
@@ -138,9 +139,11 @@ function findSpot(w: World, def: EmergencyDef): Spot | null {
         const level = b.stops[0];
         const spot = roomNear(w, level, b.tr.x, b.tr.x + b.tr.w);
         if (!spot) continue;
-        // a car on the move with people inside is the one that jams, more often than not
+        // a car on the move with people inside is the one that jams, more often than not, and worn cars most
         for (const car of b.cars) {
-          c.push({ v: { bank: b.tr.id, car: car.idx, spot, work: { level, x: b.carX(car.idx) } }, wt: car.state === 'move' ? 4 + 2 * car.riders.length : 1 });
+          if (car.service) continue; // the maintenance crew has it
+          const busy = car.state === 'move' ? 4 + 2 * car.riders.length : 1;
+          c.push({ v: { bank: b.tr.id, car: car.idx, spot, work: { level, x: b.carX(car.idx) } }, wt: busy * liftService.jamFactor(liftService.wearOf(b.tr, car.idx)) });
         }
       }
       return incidents.weighted(w, c);
@@ -179,6 +182,7 @@ function fill(text: string, w: World, c: Crisis): string {
 export function crisisWeight(w: World, def: EmergencyDef): number {
   if (def.id === 'power') return def.weight * utilities.cutRisk(w).mul;
   if (def.id === 'trouble') return def.weight * security.crimeMul(w);
+  if (def.id === 'lift') return def.weight * liftService.jamMul(w);
   return def.weight;
 }
 
@@ -437,6 +441,7 @@ function end(w: World, c: Crisis, quiet = false) {
   s.mods = s.mods.filter((m) => m.crisis !== c.id);
   s.crises = s.crises.filter((x) => x !== c);
   if (c.kind === 'lift') { const car = c.bank !== undefined ? w.banks.get(c.bank)?.cars[c.car ?? 0] : undefined; if (car) car.broken = false; }
+  if (c.kind === 'lift' && !quiet) liftService.afterJam(w, c);
   sendHome(w, c);
   if (s.pending?.crisis === c.id && !s.pending.result) s.pending = undefined;
   w.stateVersion++;
@@ -465,6 +470,7 @@ function end(w: World, c: Crisis, quiet = false) {
 function homeward(w: World) {
   const busy = new Set<number>();
   for (const c of w.incidents.crises) for (const pid of c.pids) busy.add(pid);
+  for (const j of w.liftJobs) for (const pid of j.pids) busy.add(pid);
   for (const pid of [...w.crewPids]) {
     if (busy.has(pid)) continue;
     const p = w.persons.get(pid);
@@ -533,8 +539,11 @@ export function intensity(w: World, c: Crisis): number {
 /** Is the crew in this room busy at an emergency right now (and how many of them are out)? */
 export function crewOut(w: World, roomId: number): number {
   let n = 0;
-  for (const c of w.incidents.crises) if (c.base === roomId) n += c.pids.length;
-  for (const pid of w.crewPids) { const p = w.persons.get(pid); if (p?.work === roomId && p.where === 'moving' && !w.incidents.crises.some((c) => c.pids.includes(pid))) n++; }
+  const onJob = new Set<number>();
+  for (const c of w.incidents.crises) for (const pid of c.pids) { onJob.add(pid); if (c.base === roomId) n++; }
+  for (const j of w.liftJobs) for (const pid of j.pids) { onJob.add(pid); if (j.room === roomId) n++; }
+  // and anyone still walking back
+  for (const pid of w.crewPids) { const p = w.persons.get(pid); if (p?.work === roomId && p.where === 'moving' && !onJob.has(pid)) n++; }
   return n;
 }
 
@@ -542,6 +551,8 @@ export function crewOut(w: World, roomId: number): number {
 export function activity(w: World, p: Person): string | null {
   if (p.kind !== 'responder') return null;
   if (p.patrol) return 'On patrol';
+  const j = w.liftJobs.find((x) => x.pids.includes(p.id));
+  if (j) return j.arrivedT !== undefined ? 'Servicing a lift' : 'On the way to service a lift';
   const c = w.incidents.crises.find((x) => x.pids.includes(p.id));
   if (!c) return 'Heading back';
   const def = defOf(c.kind);

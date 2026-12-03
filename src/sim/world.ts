@@ -23,6 +23,8 @@ import * as tutorial from './tutorial';
 import * as utilities from './utilities';
 import * as waste from './waste';
 import * as security from './security';
+import * as liftService from './liftService';
+import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
 import { TUTORIAL } from '../data/tutorial';
 
@@ -155,6 +157,9 @@ export class World {
   /** Security HQ guards on patrol (not saved), and when to check on them next. */
   patrolPids = new Set<number>();
   patrolT = 0;
+  /** Maintenance crews servicing lift cars (not saved), and when to check on them next. */
+  liftJobs: ServiceJob[] = [];
+  serviceT = 0;
 
   // ── derived / runtime ──
   /** Room occupancy per level: tile → room id (0 = empty). */
@@ -882,6 +887,7 @@ export class World {
     cleaning.update(this, dt);
     waste.update(this, dt);
     security.update(this);
+    liftService.update(this);
     hotels.update(this);
     emergencies.update(this, dt);
     for (const b of this.banks.values()) b.update(dt, this);
@@ -916,7 +922,7 @@ export class World {
     return {
       v: SAVE_VERSION, name: this.name, t: this.t, funds: this.funds, stars: this.stars, reputation: this.reputation,
       rng: this.rng.state, nextId: this.nextId, bankruptDays: this.bankruptDays,
-      strips, rooms: rooms as Room[], transports: this.transports.size ? [...this.transports.values()].map((t) => ({ ...t, disabledStops: [...t.disabledStops] })) : [],
+      strips, rooms: rooms as Room[], transports: this.transports.size ? [...this.transports.values()].map((t) => ({ ...t, disabledStops: [...t.disabledStops], ...(t.wear ? { wear: t.wear.map((v) => Math.round(v * 1e4) / 1e4) } : {}) })) : [],
       persons, staff: [...this.staff.values()].map((x) => ({ ...x })), cleaners: [...this.cleaners.values()].map((x) => ({ ...x })),
       contract: { ...this.contract }, hallDirt: [...this.hallDirt], stats: this.stats.slice(-60), ledger: this.ledger, savedAt: Date.now(),
       reviews: { ...this.reviews, history: this.reviews.history.slice() },
@@ -999,6 +1005,7 @@ export class World {
     cleaning.resync(this);
     emergencies.resync(this);
     security.resync(this);
+    liftService.resync(this);
     functions.resync(this);
   }
 

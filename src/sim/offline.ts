@@ -11,6 +11,7 @@ import { DAY, HOUR } from './time';
 import type { World } from './world';
 import * as utilities from './utilities';
 import * as waste from './waste';
+import * as liftService from './liftService';
 import * as people from './people';
 import * as economy from './economy';
 import * as business from './business';
@@ -88,6 +89,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   w.funds += income - expenses;
   w.t += days * DAY;
   waste.afterAway(w);
+  liftService.afterAway(w, days);
   void HOUR;
   hotel.catchUp(w);
   // events booked in function rooms went ahead (and were paid for); the calendar fills up again

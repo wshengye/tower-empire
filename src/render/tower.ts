@@ -529,6 +529,11 @@ export class TowerView {
     const on = Math.sin(this.personAnim.getElapsed() * 7) > 0;
     out.setRGB(on ? 1 : 0.2, on ? 0.55 : 0.1, on ? 0.05 : 0.02);
   };
+  /** A car being serviced: a steady, warm work light. */
+  private serviceCabinColor = (p: Part, out: THREE.Color) => {
+    if (p.role !== 'emit') { const k = 1 - this.night * 0.3; out.setRGB(k, k, k); return; }
+    out.setRGB(0.95, 0.75, 0.35);
+  };
   /** Lift doors: brushed steel, toned down so it doesn't flare in direct light. */
   private doorColor = (p: Part, out: THREE.Color) => {
     const k = p.role === 'emit' ? 0.6 : 0.78 - this.night * 0.12;
@@ -554,7 +559,7 @@ export class TowerView {
       const doorColor = b.def.staffOnly ? this.serviceDoorColor : this.doorColor;
       for (const c of b.cars) {
         tmpM.makeTranslation(b.carX(c.idx), c.pos * F, -1);
-        im.add(tmpM, c.broken ? this.brokenCabinColor : this.cabinColor);
+        im.add(tmpM, c.broken ? this.brokenCabinColor : c.service ? this.serviceCabinColor : this.cabinColor);
       }
       for (let i = 0; i < tr.cars; i++) {
         const car = b.cars[i];
@@ -767,6 +772,16 @@ export class TowerView {
           const p = w.persons.get(pid);
           if (!p || p.where !== 'room') return;
           const pose = crewPose(c.kind, c.work, k, c.pids.length, t, pid);
+          if (visible(pose.x, pose.y)) { putPose(p, pose); seen.add(pid); }
+        });
+      }
+      // maintenance crews servicing a lift car, at its landing
+      for (const j of w.liftJobs) {
+        if (j.arrivedT === undefined) continue;
+        j.pids.forEach((pid, k) => {
+          const p = w.persons.get(pid);
+          if (!p || p.where !== 'room') return;
+          const pose = crewPose('lift', j.work, k, j.pids.length, t, pid);
           if (visible(pose.x, pose.y)) { putPose(p, pose); seen.add(pid); }
         });
       }
