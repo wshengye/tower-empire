@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BALANCE } from '../data/balance';
 import { CREWS, type Crew } from '../data/emergencies';
-import { ROOMS, isHall, isHome, isHotelRoom, isOperated, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOperated, isVenue, type RoomKind } from '../data/rooms';
+import * as functions from '../sim/functions';
 import { TRANSPORT } from '../data/transport';
 import { hash } from '../sim/rng';
 import { roomPoint } from '../sim/people';
@@ -17,7 +18,7 @@ import { glow, loadModel, patchEmissive, type Model, type Part } from './assets'
 import { cityGlow } from './environment';
 import { InstancedModel } from './instanced';
 import { HOUR, hourOf } from '../sim/time';
-import { cleanerPose, homePool, kidPose, kidSpots, KID_SCALE, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, type Anchor, type Pose } from './roomlife';
+import { cleanerPose, eventStaffTags, homePool, kidPose, kidSpots, KID_SCALE, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, type Anchor, type Pose } from './roomlife';
 import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
 import { RoomFx, roomMood, type RoomMood } from './roomfx';
@@ -47,6 +48,8 @@ const UNIFORM: Record<string, string> = {
   cinema: '#7b2cbf', arcade: '#f72585', karaoke: '#560bad', rooftopBar: '#14213d',
   // the hotel: housekeepers in plum tunics, Front Desk clerks in burgundy blazers
   housekeeper: '#6d4c7d', frontDesk: '#7a1f2b',
+  // events: a presenter in a navy suit; the Ballroom's waiters, bar staff and band in black
+  conferenceRoom: '#24324f', ballroom: '#16181d',
 };
 const CAR_PAINT = ['#e9ecef', '#1b1f24', '#7d8793', '#9c1f2b', '#1f4b7a', '#2e5e4e', '#c9a227', '#5b5f66'];
 
@@ -597,7 +600,7 @@ export class TowerView {
     im.visible = show; cart.visible = show;
     if (!show) { im.end(); cart.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
     this.workKind.clear();
-    for (const r of w.rooms.values()) if (business.isRun(r) || r.kind === 'frontDesk') this.workKind.set(r.id, r.kind);
+    for (const r of w.rooms.values()) if (business.isRun(r) || r.kind === 'frontDesk' || isFunctionRoom(r.kind)) this.workKind.set(r.id, r.kind);
     /** A cleaner's trolley, beside or ahead of them. */
     const putCart = (x: number, y: number, z: number, facing: number) => {
       if (!visible(x, y)) return;
@@ -721,6 +724,11 @@ export class TowerView {
           const team = (staffIn.get(r.id) ?? []).sort((a, b) => a.id - b.id);
           staffPoses(r, w.t, true, team.length).forEach((s, k) => putPose(team[k], s.pose));
         } else if (r.kind === 'frontDesk') for (const s of staffPoses(r, w.t, true)) putPose(this.staffPerson(s.seed, r.id), s.pose);
+        else if (isFunctionRoom(r.kind)) {
+          // an event's staff are in from half an hour before the start
+          const ev = functions.current(w, r);
+          if (ev && hourOf(w.t) >= ev.start - 0.5) for (const s of staffPoses(r, w.t, true, undefined, eventStaffTags(r.kind, functions.typeOf(ev.type)))) putPose(this.staffPerson(s.seed, r.id), s.pose);
+        }
         else for (const s of staffPoses(r, w.t, business.isOpenNow(w, r))) putPose(this.staffPerson(s.seed), s.pose);
         // daycare: the kids dropped off today, until closing
         if (r.kind === 'daycare' && r.status !== 'vacant' && business.withinHours(r, hourOf(w.t), w.t)) {

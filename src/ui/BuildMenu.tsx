@@ -1,9 +1,16 @@
 import { useState } from 'preact/hooks';
-import { ROOMS, ROOM_ORDER, type RoomCategory } from '../data/rooms';
+import { ROOMS, ROOM_ORDER, isFunctionRoom, type RoomCategory, type RoomKind } from '../data/rooms';
+import { FUNCTION_TYPES } from '../data/functions';
 import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
 import { BALANCE } from '../data/balance';
 import { BUSINESS } from '../data/business';
 import { money, useGame } from './hooks';
+
+/** Smallest and biggest event fee a function room takes (Standard price level). */
+function eventRange(k: RoomKind): [number, number] {
+  const fees = FUNCTION_TYPES.filter((t) => t.room === k).flatMap((t) => [t.guests[0] * t.fee, Math.min(ROOMS[k].capacity, t.guests[1]) * t.fee]);
+  return [Math.min(...fees), Math.max(...fees)];
+}
 
 type Tab = 'transport' | RoomCategory | 'floor';
 const TABS: { id: Tab; label: string }[] = [
@@ -71,6 +78,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
             <div class="card-meta">
               {locked ? `🔒 ★${d.unlockStar}` : `${money(d.cost)}${d.paint ? '/tile' : ''} · ${d.tiles * BALANCE.TILE_M} m`}
               {!locked && d.rent > 0 && (d.category === 'hotel' ? <> · {money(d.rent)}/night</> : <> · rent {money(d.rent)}{d.rentPerCustomer ? '+' : ''}/d</>)}
+              {!locked && isFunctionRoom(k) && <> · events {money(eventRange(k)[0])}–{money(eventRange(k)[1])}</>}
             </div>
             <div class="card-blurb">{d.blurb}{BUSINESS[k] ? ' Lease it out or run it yourself.' : ''}</div>
           </div>

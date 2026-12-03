@@ -15,6 +15,7 @@ import * as business from './business';
 import * as units from './units';
 import * as loans from './loans';
 import * as hotel from './hotel';
+import * as functions from './functions';
 
 export interface AwayReport {
   realSeconds: number;
@@ -82,6 +83,10 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   w.t += days * DAY;
   void HOUR;
   hotel.catchUp(w);
+  // events booked in function rooms went ahead (and were paid for); the calendar fills up again
+  const fn = functions.catchUp(w, days);
+  w.funds += fn.income - fn.expenses;
+  income += fn.income; expenses += fn.expenses;
   w.resync();
   w.stateVersion++;
   return { realSeconds, days, income, expenses, movedIn, movedOut };

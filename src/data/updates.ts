@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 7,
+    date: '3 Dec 2026',
+    title: 'Conference rooms, ballrooms and hotel drama',
+    items: [
+      'New in Build → Hotel (from 3★): a Conference Room for 20 and a Ballroom for 80.',
+      'Groups book them up to a week ahead: meetings and conferences on weekdays, weddings, galas and parties at weekends. They pay when the event starts.',
+      'Guests arrive all at once, so your lifts get a workout. Some go out to your restaurants for lunch or a bar afterwards, and some stay over in your hotel.',
+      'Inspect a function room to see its calendar, set its price level, and see how past events went. Long lift waits and no-shows mark an event down.',
+      'New event cards: a celebrity wants a suite, a party in a hotel room, a conference asking for a discount, and a tour group booking a block of rooms.',
+    ],
+  },
+  {
     id: 6,
     date: '3 Dec 2026',
     title: 'Hotels',

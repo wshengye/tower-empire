@@ -68,7 +68,19 @@ export type Effect =
   /** Install this upgrade (an id from upgrades.ts) on the subject, free. */
   | { upgrade: string }
   /** Lease the (vacant) subject straight away. */
-  | { lease: true };
+  | { lease: true }
+  /** The hotel's guest rating, in points (0–100 scale). */
+  | { hotelRating: number }
+  /** More (or fewer) hotel bookings for a while (0.4 = +40%). */
+  | { bookings: number; days: number }
+  /** Book the (free) subject hotel room for this many nights, starting tonight. */
+  | { vip: number }
+  /** Book up to `block` free hotel rooms for `nights` nights, at `rate` × the nightly rate. */
+  | { block: number; nights: number; rate: number }
+  /** The guests in the subject hotel room check out now. */
+  | { checkout: true }
+  /** Book the subject function room on the next `fnBook` free weekdays, at `fee` × the usual fee. */
+  | { fnBook: number; fee: number };
 
 export interface Outcome {
   /** Relative chance (outcomes of a choice are weighed against each other). */
@@ -100,12 +112,16 @@ export type Subject =
   | 'foodVenue' // a café, restaurant, bar… (dirtier ones come up more)
   | 'dining' // a restaurant, bar or food court that could host a party
   | 'vacantHome' // an empty home
-  | 'startupOffice'; // an office rented by a startup
+  | 'startupOffice' // an office rented by a startup
+  | 'freeSuite' // a free, made-up hotel room (Suites come up most), when there's a Front Desk
+  | 'partyRoom' // a hotel room with guests checked in (Suites come up most)
+  | 'hotelBlock' // at least 6 free hotel rooms, and a Front Desk
+  | 'fnRoomFree'; // a Conference Room or Ballroom with free weekdays coming up
 
 export interface EventDef {
   id: string;
   /** Shown as a tag on the card. */
-  kind: 'Tenant drama' | 'Staff drama' | 'City news' | 'Offer';
+  kind: 'Tenant drama' | 'Staff drama' | 'Guest drama' | 'City news' | 'Offer';
   emoji: string;
   title: string;
   subject: Subject;
@@ -329,6 +345,78 @@ export const EVENT_DEFS: EventDef[] = [
       { label: 'Host it, but charge them', hint: 'Money instead of goodwill.',
         outcomes: [{ chance: 1, text: 'They paid the hire fee. A quiet, profitable evening.', effects: [{ closed: 4 }, { money: 600 }] }] },
       { label: 'Decline', hint: 'Business as usual.', outcomes: [{ chance: 1, text: 'They found another venue.', effects: [] }] },
+    ],
+  },
+
+  // ───────────── the hotel & function rooms ─────────────
+  {
+    id: 'starGuest', kind: 'Offer', emoji: '🌟', title: 'A celebrity wants to stay', subject: 'freeSuite', weight: 2,
+    text: 'A famous film star\'s agent wants {place} for two nights, starting tonight. The star asks for total privacy, but photographers follow them everywhere.',
+    choices: [
+      { label: 'Accept, and keep it quiet', hint: 'Good money. Word may still get out.',
+        outcomes: [
+          { chance: 0.7, text: 'The star had a lovely, quiet stay and left a glowing review.', effects: [{ vip: 2 }, { money: 1200 }, { hotelRating: 6 }, { rep: 2 }] },
+          { chance: 0.3, text: 'Photographers camped in the lobby all weekend. Other guests weren\'t impressed.', effects: [{ vip: 2 }, { money: 1200 }, { dirt: 40, on: 'lobby' }, { hotelRating: -3 }] },
+        ] },
+      { label: 'Accept, and tip off the press', hint: 'Huge publicity. The star may not thank you.',
+        outcomes: [
+          { chance: 0.6, text: 'The photos were everywhere. Everyone wants to stay where the star stayed.', effects: [{ vip: 2 }, { money: 1200 }, { visitors: 0.3, days: 4 }, { bookings: 0.4, days: 5 }, { rep: 4 }] },
+          { chance: 0.4, text: 'The star was furious about the photographers, cancelled, and told everyone why.', effects: [{ hotelRating: -8 }, { rep: -2 }] },
+        ] },
+      { label: 'Politely decline', hint: 'No fuss.', outcomes: [{ chance: 1, text: 'They booked a hotel across town.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'suiteParty', kind: 'Guest drama', emoji: '🎉', title: 'Party in a hotel room', subject: 'partyRoom', weight: 2,
+    text: 'The guests in {place} are throwing a loud party, and the guests next door have called the Front Desk to complain.',
+    choices: [
+      { label: 'Send the duty manager up', hint: 'Free. They may or may not listen.',
+        outcomes: [
+          { chance: 0.6, text: 'The party quietened down after a polite word.', effects: [{ hotelRating: -1 }] },
+          { chance: 0.4, text: 'They ignored the warning and partied until 3am. Nobody on that floor slept.', effects: [{ hotelRating: -5 }, { sat: -10, on: 'floor', days: 2 }] },
+        ] },
+      { label: 'Ask them to leave', hint: 'Ends it now. They won\'t go quietly.',
+        outcomes: [
+          { chance: 0.7, text: 'Out they went. The neighbours were grateful.', effects: [{ checkout: true }, { hotelRating: 2 }] },
+          { chance: 0.3, text: 'Out they went, writing angry reviews all the way down in the lift.', effects: [{ checkout: true }, { hotelRating: -3 }] },
+        ] },
+      { label: 'Charge them a noise fine', hint: 'Money for the trouble. The neighbours still suffer.',
+        outcomes: [
+          { chance: 0.8, text: 'They paid up, grumbling, and carried on a little more quietly.', effects: [{ money: 300 }, { hotelRating: -3 }] },
+          { chance: 0.2, text: 'They refused to pay and kept the music loud.', effects: [{ hotelRating: -5 }] },
+        ] },
+    ],
+  },
+  {
+    id: 'conferenceDeal', kind: 'Offer', emoji: '🤝', title: 'Conference discount', subject: 'fnRoomFree', weight: 2,
+    text: 'A company wants {place} for three days of training and talks over the next week or so, but only if you knock 25% off the usual fee.',
+    choices: [
+      { label: 'Accept the 25% discount', hint: 'Three sure bookings, at a little less.',
+        outcomes: [{ chance: 1, text: 'Signed! Three days booked in {place}.', effects: [{ fnBook: 3, fee: 0.75 }] }] },
+      { label: 'Offer 10% off instead', hint: 'They might take it, or walk.',
+        outcomes: [
+          { chance: 0.55, text: 'They agreed to 10% off. Three days booked.', effects: [{ fnBook: 3, fee: 0.9 }] },
+          { chance: 0.45, text: 'They took their event elsewhere.', effects: [] },
+        ] },
+      { label: 'Full price or nothing', hint: 'Unlikely, but it pays.',
+        outcomes: [
+          { chance: 0.25, text: 'They paid full price!', effects: [{ fnBook: 3, fee: 1 }] },
+          { chance: 0.75, text: 'They went to a rival venue.', effects: [] },
+        ] },
+    ],
+  },
+  {
+    id: 'groupBooking', kind: 'Offer', emoji: '🧳', title: 'Tour group booking', subject: 'hotelBlock', weight: 2,
+    text: 'A tour company wants a block of 8 hotel rooms for three nights, starting tonight, at 30% off your nightly rates.',
+    choices: [
+      { label: 'Accept', hint: 'Fills rooms for three nights, at a discount.',
+        outcomes: [{ chance: 1, text: 'The tour group is on its way.', effects: [{ block: 8, nights: 3, rate: 0.7 }] }] },
+      { label: 'Counter at 15% off', hint: 'They might agree.',
+        outcomes: [
+          { chance: 0.6, text: 'They agreed to 15% off. The group is on its way.', effects: [{ block: 8, nights: 3, rate: 0.85 }] },
+          { chance: 0.4, text: 'They found another hotel.', effects: [] },
+        ] },
+      { label: 'Decline', hint: 'Keep the rooms for full-price guests.', outcomes: [{ chance: 1, text: 'They booked elsewhere.', effects: [] }] },
     ],
   },
 ];

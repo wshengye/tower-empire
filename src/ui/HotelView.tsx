@@ -7,6 +7,7 @@ import { HOTEL } from '../data/hotel';
 import { ROOMS } from '../data/rooms';
 import { CLEANING } from '../data/cleaning';
 import * as hotel from '../sim/hotel';
+import * as functions from '../sim/functions';
 import * as cleaning from '../sim/cleaning';
 import { dayOf } from '../sim/time';
 import type { RentTier, Room, ShiftId } from '../sim/types';
@@ -44,6 +45,7 @@ export function HotelRoomSection({ w, r }: { w: World; r: Room }) {
   const occ = hotel.occupancy(w, r, ap.total);
   const maker = state === 'makeUp' ? [...w.cleanerPids].map((pid) => w.persons.get(pid)).find((p) => p?.house && p.task === r.id) : undefined;
   const rate = HOTEL.RATES[r.tier];
+  const events = functions.hotelBoost(w) > 0 ? functions.todays(w) : [];
   return (
     <>
       <section>
@@ -67,7 +69,8 @@ export function HotelRoomSection({ w, r }: { w: World; r: Room }) {
         ) : (
           <>
             <h4>{state === 'closed' ? 'Not taking bookings' : 'Ready for guests'}</h4>
-            <p class="small muted">{state === 'closed' ? 'Nobody will book it until you open it again.' : `Rooms are booked in the afternoon. Chance of guests tonight: about ${Math.round(occ * 100)}%.`}</p>
+            <p class="small muted">{state === 'closed' ? 'Nobody will book it until you open it again.' : `Rooms are booked in the afternoon. Chance of guests tonight: about ${Math.round(occ * 100)}%.`}
+              {state !== 'closed' && events.length > 0 && ` Guests at ${events.length === 1 ? `the ${events[0].name}` : `today's ${events.length} events`} are booking rooms too.`}</p>
           </>
         )}
         <div class="seg">

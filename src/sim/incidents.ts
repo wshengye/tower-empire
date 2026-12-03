@@ -6,10 +6,10 @@
  */
 import { EMERGENCY, EMERGENCY_DEFS } from '../data/emergencies';
 import { EVENTS, EVENT_DEFS, type Effect, type EventDef, type Outcome, type Scope, type Subject } from '../data/events';
-import { ROOMS, isHome, isOffice, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHome, isHotelRoom, isOffice, isTenantRoom, isVenue } from '../data/rooms';
 import { tenantById } from '../data/tenants';
 import { upgradeById } from '../data/upgrades';
-import { DAY, HOUR, hourOf } from './time';
+import { DAY, HOUR, dayOf, hourOf, weekdayOf } from './time';
 import type { IncidentState, Mod, PendingEvent, Room } from './types';
 import { levelName, type World } from './world';
 import * as business from './business';
@@ -17,6 +17,8 @@ import * as economy from './economy';
 import * as emergencies from './emergencies';
 import * as people from './people';
 import * as units from './units';
+import * as hotel from './hotel';
+import * as functions from './functions';
 
 export function freshState(w: World): IncidentState {
   return { nextT: w.t + EVENTS.FIRST_DAYS * DAY, mods: [], followUps: [], recent: [], crisisT: w.t + EMERGENCY.FIRST_DAYS * DAY, crises: [] };
@@ -32,7 +34,8 @@ function applies(m: Mod, r: Room): boolean {
   if (m.scope === 'tenants') return isTenantRoom(r.kind) && r.status !== 'vacant';
   if (m.scope === 'homes') return isHome(r.kind) && r.status !== 'vacant';
   if (m.scope === 'offices') return isOffice(r.kind) && r.status !== 'vacant';
-  if (m.scope === 'floor') return r.level === m.level && isTenantRoom(r.kind) && r.status !== 'vacant';
+  if (m.scope === 'floor') return r.level === m.level && (isTenantRoom(r.kind) || isHotelRoom(r.kind)) && r.status !== 'vacant';
+  if (m.scope === 'hotel') return isHotelRoom(r.kind);
   if (m.scope === 'near') return Math.abs(r.level - (m.level ?? 0)) <= 1 && isTenantRoom(r.kind) && r.status !== 'vacant';
   if (m.scope === 'venues') return isVenue(r.kind);
   return false;
@@ -55,6 +58,10 @@ export function visitorBoost(w: World): number {
 export function customerFactor(w: World, r: Room): number {
   if (!w.incidents.mods.length) return 1;
   return active(w, 'customers').filter((m) => applies(m, r)).reduce((f, m) => f * (1 + m.value), 1);
+}
+/** Extra hotel bookings from events (0.4 = +40%). */
+export function bookingBoost(w: World): number {
+  return active(w, 'bookings').reduce((t, m) => t + m.value, 0);
 }
 /** Closed by an event or emergency (a walkout, a private party, a fire, a power cut)? */
 export function closedNow(w: World, r: Room): boolean {
@@ -112,7 +119,23 @@ function findSubject(w: World, s: Subject): { room?: Room; other?: Room } | null
     case 'dining': return pick(rooms.filter((r) => DINING.has(r.kind) && r.status !== 'vacant' && !r.noAccess).map((r) => ({ v: r, wt: 1 })));
     case 'vacantHome': return pick(rooms.filter((r) => isHome(r.kind) && r.status === 'vacant' && !r.noAccess && !r.closed).map((r) => ({ v: r, wt: 1 + r.level / 10 })));
     case 'startupOffice': return pick(rooms.filter((r) => isOffice(r.kind) && r.status === 'occupied' && r.tenant === 'startup').map((r) => ({ v: r, wt: 1 })));
+    case 'freeSuite':
+      if (!hotel.frontDesks(w).length) return null;
+      return pick(rooms.filter((r) => hotel.bookable(r)).map((r) => ({ v: r, wt: (r.kind === 'hotelSuite' ? 6 : 1) * (1 + Math.max(0, r.level) / 20) })));
+    case 'partyRoom': return pick(rooms.filter((r) => isHotelRoom(r.kind) && r.checkedIn && r.occupants.length).map((r) => ({ v: r, wt: r.kind === 'hotelSuite' ? 4 : 1 })));
+    case 'hotelBlock':
+      if (!hotel.frontDesks(w).length || rooms.filter((r) => hotel.bookable(r)).length < 6) return null;
+      return {};
+    case 'fnRoomFree': return pick(rooms.filter((r) => isFunctionRoom(r.kind) && !r.closed && !r.noAccess && freeWeekdays(w, r, 3).length >= 3).map((r) => ({ v: r, wt: 1 })));
   }
+}
+
+/** The next `n` weekdays (from tomorrow, within 10 days) with nothing booked in this function room. */
+function freeWeekdays(w: World, r: Room, n: number): number[] {
+  const out: number[] = [];
+  const today = dayOf(w.t);
+  for (let d = today + 1; d <= today + 10 && out.length < n; d++) if (weekdayOf(d * DAY) < 5 && !functions.onDay(w, r.id, d)) out.push(d);
+  return out;
 }
 
 function meetsMin(w: World, def: EventDef): boolean {
@@ -354,6 +377,30 @@ function apply(w: World, def: EventDef, o: Outcome, scale: number, subject?: Roo
       if (!subject || !u || subject.upgrades?.includes(u.id)) continue;
       (subject.upgrades ??= []).push(u.id);
       lines.push(`${u.name} installed in ${place(subject)}`);
+    } else if ('hotelRating' in e) {
+      w.hotel.rating = clamp(w.hotel.rating + e.hotelRating, 0, 100);
+      lines.push(`Guest rating ${signed(e.hotelRating)}`);
+    } else if ('bookings' in e) {
+      mod({ kind: 'bookings', value: e.bookings, until: w.t + e.days * DAY, scope: 'hotel' });
+      lines.push(`Hotel bookings ${pct(e.bookings)} for ${daysText(e.days)}`);
+    } else if ('vip' in e) {
+      if (!subject || !hotel.bookable(subject)) continue;
+      hotel.book(w, subject, e.vip);
+      lines.push(`${cap(place(subject))} booked for ${e.vip} night${e.vip === 1 ? '' : 's'}`);
+    } else if ('block' in e) {
+      const free = [...w.rooms.values()].filter((r) => hotel.bookable(r)).sort((a, b) => a.level - b.level || a.x - b.x).slice(0, e.block);
+      for (const r of free) { r.rateMul = e.rate; hotel.book(w, r, e.nights); }
+      if (free.length) lines.push(`${free.length} hotel rooms booked for ${e.nights} nights${e.rate < 1 ? ` at ${Math.round((1 - e.rate) * 100)}% off` : ''}`);
+    } else if ('checkout' in e) {
+      if (!subject || !subject.occupants.length) continue;
+      hotel.throwOut(w, subject);
+      lines.push(`The guests in ${place(subject)} were asked to leave`);
+    } else if ('fnBook' in e) {
+      if (!subject || !isFunctionRoom(subject.kind)) continue;
+      const type = functions.typeOf(subject.kind === 'ballroom' ? 'conference' : 'training');
+      const days = freeWeekdays(w, subject, e.fnBook);
+      const booked = days.map((d) => functions.book(w, subject, d, { type, feeMul: e.fee, deal: true, quiet: true })).filter((b) => !!b);
+      if (booked.length) lines.push(`${booked.length} day${booked.length === 1 ? '' : 's'} booked in ${place(subject)} (${days.map((d) => functions.dayLabel(w, d)).join(', ')}), $${booked.reduce((t, b) => t + b.fee, 0).toLocaleString()} in all`);
     } else if ('lease' in e) {
       if (!subject || subject.status !== 'vacant') continue;
       subject.status = 'occupied'; subject.lowDays = 0; subject.tripScore = 80;

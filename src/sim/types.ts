@@ -105,6 +105,8 @@ export interface Room {
   serveTokens?: number;
   /** 0 (spotless) … 100 (filthy). Lobbies keep theirs per floor in World.hallDirt. Hotel rooms: 100 after guests leave, 0 once made up. */
   dirt?: number;
+  /** Hotel rooms: the current stay was booked at this share of the nightly rate (a group deal). */
+  rateMul?: number;
   /** Hotel rooms: tonight's guests have checked in at the Front Desk (and paid). */
   checkedIn?: boolean;
 }
@@ -117,6 +119,43 @@ export interface HotelState {
   deskWait: number;
   /** Stays so far (for the advisor and the tutorial). */
   stays: number;
+}
+
+/** An event booked in a Conference Room or Ballroom (see data/functions.ts). */
+export interface Booking {
+  id: number;
+  roomId: number;
+  /** A FUNCTION_TYPES id. */
+  type: string;
+  /** e.g. "Okafor–Tanaka wedding". */
+  name: string;
+  /** The day (dayOf) it's held, and its hours (24h clock). */
+  day: number;
+  start: number;
+  end: number;
+  guests: number;
+  /** What the organiser pays (fixed when booked). */
+  fee: number;
+  /** 'booked' → 'on' (guests on their way or there; paid) → 'done'. */
+  status: 'booked' | 'on' | 'done';
+  /** On the day: guests who got there, who never made it, and the sum of their trip scores. */
+  here?: number;
+  lost?: number;
+  tripSum?: number;
+  /** When it's over: how it went (0–100). */
+  score?: number;
+  /** Booked through an event card at a special price. */
+  deal?: boolean;
+}
+
+export interface FunctionsState {
+  /** Upcoming, running and recent events (the last few are kept for the history list). */
+  bookings: Booking[];
+  /** Organisers' rating of your function rooms, 0–100. */
+  rating: number;
+  /** Events held so far. */
+  held: number;
+  nextId: number;
 }
 
 export interface Transport {
@@ -136,7 +175,7 @@ export interface Transport {
 }
 
 /** Staff work in a business you run; cleaners clean (in-house or on contract; housekeepers are cleaners too); responders come to emergencies; guests stay in the hotel. */
-export type PersonKind = 'worker' | 'resident' | 'visitor' | 'staff' | 'cleaner' | 'responder' | 'guest';
+export type PersonKind = 'worker' | 'resident' | 'visitor' | 'staff' | 'cleaner' | 'responder' | 'guest' | 'attendee';
 export type ArrivalMode = 'walk' | 'car' | 'metro';
 
 export type Leg =
@@ -200,6 +239,10 @@ export interface Person {
   house?: boolean;
   /** Hotel guests: the day (dayOf) they check out. Their room is `home`. */
   until?: number;
+  /** Event guests ('attendee'): their booking. Their function room is `work`. Not saved. */
+  fn?: number;
+  /** Event guests: got to their event (runtime). */
+  came?: boolean;
   // runtime
   ag?: Agent;
   /** Venue visit ends at this time. */
@@ -257,14 +300,15 @@ export interface Article {
 // ───────────────────────── events ─────────────────────────
 /** A temporary effect from an event: happier tenants, cheaper rent, more visitors, a closed venue… */
 export interface Mod {
-  kind: 'sat' | 'rent' | 'visitors' | 'customers' | 'closed';
+  kind: 'sat' | 'rent' | 'visitors' | 'customers' | 'closed' | 'bookings';
   value: number;
   until: number;
   label: string;
   /** One room, or a group: every home and office, every home, every office, one floor's tenants,
-   *  the tenants on a floor and the floors either side of it ('near'), or every shop and venue. */
+   *  the tenants on a floor and the floors either side of it ('near'), every shop and venue, or
+   *  every hotel room ('hotel'; 'bookings' mods are always hotel-wide). */
   roomId?: number;
-  scope?: 'tenants' | 'homes' | 'offices' | 'floor' | 'near' | 'venues';
+  scope?: 'tenants' | 'homes' | 'offices' | 'floor' | 'near' | 'venues' | 'hotel';
   level?: number;
   /** Lasts as long as this emergency does. */
   crisis?: number;

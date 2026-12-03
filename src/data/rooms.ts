@@ -60,7 +60,9 @@ export type RoomKind =
   | 'hotelTwin'
   | 'hotelSuite'
   | 'frontDesk'
-  | 'linenRoom';
+  | 'linenRoom'
+  | 'conferenceRoom'
+  | 'ballroom';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit';
 
@@ -426,6 +428,16 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'hotel', asset: 'linen_room', tiles: 2, unlockStar: 3, floorRule: 'commercial',
     cost: 1_800, upkeep: 4, rent: 0, capacity: 4, noise: 1, noiseSensitivity: 0, draw: 0, color: '#7f9cb0',
   },
+  conferenceRoom: {
+    kind: 'conferenceRoom', name: 'Conference Room', group: 'Function rooms', blurb: 'A boardroom table for 20. Companies book it for meetings, training days and launches, mostly on weekdays. They want somewhere to eat nearby.',
+    category: 'hotel', asset: 'conference_room', tiles: 8, unlockStar: 3, floorRule: 'commercial',
+    cost: 12_000, upkeep: 20, rent: 0, capacity: 20, noise: 3, noiseSensitivity: 0, draw: 0, color: '#5c6b8a',
+  },
+  ballroom: {
+    kind: 'ballroom', name: 'Ballroom', group: 'Function rooms', blurb: 'A grand hall for 80, with a stage, a dance floor and a bar. Weddings and galas at weekends, conferences in the week. Guests arrive all at once, and some stay in your hotel.',
+    category: 'hotel', asset: 'ballroom', tiles: 20, unlockStar: 3, floorRule: 'commercial',
+    cost: 60_000, upkeep: 70, rent: 0, capacity: 80, noise: 12, noiseSensitivity: 0, draw: 0, color: '#b08d57',
+  },
   metro: {
     kind: 'metro', name: 'Metro Station', blurb: 'A train every 20 minutes delivers crowds. Big boost to visitors, and big rush-hour surges.',
     category: 'transit', asset: 'metro_station', tiles: 24, unlockStar: 3, floorRule: 'basement',
@@ -435,7 +447,7 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
 
 export const ROOM_ORDER: RoomKind[] = [
   'lobby', 'officeSmall', 'office', 'officeExec', 'coworking', 'officeHq', 'aptStudio', 'apt1Bed', 'apartment', 'apt3Bed', 'penthouse',
-  'frontDesk', 'hotelStandard', 'hotelTwin', 'hotelSuite', 'linenRoom',
+  'frontDesk', 'hotelStandard', 'hotelTwin', 'hotelSuite', 'linenRoom', 'conferenceRoom', 'ballroom',
   'cafe', 'bakery', 'bubbleTea', 'fastFood', 'noodleBar', 'foodCourt',
   'curryHouse', 'restaurant', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'fineDining', 'bar',
   'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
@@ -453,5 +465,7 @@ export const isTenantRoom = (k: RoomKind) => isHome(k) || isOffice(k);
 export const isHall = (k: RoomKind) => k === 'lobby' || k === 'skyLobby';
 /** Hotel rooms guests stay in (not the Front Desk or Linen Room). */
 export const isHotelRoom = (k: RoomKind) => k === 'hotelStandard' || k === 'hotelTwin' || k === 'hotelSuite';
+/** Conference Room and Ballroom: booked by groups for events (see data/functions.ts). */
+export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === 'ballroom';
 /** Rooms the tower runs itself (no tenants, never for lease). */
 export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || ROOMS[k].category === 'hotel';

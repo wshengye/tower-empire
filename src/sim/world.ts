@@ -1,11 +1,11 @@
 import { BALANCE, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHall, isHotelRoom, isOperated, isTenantRoom, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, type RoomKind } from '../data/rooms';
 import { TRANSPORT, type TransportKind } from '../data/transport';
 import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
 import { Rng } from './rng';
 import { at, dayOf, DAY, HOUR } from './time';
-import type { Cleaner, CleaningContract, CriticVisit, DayStats, HotelState, IncidentState, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport } from './types';
+import type { Cleaner, CleaningContract, CriticVisit, DayStats, FunctionsState, HotelState, IncidentState, Notice, Person, RentTier, ReviewState, Room, Staff, Strip, Transport } from './types';
 import { RouteGraph } from './routing';
 import { LiftBank } from './lifts';
 import * as people from './people';
@@ -18,6 +18,7 @@ import * as reviews from './reviews';
 import * as incidents from './incidents';
 import * as emergencies from './emergencies';
 import * as hotels from './hotel';
+import * as functions from './functions';
 
 export interface Check {
   ok: boolean;
@@ -86,6 +87,8 @@ export interface SaveData {
   hotel?: HotelState;
   /** Contract housekeepers booked by the hour. */
   hkContract?: CleaningContract;
+  /** Conference Room and Ballroom bookings (added with function rooms; older saves start fresh). */
+  functions?: FunctionsState;
 }
 
 export class World {
@@ -113,6 +116,8 @@ export class World {
   hkContract: CleaningContract = { count: 0, shift: 'early' };
   /** The hotel's rating from past guests and the Front Desk wait (see sim/hotel.ts). */
   hotel: HotelState = hotels.freshState();
+  /** Events booked in the Conference Room and Ballroom, and organisers' rating (see sim/functions.ts). */
+  functions: FunctionsState = functions.freshState();
   /** Lobby and sky-lobby dirt, per floor. */
   hallDirt = new Map<number, number>();
   stats: DayStats[] = [];
@@ -740,6 +745,7 @@ export class World {
       }
     }
     if (r.kind === 'frontDesk') hotels.deskGone(this, r);
+    if (isFunctionRoom(r.kind)) functions.roomGone(this, r);
     people.evictRoom(this, r);
     for (const s of business.staffOf(this, id)) business.fire(this, s.id);
     for (const c of cleaning.cleanersOf(this, id)) cleaning.fireCleaner(this, c.id);
@@ -833,7 +839,7 @@ export class World {
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); }
+      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -866,7 +872,7 @@ export class World {
     });
     const persons: Person[] = [];
     for (const p of this.persons.values()) {
-      if (p.kind === 'visitor' || p.contract || p.kind === 'responder') continue;
+      if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.kind === 'responder') continue;
       const { ag, stayUntil, pending, plan, fails, task, ...rest } = p;
       void ag; void stayUntil; void pending; void plan; void fails; void task;
       persons.push(rest as Person);
@@ -881,6 +887,7 @@ export class World {
       incidents: JSON.parse(JSON.stringify(this.incidents)),
       loan: this.loan ? { ...this.loan } : null,
       hotel: { ...this.hotel }, hkContract: { ...this.hkContract },
+      functions: { ...this.functions, bookings: this.functions.bookings.map((b) => ({ ...b })) },
     };
   }
 
@@ -913,6 +920,7 @@ export class World {
     w.loan = d.loan ? { ...d.loan } : null;
     w.hotel = d.hotel ? { ...hotels.freshState(), ...d.hotel } : hotels.freshState();
     if (d.hkContract) w.hkContract = { ...d.hkContract };
+    w.functions = d.functions ? { ...functions.freshState(), ...d.functions, bookings: d.functions.bookings.map((b) => ({ ...b })) } : functions.freshState();
     if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
@@ -946,6 +954,7 @@ export class World {
     this.nextTrainT = this.t;
     cleaning.resync(this);
     emergencies.resync(this);
+    functions.resync(this);
   }
 
   /** Fresh tower. */

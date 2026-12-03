@@ -3,7 +3,7 @@
  */
 import { BALANCE, RENT_LOCATION, RENT_TIERS } from '../data/balance';
 import { AMENITY } from '../data/tenants';
-import { ROOMS, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { TRANSPORT } from '../data/transport';
 import { DAY, durationText, isWeekend } from './time';
@@ -17,6 +17,7 @@ import * as loans from './loans';
 import * as reviews from './reviews';
 import * as incidents from './incidents';
 import * as hotel from './hotel';
+import * as functions from './functions';
 
 const T = BALANCE.TILE_M;
 
@@ -98,6 +99,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
   const parts: SatPart[] = [];
   const tier = RENT_TIERS[r.tier];
   if (isHotelRoom(r.kind)) return hotel.appeal(w, r);
+  if (isFunctionRoom(r.kind)) return functions.appeal(w, r);
   if (business.isRun(r)) {
     return business.runSat(w, r);
   } else if (isVenue(r.kind)) {
@@ -219,8 +221,8 @@ export function endOfDay(w: World, day: number) {
   // the bank loan's daily repayment
   const repaid = loans.endOfDay(w);
   if (repaid) cost('Loan repayment', repaid);
-  // parking, metro and hotel income were recorded during the day but not yet paid out
-  const intraday = (L.income['Parking'] ?? 0) + (L.income['Metro tickets'] ?? 0) + (L.income['Hotel rooms'] ?? 0);
+  // parking, metro, hotel and event income were recorded during the day but not yet paid out
+  const intraday = (L.income['Parking'] ?? 0) + (L.income['Metro tickets'] ?? 0) + (L.income['Hotel rooms'] ?? 0) + (L.income['Functions'] ?? 0);
   w.funds += settle + intraday;
 
   // satisfaction & move-outs

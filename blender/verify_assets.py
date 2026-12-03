@@ -49,12 +49,14 @@ NEW_ROOMS = {
     "bakery": 4, "bubble_tea": 2, "noodle_bar": 6, "fast_food": 6, "fine_dining": 12, "bar": 6,
     "curry_house": 8, "trattoria": 8, "sushi_bar": 6, "steakhouse": 10, "korean_bbq": 10,
     "hotel_standard": 4, "hotel_twin": 6, "hotel_suite": 10, "front_desk": 6, "linen_room": 2,
+    "conference_room": 8, "ballroom": 20,
     "convenience": 3, "pharmacy": 4, "bookshop": 4, "florist": 2, "electronics": 6, "supermarket": 12,
     "gym": 8, "salon": 4, "clinic": 6, "laundromat": 3, "daycare": 8, "spa": 8,
     "cinema": 16, "arcade": 6, "karaoke": 6, "rooftop_bar": 10,
 }
 for _n, _t in NEW_ROOMS.items():
     SPEC[_n] = (ROOM, (2 * _t, 3.7, 8), "corner")
+SPEC["ballroom"] = (22000, (40, 3.7, 8), "corner")   # 40 m wide, 64 banquet chairs
 SPEC["cleaning_cart"] = (800, None, "bottom")
 THUMBS = [n for n in SPEC if SPEC[n][2] in ("corner", "inside4", "cabin")
           and n not in ("facade_panel", "roof_crown")]
@@ -101,6 +103,8 @@ ROOM_ANCHORS = {
     "hotel_suite": _m(seat=8, seat__sofa=3, seat__dining=2, stand=3),
     "front_desk": _m(staff=2, staff__clerk=2, stand__queue=4, seat__lounge=3),
     "linen_room": _m(staff=2, stand=1),
+    "conference_room": _m(seat__meeting=20, stand__coffee=3, staff__presenter=1, table=20),
+    "ballroom": _m(seat__table=64, stand__dance=12, stand__drinks=4, staff__band=3, staff__bar=2, staff__waiter=2, staff__speaker=1, table=64),
     "convenience": _m(browse=4, staff=1, stand__queue=2),
     "pharmacy": _m(browse=5, staff=2, staff__pharmacist=1, staff__cashier=1, stand__queue=2),
     "bookshop": _m(browse=6, staff=1, seat=1),

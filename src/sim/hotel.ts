@@ -20,6 +20,7 @@ import * as people from './people';
 import * as units from './units';
 import * as cleaning from './cleaning';
 import * as incidents from './incidents';
+import * as functions from './functions';
 import { noiseAround, type SatResult, type SatPart } from './economy';
 
 const T = BALANCE.TILE_M;
@@ -81,11 +82,11 @@ export function hasHousekeeping(w: World): boolean {
 // ───────────────────────── appeal ─────────────────────────
 export interface AmenityLine { amenity: Amenity; label: string; want: number; have: number; sat: number }
 
-/** What guests think of the places to eat and drink near this room. */
-export function amenityLines(w: World, r: Room): AmenityLine[] {
+/** What guests think of the places to eat and drink near this room (`wants`: how much they care about each). */
+export function amenityLines(w: World, r: Room, wants: Partial<Record<Amenity, number>> = HOTEL.WANTS): AmenityLine[] {
   const costs = w.amenity.get(r.level) ?? {};
   const out: AmenityLine[] = [];
-  for (const [a, want] of Object.entries(HOTEL.WANTS) as [Amenity, number][]) {
+  for (const [a, want] of Object.entries(wants) as [Amenity, number][]) {
     const have = units.closeness(costs[a]);
     out.push({ amenity: a, label: AMENITY_NAMES[a], want, have, sat: want * (have * AMENITY.SAT_HAVE - (1 - have) * AMENITY.SAT_MISSING) });
   }
@@ -127,7 +128,8 @@ export function occupancy(w: World, r: Room, appealNow = appeal(w, r).total): nu
   const rep = 0.6 + w.reputation / 125;
   const wd = weekdayOf(w.t);
   const weekend = wd === 4 || wd === 5 ? HOTEL.WEEKEND_BOOST : 1;
-  const p = HOTEL.BASE_OCCUPANCY * (appealNow / HOTEL.APPEAL_PAR) ** 2 * HOTEL.RATES[r.tier].demand * rep * weekend * (1 + w.reviews.buzz);
+  const extra = functions.hotelBoost(w) + incidents.bookingBoost(w);
+  const p = HOTEL.BASE_OCCUPANCY * (appealNow / HOTEL.APPEAL_PAR) ** 2 * HOTEL.RATES[r.tier].demand * rep * weekend * (1 + w.reviews.buzz) * (1 + extra);
   return Math.max(0, Math.min(HOTEL.MAX_OCCUPANCY, p));
 }
 
@@ -179,6 +181,7 @@ function cancel(w: World, r: Room) {
   for (const pid of [...r.occupants]) people.removePerson(w, pid);
   r.occupants = [];
   r.checkedIn = false;
+  r.rateMul = undefined;
   w.stateVersion++;
 }
 
@@ -274,7 +277,7 @@ function checkIn(w: World, p: Person, desk: Room, since: number) {
   if (!r.checkedIn) {
     r.checkedIn = true;
     const nights = Math.max(1, (p.until ?? dayOf(w.t) + 1) - dayOf(w.t));
-    w.income('Hotel rooms', nightlyRate(r) * nights);
+    w.income('Hotel rooms', Math.round(nightlyRate(r) * (r.rateMul ?? 1)) * nights);
     w.charge(HOTEL.SUPPLIES_PER_NIGHT * nights, 'Hotel supplies');
     w.stateVersion++;
   }
@@ -347,7 +350,19 @@ function endStay(w: World, r: Room) {
     w.hotel.rating += (appeal(w, r).total - w.hotel.rating) * HOTEL.RATING_WEIGHT;
   }
   r.checkedIn = false;
+  r.rateMul = undefined;
   w.stateVersion++;
+}
+
+/** The guests are asked to leave now (an event card): they head out the way they would on their last morning. */
+export function throwOut(w: World, r: Room) {
+  for (const pid of [...r.occupants]) {
+    const p = w.persons.get(pid);
+    if (!p) continue;
+    // on their way somewhere: they head straight out instead (no stop at the desk)
+    if (p.where === 'moving') { leaveRoom(w, p, r); people.goExit(w, p, 'leave'); continue; }
+    checkOut(w, p);
+  }
 }
 
 /** The Front Desk is being demolished: anyone waiting there is let up to their room (on the house). */

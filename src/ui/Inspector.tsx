@@ -1,5 +1,5 @@
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, MIN } from '../sim/time';
@@ -23,6 +23,8 @@ import * as emergencies from '../sim/emergencies';
 import { CrewRoomSection, CrisisCallout } from './EventView';
 import { tenantsFor } from '../data/tenants';
 import { FrontDeskSection, HotelRoomSection, hotelPill } from './HotelView';
+import { FunctionRoomSection, attendeeLabel, functionPill } from './FunctionsView';
+import * as functions from '../sim/functions';
 
 const fmtH = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -39,9 +41,12 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const problem = run ? business.staffingProblem(w, r) : null;
   const crisis = w.incidents.crises.find((c) => c.roomId === r.id);
   const hotelRoom = isHotelRoom(r.kind);
+  const fnRoom = isFunctionRoom(r.kind);
+  const event = fnRoom ? functions.current(w, r) : undefined;
   const status = r.noAccess && !isHall(r.kind) ? { t: 'No access', c: 'bad' }
     : crisis ? { t: emergencies.defOf(crisis.kind).title.replace(/!$/, ''), c: 'bad' }
     : hotelRoom ? hotelPill(r)
+    : fnRoom ? functionPill(w, r)
     : r.status === 'vacant' ? (r.closed ? { t: 'Not leasing', c: 'mid' } : { t: 'For lease', c: 'mid' })
     : run && r.closed ? { t: 'Closed by you', c: 'mid' }
     : run && problem ? { t: 'Short-staffed', c: 'bad' }
@@ -52,6 +57,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
   const inside = r.inside ?? 0;
   const now = r.status === 'vacant' ? null
     : hotelRoom ? (!r.occupants.length ? null : inside === 0 ? (r.checkedIn ? 'Guests are out' : 'Not arrived yet') : isAsleepHour(h) ? 'Asleep' : 'In the room')
+    : fnRoom ? (event ? `${inside} guest${inside === 1 ? '' : 's'} in` : inside ? `${inside} in` : null)
     : isHome(r.kind) ? (inside === 0 ? 'Everyone is out' : isAsleepHour(h) ? 'Asleep' : 'At home')
     : isOffice(r.kind) ? (inside === 0 ? 'Nobody in' : `${inside} at work`)
     : null;
@@ -83,6 +89,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {tenant && <AmenitySection w={w} r={r} />}
       {hotelRoom && <HotelRoomSection w={w} r={r} />}
       {r.kind === 'frontDesk' && <FrontDeskSection w={w} r={r} />}
+      {fnRoom && <FunctionRoomSection w={w} r={r} />}
       {(r.kind === 'janitor' || r.kind === 'linenRoom') && <JanitorSection w={w} r={r} />}
       {(r.kind === 'maintenance' || r.kind === 'security') && <CrewRoomSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
@@ -98,6 +105,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         {r.kind === 'carPark' && <div><span>Cars parked</span><b>{r.parked ?? 0} / {def.capacity}</b></div>}
         {r.kind === 'metro' && train && <div><span>Waiting to arrive</span><b>{train.queue.length} people</b></div>}
         {hotelRoom && <div><span>Sleeps</span><b>{def.capacity}</b></div>}
+        {fnRoom && <div><span>Holds</span><b>{def.capacity} guests</b></div>}
         {def.rent > 0 && !run && !hotelRoom && <div><span>Rent income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}
         {run && <div><span>Profit yesterday</span><b class={business.profitOf(r.bizY) < 0 ? 'neg' : ''}>{r.bizY ? money(business.profitOf(r.bizY)) : '—'}</b></div>}
         <div><span>Upkeep</span><b>{dollars(def.upkeep + units.bonus(r, 'upkeep'))}/day</b></div>
@@ -262,7 +270,7 @@ function activity(w: World, p: Person): string {
   if (p.where === 'room' && p.roomId !== undefined) {
     const r = w.rooms.get(p.roomId);
     if (r) {
-      if (r.id === p.work) return 'At work';
+      if (r.id === p.work) return p.kind === 'attendee' ? 'At the event' : 'At work';
       if (r.id === p.home) return p.kind === 'guest' ? 'In their room' : 'At home';
       if (r.kind === 'frontDesk' && p.kind === 'guest') return p.home !== undefined ? 'Checking in at the Front Desk' : 'Checking out';
       return `At ${ROOMS[r.kind].name} (${levelName(r.level)})`;
@@ -286,6 +294,7 @@ function PersonView({ w, p }: { w: World; p: Person }) {
   const kind = p.crew ? crewTitle(p) : p.critic ? `Mystery shopper${w.critic ? ` · ${w.critic.paper}` : ''}` : p.kind === 'staff' ? `${job && work ? (business.role(work, job.role)?.name ?? 'Staff') : 'Staff'} at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}`
     : p.kind === 'cleaner' ? (p.contract ? (p.house ? 'Contract housekeeper' : 'Contract cleaner') : `${p.house ? 'Housekeeper' : 'Cleaner'}, based at ${work ? levelName(work.level) : '—'}`)
     : p.kind === 'guest' ? (home ? `Hotel guest · ${ROOMS[home.kind].name}, ${levelName(home.level)} · ${guestNights(w, p)}` : 'Hotel guest · checking out')
+    : p.kind === 'attendee' ? attendeeLabel(w, p.fn)
     : p.kind === 'worker' ? `Works at ${work ? `${ROOMS[work.kind].name}, ${levelName(work.level)}` : '—'}` : p.kind === 'resident' ? `Lives at ${home ? `${levelName(home.level)}` : '—'}${p.commuter ? ' · commutes out' : ''}` : 'Visitor';
   const waited = p.ag ? p.ag.waited + (p.ag.phase === 'wait' ? w.t - p.ag.waitSince : 0) : 0;
   return (

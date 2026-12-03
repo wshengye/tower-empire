@@ -5,7 +5,7 @@
 import { AMENITY, AMENITY_NAMES, AMENITY_OF, likelyTenant, tenantById, tenantsFor, type Amenity, type TenantType } from '../data/tenants';
 import { UPGRADES, upgradeById, upgradeGroup, type UpgradeDef } from '../data/upgrades';
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHotelRoom, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHotelRoom, isTenantRoom, isVenue } from '../data/rooms';
 import type { Room } from './types';
 import type { World } from './world';
 import * as business from './business';
@@ -46,7 +46,7 @@ function trading(w: World, r: Room): boolean {
 export function refreshAmenities(w: World) {
   w.amenity.clear();
   const levels = new Set<number>();
-  for (const r of w.rooms.values()) if (isTenantRoom(r.kind) || isHotelRoom(r.kind)) levels.add(r.level);
+  for (const r of w.rooms.values()) if (isTenantRoom(r.kind) || isHotelRoom(r.kind) || isFunctionRoom(r.kind)) levels.add(r.level);
   const by = new Map<Amenity, Room[]>();
   for (const r of w.rooms.values()) {
     const cats = AMENITY_OF[r.kind];

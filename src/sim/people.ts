@@ -19,6 +19,7 @@ import * as units from './units';
 import * as reviews from './reviews';
 import * as incidents from './incidents';
 import * as hotel from './hotel';
+import * as functions from './functions';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 import { REVIEWS } from '../data/reviews';
 
@@ -180,7 +181,7 @@ export function evictRoom(w: World, r: Room) {
 }
 
 function baseRoom(w: World, p: Person): Room | undefined {
-  if ((p.kind === 'worker' || p.kind === 'staff' || p.kind === 'cleaner') && p.work !== undefined) return w.rooms.get(p.work);
+  if ((p.kind === 'worker' || p.kind === 'staff' || p.kind === 'cleaner' || p.kind === 'attendee') && p.work !== undefined) return w.rooms.get(p.work);
   if ((p.kind === 'resident' || p.kind === 'guest') && p.home !== undefined) return w.rooms.get(p.home);
   return undefined;
 }
@@ -291,16 +292,17 @@ function failTrip(w: World, p: Person, r?: Room) {
   if (p.kind === 'visitor') { w.ledger.visitorScore += 0; w.ledger.visitorN++; }
 }
 
-function recordTrip(w: World, p: Person, a: Agent) {
+function recordTrip(w: World, p: Person, a: Agent): number {
   const dur = w.t - a.startT;
   const score = Math.max(0, Math.min(100,
     100 - Math.max(0, a.waited - BALANCE.PATIENCE_S) * BALANCE.TRIP_WAIT_PENALTY
         - Math.max(0, dur - BALANCE.TRIP_LONG_S) * BALANCE.TRIP_LONG_PENALTY));
   if (p.critic) reviews.onTrip(w, p, a, score);
-  if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, score - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return; }
-  if (p.kind === 'staff' || p.kind === 'cleaner' || p.kind === 'responder') return;
+  if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, score - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return score; }
+  if (p.kind === 'staff' || p.kind === 'cleaner' || p.kind === 'responder') return score;
   const base = baseRoom(w, p);
   if (base) base.tripScore += (score - base.tripScore) * BALANCE.TRIP_EMA;
+  return score;
 }
 
 function advance(w: World, p: Person) {
@@ -355,7 +357,7 @@ function arrive(w: World, p: Person) {
   const r = w.rooms.get(dest.roomId);
   detachAgent(w, p);
   if (!r) { p.where = 'outside'; if (p.kind === 'visitor') w.persons.delete(p.id); else goExit(w, p, 'leave'); return; }
-  recordTrip(w, p, a);
+  const score = recordTrip(w, p, a);
   if (a.purpose === 'checkIn') { hotel.atDesk(w, p, r); return; }
   if (a.purpose === 'checkOut') { hotel.atDeskOut(w, p, r); return; }
   if (a.purpose === 'toVenue') {
@@ -378,6 +380,7 @@ function arrive(w: World, p: Person) {
     return;
   }
   enterRoom(w, p, r);
+  if (p.kind === 'attendee' && r.id === p.work) functions.arrived(w, p, r, score);
   if (p.pending && !p.pending.startsWith('metro')) {
     const act = p.pending;
     p.pending = undefined;
@@ -395,7 +398,7 @@ export function finishExit(w: World, p: Person) {
     p.parkedAt = undefined;
   }
   // visitors, contract cleaners, crews and checked-out guests are gone for good; everyone else comes back later
-  if (p.kind === 'visitor' || p.contract || p.kind === 'responder' || (p.kind === 'guest' && p.home === undefined)) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
+  if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.kind === 'responder' || (p.kind === 'guest' && p.home === undefined)) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
   else if (p.pending && !p.pending.startsWith('metro')) p.pending = undefined;
 }
 
@@ -548,6 +551,11 @@ function goVenue(w: World, p: Person, kinds: RoomKind[], maxCost: number, src?: 
   return startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue');
 }
 
+/** Off to a place for this amenity (a bar, a restaurant…) within `maxCost`; false if there's none. */
+export function goOut(w: World, p: Person, a: Amenity, maxCost: number): boolean {
+  return goVenue(w, p, venueKinds(a), maxCost);
+}
+
 function afterVenue(w: World, p: Person, src?: Source[], exclude?: number) {
   if (p.critic) { criticNext(w, p, src); return; }
   if (p.kind === 'visitor') {
@@ -561,6 +569,8 @@ function afterVenue(w: World, p: Person, src?: Source[], exclude?: number) {
   const base = baseRoom(w, p);
   const h = hourOf(w.t);
   if (p.kind === 'worker' && (!base || h >= (tenantById(base.tenant)?.hours?.[1] ?? 17.5) - 0.2)) { goExit(w, p, 'leave', false, src); return; }
+  // event guests go back to the event after lunch, or home once it's over
+  if (p.kind === 'attendee' && !functions.running(w, p)) { goExit(w, p, 'leave', false, src); return; }
   if (base) {
     const tree = w.graph.search(w, src ?? hereSources(w, p));
     if (startTrip(w, p, tree, base.level, roomPoint(base, p.id), { kind: 'room', roomId: base.id }, p.kind === 'worker' ? 'fromVenue' : 'home')) return;
@@ -669,6 +679,8 @@ export function placeBySchedule(w: World, p: Person) {
     if (r && c && !r.noAccess && inShift(shiftDef(c.shift), h)) enterRoom(w, p, r);
   } else if (p.kind === 'guest') {
     hotel.placeGuest(w, p);
+  } else if (p.kind === 'attendee') {
+    functions.placeAttendee(w, p);
   }
 }
 
@@ -676,7 +688,7 @@ export function handleEvent(w: World, ev: SimEvent) {
   const p = w.persons.get(ev.pid);
   if (!p) return;
   if (p.where === 'moving') {
-    if (ev.act === 'leave' || ev.act === 'out' || ev.act === 'venueDone' || ev.act === 'checkout') p.pending = ev.act;
+    if (ev.act === 'leave' || ev.act === 'out' || ev.act === 'venueDone' || ev.act === 'checkout' || ev.act === 'fnEnd') p.pending = ev.act;
     // a parent still on the way in to work: drop the kids at daycare once they're there
     else if (ev.act === 'trip:childcare' && hourOf(w.t) < TRIPS.DAYCARE_LAST) w.events.push(w.t + 0.2 * HOUR, { pid: p.id, act: ev.act });
     return;
@@ -707,6 +719,14 @@ export function handleEvent(w: World, ev: SimEvent) {
     case 'checkout':
       hotel.checkOut(w, p);
       break;
+    case 'fnArrive':
+      if (p.where === 'outside' && !p.pending) functions.arrive(w, p);
+      break;
+    case 'fnEnd':
+      // the event is over: anyone who never got here (still waiting for a train) gives up
+      if (p.where === 'outside') { if (p.pending?.startsWith('metro')) cancelMetroArrival(w, p); removePerson(w, p.id); break; }
+      functions.leave(w, p);
+      break;
     case 'deskDone':
       if (p.where === 'room' && room?.kind === 'frontDesk') goExit(w, p, 'leave');
       break;
@@ -726,7 +746,7 @@ export function handleEvent(w: World, ev: SimEvent) {
     default:
       if (ev.act.startsWith('trip:')) {
         const a = ev.act.slice(5) as Amenity;
-        const base = p.kind === 'worker' ? p.work : p.home;
+        const base = p.kind === 'worker' || p.kind === 'attendee' ? p.work : p.home;
         const retry = a === 'childcare' && hourOf(w.t) < TRIPS.DAYCARE_LAST;
         if (p.where !== 'room' || p.roomId !== base) break;
         const went = goVenue(w, p, venueKinds(a), a === 'childcare' ? TRIPS.DAYCARE_MAX_COST : TRIP_COST.get(a) ?? 120);

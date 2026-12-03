@@ -14,3 +14,4 @@ const LAST = [
 ];
 
 export const randomName = (rng: Rng) => `${rng.pick(FIRST)} ${rng.pick(LAST)}`;
+export const randomSurname = (rng: Rng) => rng.pick(LAST);

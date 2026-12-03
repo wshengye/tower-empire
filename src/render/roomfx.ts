@@ -8,7 +8,7 @@
  */
 import * as THREE from 'three';
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHome, isHotelRoom, isOperated, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHome, isHotelRoom, isOperated, isVenue } from '../data/rooms';
 import { hash } from '../sim/rng';
 import type { Room } from '../sim/types';
 import { SLEEP } from './roomlife';
@@ -41,6 +41,8 @@ export function roomMood(r: Room, h: number, trading?: boolean): RoomMood {
     if (inside === 0) return { light: 0.05, sleeping: false, sign: null, shutter: 0 };
     return isAsleepHour(h) ? { light: 0.14, sleeping: true, sign: null, shutter: 0 } : ALWAYS_ON;
   }
+  // a function room is lit while guests are in, and dimmed (set up for the next event) otherwise
+  if (isFunctionRoom(r.kind)) return (r.inside ?? 0) > 0 ? ALWAYS_ON : { light: 0.1, sleeping: false, sign: null, shutter: 0 };
   if (isOperated(r.kind)) return ALWAYS_ON;
   const venue = isVenue(r.kind);
   if (r.status === 'vacant') return { light: 0.03, sleeping: false, sign: r.closed ? 'unlisted' : 'lease', shutter: venue && r.closed ? 1 : 0 };

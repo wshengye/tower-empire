@@ -124,6 +124,8 @@ ASSETS = {
     "hotel_suite":     A("rooms_hotel.hotel_suite", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM),
     "front_desk":      A("rooms_hotel.front_desk", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "linen_room":      A("rooms_hotel.linen_room", "room", 15000, (4, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "conference_room": A("rooms_functions.conference_room", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "ballroom":        A("rooms_functions.ballroom", "room", 22000, (40, 3.7, 8), thumb=True, cam=METRO_CAM),
     "fast_food":       A("rooms_food.fast_food", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "fine_dining":     A("rooms_food.fine_dining", "room", 15000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
     "bar":             A("rooms_food.bar", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),

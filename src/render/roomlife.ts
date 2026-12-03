@@ -10,7 +10,8 @@
  * Tweakables are in LIFE below.
  */
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHome, isHotelRoom, isOffice, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHome, isHotelRoom, isOffice, isVenue, type RoomKind } from '../data/rooms';
+import type { FunctionType } from '../data/functions';
 import { hash } from '../sim/rng';
 import { hourOf } from '../sim/time';
 import type { Room } from '../sim/types';
@@ -33,6 +34,8 @@ const LIFE = {
   stationHop: 45,
   /** Arm motion: typing at a desk, eating at a table. */
   typing: 0.22, eating: 0.12,
+  /** Evening events in the Ballroom: each guest gets up to dance this often (sim seconds), for this share of the time. */
+  danceCycle: 60, danceShare: 0.35,
 };
 
 /** Kids are drawn at this scale (the Blender scripts size kids' furniture for it). */
@@ -59,6 +62,9 @@ const VENUE_LIFE: Partial<Record<RoomKind, { home: string[]; spill?: string[]; h
   pharmacy: { home: ['shelf', 'display', 'consult'], spill: ['queue'], hop: true },
   // guests line up at the Front Desk; the rest wait in the lounge
   frontDesk: { home: ['queue'], spill: ['lounge'] },
+  // event guests sit at the boardroom table or a round table; latecomers stand at the coffee, the dance floor or the bar
+  conferenceRoom: { home: ['meeting'], spill: ['coffee'] },
+  ballroom: { home: ['table'], spill: ['drinks', 'dance'] },
 };
 
 /** Residents are asleep (in bed, not drawn, lights dimmed) between these hours. */
@@ -209,6 +215,9 @@ export function personPose(r: Room, pid: number, home: Anchor, t: number): Pose 
   if (!l) return null;
   const vl = VENUE_LIFE[r.kind];
   if (vl?.hop) return hop(r, pid, t, home, spots(l, vl.home), r.kind === 'pharmacy' ? LIFE.shopHop : LIFE.stationHop);
+  // Ballroom: after 6pm guests get up from their table to dance now and then
+  if (r.kind === 'ballroom' && home.tag === 'table') return visit(r, pid, t, home, hourOf(t) >= 18 ? spots(l, ['dance']) : [], LIFE.danceCycle, LIFE.danceShare, LIFE.eating);
+  if (r.kind === 'conferenceRoom') return still(r, home, LIFE.typing);
   switch (group(r.kind)) {
     // workers leave their desk now and then for the whiteboard, the water cooler or a meeting chair
     case 'office': return visit(r, pid, t, home, [...l.stand, ...tagged(without(l.seat, 'desk'), 'meeting', 'lounge')].filter((a) => a !== home), LIFE.officeCycle, LIFE.officeAway, LIFE.typing);
@@ -227,11 +236,12 @@ export function personPose(r: Room, pid: number, home: Anchor, t: number): Pose 
  * Shop and restaurant staff, drawn while a venue is open. For a business you run, pass how many
  * employees are on duty: only that many staff spots are filled.
  */
-export function staffPoses(r: Room, t: number, open: boolean, onDuty?: number): { pose: Pose; seed: number }[] {
-  if ((!isVenue(r.kind) && r.kind !== 'frontDesk') || r.status === 'vacant' || !open) return [];
+export function staffPoses(r: Room, t: number, open: boolean, onDuty?: number, tags?: string[]): { pose: Pose; seed: number }[] {
+  if ((!isVenue(r.kind) && r.kind !== 'frontDesk' && !isFunctionRoom(r.kind)) || r.status === 'vacant' || !open) return [];
   const l = lists(r.kind);
   if (!l) return [];
-  const spots = onDuty === undefined ? l.staff : l.staff.slice(0, onDuty);
+  const crew = tags ? l.staff.filter((a) => a.tag !== undefined && tags.includes(a.tag)) : l.staff;
+  const spots = onDuty === undefined ? crew : crew.slice(0, onDuty);
   return spots.map((a, k) => {
     // staff behind a counter shuffle along it; a waiter between tables only shifts their weight
     const seed = r.id * 31 + k;
@@ -276,4 +286,13 @@ export function restPose(r: Room, k: number): Pose | null {
   const l = lists(r.kind);
   if (!l || !l.all.length) return null;
   return still(r, l.all[k % l.all.length]);
+}
+
+/**
+ * Who works an event: a presenter in the Conference Room; in the Ballroom a speaker at the lectern
+ * for daytime events, or the band for evening ones, plus bar staff and waiters.
+ */
+export function eventStaffTags(kind: RoomKind, t: FunctionType | undefined): string[] {
+  if (kind === 'conferenceRoom') return ['presenter'];
+  return t?.dancing ? ['band', 'bar', 'waiter'] : ['speaker', 'bar', 'waiter'];
 }
