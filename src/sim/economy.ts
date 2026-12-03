@@ -20,6 +20,7 @@ import * as incidents from './incidents';
 import * as hotel from './hotel';
 import * as functions from './functions';
 import * as utilities from './utilities';
+import * as waste from './waste';
 
 const T = BALANCE.TILE_M;
 
@@ -147,6 +148,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
   }
   parts.push(...incidents.satParts(w, r));
   parts.push(...utilities.satParts(w, r));
+  parts.push(...waste.satParts(w, r));
   if (r.noAccess) parts.push({ label: 'No route from the street!', value: -40 });
   const total = Math.max(0, Math.min(100, parts.reduce((s, p) => s + p.value, 0)));
   return { total, parts };
@@ -314,6 +316,7 @@ function advisor(w: World, stat: DayStats) {
   }
   hotel.advise(w);
   utilities.advise(w);
+  waste.advise(w);
   const unhappy = [...w.rooms.values()].filter((r) => r.status === 'occupied' && !operated(r.kind) && r.sat < 40).sort((a, b) => a.sat - b.sat);
   if (unhappy.length) {
     const r = unhappy[0];

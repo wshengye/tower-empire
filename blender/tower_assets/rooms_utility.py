@@ -290,3 +290,83 @@ def comms_room(b):
     for y in (2.4, 5.2):
         linear_light(b, 0.8, W - 0.8, y)
     b.anchor("stand", 2.5, BACK - 2.4, 0.15, facing=180, tag="check")
+
+
+# =====================================================================
+# Bin Store (3 tiles, 6 m): where the tower's rubbish waits for the truck
+# =====================================================================
+R("bin_green", "#3E6B45", 0.55, metal=0.1)
+R("bin_lid", "#2A2D30", 0.5)
+R("bin_blue", "#2E62A8", 0.5)
+R("bin_yellow", "#D9A92A", 0.5)
+R("shutter", "#A9AEB3", 0.4, metal=0.6)
+
+
+def _euro_bin(b, x0, y0, body="bin_green"):
+    """A big 1100-litre wheelie bin: 1.3 m wide, 1 m deep, lid at ~1.4 m, on four castors."""
+    w, d = 1.3, 1.0
+    for sx in (0.12, w - 0.12):
+        for sy in (0.12, d - 0.12):
+            b.cyl("metal_black", x0 + sx, y0 + sy - 0.03, 0.07, 0.07, 0.06, n=8, axis="y")
+    b.box("metal_dark", x0 + 0.05, y0 + 0.05, 0.12, x0 + w - 0.05, y0 + d - 0.05, 0.2, bevel=0.01)
+    b.box(body, x0, y0 + 0.04, 0.2, x0 + w, y0 + d, 1.3, bevel=0.04)
+    b.box(body, x0 - 0.02, y0, 1.22, x0 + w + 0.02, y0 + d + 0.02, 1.3, bevel=0.02)   # rim
+    # domed lid in two halves
+    for k in range(2):
+        b.box("bin_lid", x0 + k * w / 2 + 0.01, y0 - 0.01, 1.3, x0 + (k + 1) * w / 2 - 0.01, y0 + d + 0.02, 1.42, bevel=0.03)
+    b.box("metal_black", x0 + 0.15, y0 - 0.04, 0.9, x0 + w - 0.15, y0, 0.95, bevel=0)          # push bar
+    b.box("prod_white", x0 + 0.45, y0 + 0.035, 0.6, x0 + w - 0.45, y0 + 0.04, 0.9, bevel=0)    # stencil plate
+
+
+def _small_bin(b, x0, y0, body):
+    """A 240-litre recycling wheelie bin (0.58 x 0.73 x 1.07)."""
+    w, d = 0.58, 0.73
+    b.box(body, x0, y0, 0.06, x0 + w, y0 + d, 1.0, bevel=0.03)
+    b.box("bin_lid", x0 - 0.01, y0 - 0.02, 1.0, x0 + w + 0.01, y0 + d + 0.01, 1.07, bevel=0.02)
+    for sx in (0.1, w - 0.1):
+        b.cyl("metal_black", x0 + sx, y0 + d - 0.05, 0.1, 0.1, 0.05, n=8, axis="y")
+
+
+def bin_store(b):
+    W = 6.0
+    shell(b, W, floor="concrete_floor", wall="paint_grey", skirting="metal_black")
+    # roll-up shutter in the back wall: the collection crew wheel the bins out to the truck
+    sx0, sx1, sh = 1.85, 4.15, 2.75
+    b.box("metal_dark", sx0 - 0.1, BACK - 0.06, 0.0, sx0, BACK, sh + 0.1, bevel=0)
+    b.box("metal_dark", sx1, BACK - 0.06, 0.0, sx1 + 0.1, BACK, sh + 0.1, bevel=0)
+    b.box("metal_dark", sx0 - 0.1, BACK - 0.3, sh, sx1 + 0.1, BACK, sh + 0.35, bevel=0.01)       # roll box
+    for k in range(int(sh / 0.11)):
+        z = k * 0.11
+        b.box("shutter", sx0, BACK - 0.04, z, sx1, BACK - 0.005, z + 0.1, bevel=0.004, axes="x")
+    b.box("tactile_yellow", sx0, BACK - 0.05, 0.0, sx1, BACK - 0.02, 0.06, bevel=0)
+    # two big bins either side of the shutter, and recycling bins along the left wall
+    _euro_bin(b, 0.3, BACK - 1.12)
+    _euro_bin(b, W - 0.3 - 1.3, BACK - 1.12, body="bin_lid")
+    for k, mat in enumerate(("bin_blue", "bin_yellow", "bin_green")):
+        _small_bin(b, WALL + 0.06, 3.0 + k * 0.8, mat)
+    # yellow lines: keep the floor in front of the bins clear (bags wait on the open floor)
+    _hazard_line(b, 0.2, W - 0.2, BACK - 1.35)
+    # floor drain, and a hose reel on the right wall for washing down
+    b.box("metal_dark", 2.6, 5.0, 0.0, 3.4, 5.2, 0.012, bevel=0)
+    for k in range(6):
+        b.box("metal_black", 2.65 + k * 0.13, 5.03, 0.012, 2.7 + k * 0.13, 5.17, 0.014, bevel=0)
+    b.box("metal_dark", W - WALL - 0.08, 3.6, 1.0, W - WALL, 4.1, 1.5, bevel=0.01)
+    b.cyl("prod_red", W - WALL - 0.22, 3.85, 1.25, 0.24, 0.14, n=16, axis="x")
+    b.cyl("prod_green", W - WALL - 0.22, 3.85, 1.25, 0.2, 0.15, n=16, axis="x")
+    b.rod("prod_green", (W - WALL - 0.25, 3.85, 1.03), (W - WALL - 0.3, 3.9, 0.3), 0.02, n=6)
+    # a roll cage of flattened cardboard by the right bin
+    cx0, cy0 = W - WALL - 0.95, 4.6
+    for (x, y) in ((cx0, cy0), (cx0 + 0.75, cy0), (cx0, cy0 + 0.8), (cx0 + 0.75, cy0 + 0.8)):
+        b.box("metal_frame", x, y, 0.05, x + 0.03, y + 0.03, 1.7, bevel=0)
+    for z in (0.12, 0.9, 1.7):
+        b.box("metal_frame", cx0, cy0, z, cx0 + 0.78, cy0 + 0.03, z + 0.02, bevel=0)
+        b.box("metal_frame", cx0, cy0 + 0.8, z, cx0 + 0.78, cy0 + 0.83, z + 0.02, bevel=0)
+    for k in range(6):
+        b.box("oak_light", cx0 + 0.05, cy0 + 0.08 + k * 0.11, 0.14, cx0 + 0.73, cy0 + 0.15 + k * 0.11, 1.35 - k * 0.07, bevel=0.005)
+    # signs: "general waste" and "recycling" plates, a hazard sign by the shutter
+    b.box("bin_green", 0.6, BACK - 0.012, 1.85, 1.3, BACK, 2.15, bevel=0.004)
+    b.box("bin_blue", W - 1.3, BACK - 0.012, 1.85, W - 0.6, BACK, 2.15, bevel=0.004)
+    _sign(b, 1.6, BACK - 0.01, 1.7)
+    for y in (2.0, 5.4):
+        linear_light(b, 0.6, W - 0.6, y)
+    b.anchor("stand", 3.0, 2.2, 0.0, facing=180, tag="check")

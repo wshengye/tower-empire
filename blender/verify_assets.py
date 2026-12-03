@@ -51,7 +51,7 @@ NEW_ROOMS = {
     "curry_house": 8, "trattoria": 8, "sushi_bar": 6, "steakhouse": 10, "korean_bbq": 10,
     "hotel_standard": 4, "hotel_twin": 6, "hotel_suite": 10, "front_desk": 6, "linen_room": 2,
     "conference_room": 8, "ballroom": 20,
-    "substation": 6, "water_pumps": 6, "comms_room": 4,
+    "substation": 6, "water_pumps": 6, "comms_room": 4, "bin_store": 3,
     "convenience": 3, "pharmacy": 4, "bookshop": 4, "florist": 2, "electronics": 6, "supermarket": 12,
     "gym": 8, "salon": 4, "clinic": 6, "laundromat": 3, "daycare": 8, "spa": 8,
     "cinema": 16, "arcade": 6, "karaoke": 6, "rooftop_bar": 10,
@@ -60,6 +60,8 @@ for _n, _t in NEW_ROOMS.items():
     SPEC[_n] = (ROOM, (2 * _t, 3.7, 8), "corner")
 SPEC["ballroom"] = (22000, (40, 3.7, 8), "corner")   # 40 m wide, 64 banquet chairs
 SPEC["cleaning_cart"] = (800, None, "bottom")
+SPEC["bin_truck"] = (4000, None, "bottom")
+SPEC["bin_bag"] = (400, None, "bottom")
 THUMBS = [n for n in SPEC if SPEC[n][2] in ("corner", "inside4", "cabin")
           and n not in ("facade_panel", "roof_crown")]
 # Minimum anchors per room. Keys: a type ("seat", "stand", "browse", "staff";

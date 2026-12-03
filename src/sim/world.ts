@@ -21,6 +21,7 @@ import * as hotels from './hotel';
 import * as functions from './functions';
 import * as tutorial from './tutorial';
 import * as utilities from './utilities';
+import * as waste from './waste';
 import { UTILITIES } from '../data/utilities';
 import { TUTORIAL } from '../data/tutorial';
 
@@ -96,6 +97,8 @@ export interface SaveData {
   tutorial?: TutorialState;
   /** When shortages start to bite (towers from before utilities get a few days' grace). Absent on old saves. */
   utilGrace?: number;
+  /** Rubbish waiting for the truck (absent on saves from before rubbish existed). */
+  waste?: waste.WasteSave;
 }
 
 export class World {
@@ -133,6 +136,8 @@ export class World {
   util: utilities.UtilState = utilities.blank();
   /** Shortages don't bite before this time (an old tower's grace period after utilities arrived). */
   utilGrace = 0;
+  /** Rubbish waiting for the morning truck, and the truck itself (see sim/waste.ts). */
+  waste: waste.WasteState = waste.freshState(this);
   /** Lobby and sky-lobby dirt, per floor. */
   hallDirt = new Map<number, number>();
   stats: DayStats[] = [];
@@ -332,8 +337,9 @@ export class World {
       case 'basement': if (level >= 0) return { ok: false, reason: 'Basement only', cost: 0 }; break;
       case 'commercial': if (level === 0 && this.stars < 2) return { ok: false, reason: 'Ground floor shops unlock at ★2', cost: 0 }; break;
       case 'lobbyLevel': if (level !== 0 && (level < 15 || level % 15 !== 0)) return { ok: false, reason: 'Ground floor or a sky lobby floor (15, 30, 45 …)', cost: 0 }; break;
+      case 'street': if (level > 0) return { ok: false, reason: 'Ground floor or a basement (the rubbish truck has to reach it)', cost: 0 }; break;
     }
-    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
+    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
     const w = def.tiles;
     if (x < 0 || x + w > BALANCE.LOT_TILES) return { ok: false, reason: 'Outside the lot', cost: 0 };
     const g = this.grid.get(level), tg = this.tgrid.get(level);
@@ -870,6 +876,7 @@ export class World {
     people.updateMetro(this, dt);
     business.update(this, dt);
     cleaning.update(this, dt);
+    waste.update(this, dt);
     hotels.update(this);
     emergencies.update(this, dt);
     for (const b of this.banks.values()) b.update(dt, this);
@@ -914,6 +921,7 @@ export class World {
       functions: { ...this.functions, bookings: this.functions.bookings.map((b) => ({ ...b })) },
       tutorial: this.tutorial ? { ...this.tutorial, done: [...this.tutorial.done] } : undefined,
       utilGrace: this.utilGrace,
+      waste: waste.toSave(this.waste),
     };
   }
 
@@ -949,6 +957,8 @@ export class World {
     w.tutorial = d.tutorial ? { ...d.tutorial, done: [...d.tutorial.done] } : undefined;
     // towers from before utilities: a few days to build plant rooms before shortages bite
     w.utilGrace = d.utilGrace ?? d.t + UTILITIES.GRACE_DAYS * DAY;
+    // towers from before rubbish: a few days to build a Bin Store
+    w.waste = waste.fromSave(w, d.waste);
     w.functions = d.functions ? { ...functions.freshState(), ...d.functions, bookings: d.functions.bookings.map((b) => ({ ...b })) } : functions.freshState();
     if ((d.v ?? 1) < 2) w.migrateMoney();
     w.lastHour = Math.floor(w.t / HOUR);
@@ -991,6 +1001,7 @@ export class World {
     const w = new World();
     w.name = name;
     if (guided) w.tutorial = tutorial.freshState();
+    w.waste = waste.freshState(w);
     w.lastHour = Math.floor(w.t / HOUR);
     w.nextTrainT = w.t;
     w.reviews = reviews.freshState(w);

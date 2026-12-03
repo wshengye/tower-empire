@@ -27,6 +27,8 @@ import { CrisisFx } from './crisisfx';
 import * as emergencies from '../sim/emergencies';
 import * as utilities from '../sim/utilities';
 import { NETWORK_ORDER } from '../data/utilities';
+import * as waste from '../sim/waste';
+import { WASTE } from '../data/waste';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -96,6 +98,8 @@ export class TowerView {
   private car?: InstancedModel;
   private train?: InstancedModel;
   private cart?: InstancedModel;
+  private truck?: InstancedModel;
+  private bag?: InstancedModel;
   private dirt: DirtFx;
   private facade?: THREE.Mesh;
   private facadeMat: THREE.MeshStandardMaterial;
@@ -219,7 +223,7 @@ export class TowerView {
       this.models.set(m.name, m);
       this.rooms.set(m.name, new InstancedModel(m, this.group, 32, { receiveShadow: true }));
     });
-    const [crown, shaft, doors, cabin, cabinX, cabinS, stairs, esc, person, car, train, cart] = await Promise.all([
+    const [crown, shaft, doors, cabin, cabinX, cabinS, stairs, esc, person, car, train, cart, truck, bag] = await Promise.all([
       loadModel('roof_crown', { size: [T, 1.5, 0.6], color: '#4b5563' }),
       loadModel('elevator_shaft', { size: [4, F, D], color: '#2b3038' }),
       loadModel('elevator_doors', { size: [4, 2.6, 0.3], color: '#9aa4ae' }),
@@ -232,9 +236,11 @@ export class TowerView {
       loadModel('car', { size: [4.6, 1.45, 1.9], color: '#9aa3ad' }),
       loadModel('metro_train', { size: [40, 3.6, 3], color: '#d8dde3' }),
       loadModel('cleaning_cart', { size: [0.9, 1.1, 0.5], color: '#3a8fb7' }),
+      loadModel('bin_truck', { size: [8.6, 3.4, 2.5], color: '#2f7a4a' }),
+      loadModel('bin_bag', { size: [0.55, 0.62, 0.55], color: '#1d2024' }),
     ]);
     // placeholder fixes: cabins/people/cars use bottom-centre origins
-    for (const m of [cabin, cabinX, cabinS, person, car, train, crown, cart]) {
+    for (const m of [cabin, cabinX, cabinS, person, car, train, crown, cart, truck, bag]) {
       if (m.placeholder) for (const p of m.parts) p.geometry.translate(-m.size.x / 2, 0, m.size.z / 2);
     }
     if (doors.placeholder) for (const p of doors.parts) p.geometry.translate(0, 0, D - 1.2);
@@ -251,6 +257,8 @@ export class TowerView {
     this.car = new InstancedModel(car, this.group, 32);
     this.train = new InstancedModel(train, this.group, 2);
     this.cart = new InstancedModel(cart, this.group, 16, { castShadow: true });
+    this.truck = new InstancedModel(truck, this.group, 1, { castShadow: true });
+    this.bag = new InstancedModel(bag, this.group, 320);
     this.version = -1;
   }
 
@@ -817,6 +825,67 @@ export class TowerView {
       }
     }
     car.end(); train.end();
+    this.updateWaste(w);
+  }
+
+  /**
+   * Rubbish: bags on the floor of each Bin Store (they fill evenly), then at the kerb beside the tower,
+   * then strewn further along the pavement once the bins are full. The truck drives up the back street
+   * at 6:00, stops beside the tower while the crew load up, and drives off behind the building.
+   */
+  private updateWaste(w: World) {
+    const bag = this.bag, truck = this.truck;
+    if (!bag || !truck) return;
+    bag.begin(); truck.begin();
+    const s = w.waste, s0 = w.strips.get(0);
+    const stores = waste.binStores(w);
+    const storeCap = stores.length * WASTE.BIN_STORE_BAGS;
+    const inStores = Math.min(s.pile, storeCap);
+    const putBag = (x: number, y: number, z: number, seed: number) => {
+      const k = hash(seed);
+      tmpQ.setFromAxisAngle(UP, k * Math.PI * 2);
+      const sc = 0.85 + hash(seed + 7) * 0.3;
+      tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.set(sc, sc * (0.9 + hash(seed + 3) * 0.2), sc));
+      bag.add(tmpM);
+      tmpS.set(1, 1, 1);
+    };
+    // 16 places on a Bin Store's open floor (two layers of 4 × 2), one bag drawn per 5 bags
+    if (storeCap > 0) {
+      const n = Math.round((inStores / storeCap) * 16);
+      for (const r of stores) {
+        for (let k = 0; k < n; k++) {
+          const col = k % 4, row = Math.floor(k / 4) % 2, layer = Math.floor(k / 8);
+          const j = hash(r.id * 97 + k) - 0.5;
+          putBag(r.x * T + 1.3 + col * 1.05 + j * 0.25, r.level * F + layer * 0.42, -(1.5 + row * 0.85 + j * 0.2), r.id * 131 + k);
+        }
+      }
+    }
+    // the kerb beside the tower: one bag drawn per 2 bags, then the overflow spreading along the pavement
+    if (s0) {
+      const side = waste.kerbSide(w);
+      const edge = side > 0 ? s0.x1 * T : s0.x0 * T;
+      const atKerb = Math.max(0, s.pile - storeCap);
+      const n = Math.min(60, Math.round(atKerb / 2));
+      for (let k = 0; k < n; k++) {
+        const col = k % 7, row = Math.floor(k / 7) % 4, layer = Math.floor(k / 28);
+        const j = hash(k * 13 + 5) - 0.5;
+        putBag(edge + side * (0.9 + col * 0.66 + j * 0.2), layer * 0.4, -(0.9 + row * 0.7 + j * 0.2), 9000 + k);
+      }
+      // the truck: in along the back street, a stop beside the tower, off behind it
+      const tr = s.truck;
+      if (tr.phase !== 'none') {
+        const stop = edge + tr.side * 8;
+        const ease = (f: number) => Math.min(1, Math.max(0, f));
+        let x = stop;
+        if (tr.phase === 'in') { const f = ease(tr.t / WASTE.TRUCK_IN_S); x = stop + tr.side * 180 * (1 - f) * (1 - f); }
+        if (tr.phase === 'out') { const f = ease(tr.t / WASTE.TRUCK_OUT_S); x = stop - tr.side * 220 * f * f; }
+        // it drives toward −side: the model's front is +x
+        tmpQ.setFromAxisAngle(UP, tr.side > 0 ? Math.PI : 0);
+        tmpM.compose(tmpV.set(x, 0, -10.6), tmpQ, tmpS.set(1, 1, 1));
+        truck.add(tmpM);
+      }
+    }
+    bag.end(); truck.end();
   }
 
   private updateOverlay(w: World) {

@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 11,
+    date: '3 Dec 2026',
+    title: 'Rubbish and the morning truck',
+    items: [
+      'Homes, offices, hotel guests and busy restaurants now make rubbish through the day.',
+      'A collection truck comes at 6:00 every morning and takes it all away, for a small charge per bag.',
+      'New Bin Store (Build → Utilities, ground floor or basement) holds 80 bags. With no room left, bags pile up on the pavement and people grumble.',
+      'Inspect a Bin Store to see how full the bins are and how much rubbish the tower makes. Small towers can get by with the kerbside bins.',
+      'Existing towers get 3 game days before overflowing rubbish starts to bother anyone.',
+    ],
+  },
+  {
     id: 10,
     date: '3 Dec 2026',
     title: 'Power, water and data',

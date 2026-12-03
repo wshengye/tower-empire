@@ -65,7 +65,8 @@ export type RoomKind =
   | 'ballroom'
   | 'substation'
   | 'waterPumps'
-  | 'commsRoom';
+  | 'commsRoom'
+  | 'binStore';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
 
@@ -76,7 +77,8 @@ export type FloorRule =
   | 'upper' // floor 1 and up
   | 'commercial' // floor 1 and up, basements, or floor 0 from ★2
   | 'lobbyLevel' // the ground floor or a sky lobby floor (15, 30, 45 …)
-  | 'basement'; // B1 and below
+  | 'basement' // B1 and below
+  | 'street'; // the ground floor or a basement (the rubbish truck has to reach it)
 
 export interface RoomDef {
   kind: RoomKind;
@@ -465,6 +467,13 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'utility', asset: 'comms_room', tiles: 4, unlockStar: 1, floorRule: 'commercial',
     cost: 5_000, upkeep: 14, rent: 0, capacity: 0, noise: 2, noiseSensitivity: 0, draw: 0, color: '#8a63d2',
   },
+  // Rubbish (see data/waste.ts): where bags wait for the collection truck each morning.
+  binStore: {
+    kind: 'binStore', name: 'Bin Store', group: 'Rubbish',
+    blurb: 'Big wheelie bins where the tower\'s rubbish waits for the truck that comes every morning. Holds 80 bags, about a day\'s worth for 40 homes. Without enough room, rubbish piles up on the pavement and people grumble. Ground floor or basement.',
+    category: 'utility', asset: 'bin_store', tiles: 3, unlockStar: 1, floorRule: 'street',
+    cost: 1_500, upkeep: 3, rent: 0, capacity: 0, noise: 2, noiseSensitivity: 0, draw: 0, color: '#4f7a52',
+  },
 };
 
 export const ROOM_ORDER: RoomKind[] = [
@@ -476,7 +485,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'laundromat', 'janitor', 'maintenance', 'security', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
   'skyLobby', 'carPark', 'metro',
-  'substation', 'waterPumps', 'commsRoom',
+  'substation', 'waterPumps', 'commsRoom', 'binStore',
 ];
 
 /** Shops, cafés, restaurants, gyms, cinemas …: anything with opening hours that customers visit. */
@@ -493,6 +502,6 @@ export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === '
 /** Rooms the tower runs itself (no tenants, never for lease). */
 /** Back-of-house rooms: only staff need to get there, so a Service Lift alone is enough to reach them. */
 export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security' || isPlant(k);
-/** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts). */
+/** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
 export const isOperated = (k: RoomKind) => isHall(k) || k === 'carPark' || k === 'metro' || k === 'janitor' || k === 'maintenance' || k === 'security' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

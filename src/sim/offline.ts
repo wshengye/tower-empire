@@ -10,6 +10,7 @@ import { HOTEL } from '../data/hotel';
 import { DAY, HOUR } from './time';
 import type { World } from './world';
 import * as utilities from './utilities';
+import * as waste from './waste';
 import * as people from './people';
 import * as economy from './economy';
 import * as business from './business';
@@ -52,6 +53,8 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   }
   // the city's utility bill
   expenses += utilities.cityBill(w) * days;
+  // the rubbish truck came every morning
+  expenses += waste.awayCost(w, days);
   // cleaners keep working their shifts
   for (const c of w.cleaners.values()) expenses += c.wage * 8 * days;
   expenses += w.contract.count * CLEANING.CONTRACT_RATE * 8 * days;
@@ -84,6 +87,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   expenses += loans.catchUp(w, days);
   w.funds += income - expenses;
   w.t += days * DAY;
+  waste.afterAway(w);
   void HOUR;
   hotel.catchUp(w);
   // events booked in function rooms went ahead (and were paid for); the calendar fills up again

@@ -1,14 +1,17 @@
 /**
- * Power, water and data in the UI: what a plant room supplies and how much of it is in use, and a
- * tower-wide summary for the Utilities view.
+ * Power, water, data and rubbish in the UI: what a plant room supplies and how much of it is in use,
+ * how full the bins are, and a tower-wide summary for the Utilities view.
  */
 import { NETWORKS, NETWORK_ORDER, UTILITIES } from '../data/utilities';
+import { WASTE } from '../data/waste';
 import * as utilities from '../sim/utilities';
+import * as waste from '../sim/waste';
 import type { Room } from '../sim/types';
 import { levelName, type World } from '../sim/world';
 import { money, useGame } from './hooks';
 
 const n0 = (v: number) => Math.round(v).toLocaleString();
+const perBag = `$${WASTE.PER_BAG.toFixed(2)}`;
 
 /** The lowest floor the tower has (for showing a plant room's reach without "B25"). */
 const lowest = (w: World) => Math.min(0, ...w.strips.keys());
@@ -39,6 +42,32 @@ export function PlantSection({ w, r }: { w: World; r: Room }) {
   );
 }
 
+/** A Bin Store's panel: how full the tower's bins are, what the tower makes, and when the truck comes. */
+export function WasteSection({ w }: { w: World }) {
+  useGame(['tick']);
+  const cap = waste.capacity(w), stores = waste.binStores(w).length;
+  const pile = w.waste.pile, need = waste.expected(w);
+  const pct = Math.round((Math.min(pile, cap) / cap) * 100);
+  const tight = need > cap + 0.5;
+  return (
+    <section>
+      <h4>Rubbish</h4>
+      <div class="loadbar" role="img" aria-label={`Bins ${pct}% full`}><i style={{ width: `${pct}%`, background: pile > cap ? '#e6332e' : '#5f9e63' }} /></div>
+      <ul class="breakdown">
+        <li><span>Waiting for the truck</span><b>{n0(pile)} of {n0(cap)} bags</b></li>
+        <li><span>Room for</span><b>{stores} Bin Store{stores === 1 ? '' : 's'} × {WASTE.BIN_STORE_BAGS} + kerbside {WASTE.KERB_BAGS}</b></li>
+        <li><span>The tower makes</span><b>about {n0(w.waste.rate)} bags a day</b></li>
+        <li><span>Collection</span><b>{WASTE.TRUCK_HOUR}:00 daily · {perBag} a bag</b></li>
+      </ul>
+      <p class="small muted">
+        {tight
+          ? `Not enough room for a day's rubbish (about ${n0(need)} bags): it piles up on the pavement before the truck comes, and people grumble. Build another Bin Store.`
+          : 'Enough room for a day\'s rubbish.'}
+      </p>
+    </section>
+  );
+}
+
 /** Tower-wide: what each network needs, who supplies it, and the city's bill. Shown in the Views panel. */
 export function UtilitySummary({ w }: { w: World }) {
   useGame(['tick', 'world']); // refresh as you build
@@ -58,9 +87,16 @@ export function UtilitySummary({ w }: { w: World }) {
             </li>
           );
         })}
+        <li>
+          <span><i class="sw" style={{ background: '#5f9e63' }} /> Rubbish</span>
+          <b class={waste.expected(w) > waste.capacity(w) + 0.5 ? 'neg' : ''}>
+            {w.waste.rate < 0.5 ? 'Hardly any yet' : `${n0(w.waste.rate)} bags a day · bins hold ${n0(waste.capacity(w))}`}
+          </b>
+        </li>
       </ul>
       <p class="small muted">
         City utility bill: {money(bill)}/day. The city only reaches {levelName(UTILITIES.CITY_REACH)}; above that, floors need your own plant rooms (Build → Utilities).
+        {' '}Rubbish waits in Bin Stores for the {WASTE.TRUCK_HOUR}:00 truck ({perBag} a bag).
         {utilities.inGrace(w) ? ' Shortages won\'t affect tenants for the first few days after this update.' : ''}
       </p>
     </div>

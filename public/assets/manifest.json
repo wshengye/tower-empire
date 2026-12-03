@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T02:43:10+00:00",
+  "generated": "2026-12-03T02:55:07+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -1818,6 +1818,37 @@
         {"type": "stand", "x": 2.5, "y": 0.152, "z": -5.45, "yaw": 180.0, "tag": "check"}
       ]
     },
+    "bin_store": {
+      "file": "models/bin_store.glb",
+      "tris": 3213,
+      "size": [
+        6.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "bin_blue",
+        "bin_green",
+        "bin_lid",
+        "bin_yellow",
+        "concrete_floor",
+        "metal_black",
+        "metal_dark",
+        "oak_light",
+        "paint_grey",
+        "paint_white",
+        "prod_green",
+        "prod_red",
+        "prod_white",
+        "prod_yellow",
+        "shutter",
+        "tactile_yellow"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 3.0, "y": 0.01, "z": -2.2, "yaw": 180.0, "tag": "check"}
+      ]
+    },
     "fast_food": {
       "file": "models/fast_food.glb",
       "tris": 5432,
@@ -2996,6 +3027,40 @@
         "train_body",
         "train_dark",
         "trim_black"
+      ]
+    },
+    "bin_truck": {
+      "file": "models/bin_truck.glb",
+      "tris": 2596,
+      "size": [
+        8.98,
+        3.35,
+        3.12
+      ],
+      "materials": [
+        "EMIT_beacon",
+        "EMIT_lights",
+        "EMIT_tail",
+        "GLASS_windows",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "prod_red",
+        "truck_green",
+        "truck_white",
+        "tyre"
+      ]
+    },
+    "bin_bag": {
+      "file": "models/bin_bag.glb",
+      "tris": 176,
+      "size": [
+        0.537,
+        0.627,
+        0.516
+      ],
+      "materials": [
+        "bag_black"
       ]
     },
     "skyline_a": {

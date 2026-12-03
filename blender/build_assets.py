@@ -31,6 +31,7 @@ Where to tweak things:
     tower_assets/transport.py   lift shaft/doors/cabins, stairs, escalator
     tower_assets/people_vehicles.py   person, car, metro train
     tower_assets/environment.py skyline towers, street props, facade pieces
+    tower_assets/street.py      rubbish truck, bin bag
     (this file)                 asset registry: budgets, origins, thumb cameras
 """
 
@@ -130,6 +131,7 @@ ASSETS = {
     "substation":      A("rooms_utility.substation", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "water_pumps":     A("rooms_utility.water_pumps", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "comms_room":      A("rooms_utility.comms_room", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "bin_store":       A("rooms_utility.bin_store", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
     "fast_food":       A("rooms_food.fast_food", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "fine_dining":     A("rooms_food.fine_dining", "room", 15000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
     "bar":             A("rooms_food.bar", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
@@ -177,6 +179,8 @@ ASSETS = {
     "person":      A("people_vehicles.person", "person", 900, None, origin=FEET, attrs=True),
     "car":         A("people_vehicles.car", "car", 2500, None, origin=BOTTOM_CENTRE),
     "metro_train": A("people_vehicles.metro_train", "train", 12000, None, origin=BOTTOM_CENTRE),
+    "bin_truck":   A("street.bin_truck", "car", 4000, None, origin=BOTTOM_CENTRE),
+    "bin_bag":     A("street.bin_bag", "prop", 400, None, origin=BOTTOM_CENTRE),
     # environment
     "skyline_a":    A("environment.skyline_a", "skyline", 600, None, origin=BOTTOM_CENTRE),
     "skyline_b":    A("environment.skyline_b", "skyline", 600, None, origin=BOTTOM_CENTRE),
