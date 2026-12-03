@@ -87,6 +87,12 @@ export class Game {
   private criticText = '';
   /** Build-menu switch: new rooms go on the market straight away (saved as a player preference). */
   openOnBuild = localStorage.getItem('tower-empire:open-on-build') !== '0';
+  /** Menu → When the game is closed: game days the tower keeps running while you're away (0 = pause). */
+  awayDays = (() => {
+    const v = Number(localStorage.getItem('tower-empire:away-days'));
+    return (BALANCE.OFFLINE_DAY_CHOICES as readonly number[]).includes(v) && localStorage.getItem('tower-empire:away-days') !== null ? v : BALANCE.OFFLINE_MAX_DAYS;
+  })();
+  private hiddenAt = 0;
   private listeners: Listener[] = [];
   private canvas!: HTMLCanvasElement;
   private lastFrame = 0;
@@ -119,6 +125,7 @@ export class Game {
     if (unseen.length) this.whatsNew = { updates: unseen, live: false };
     setInterval(() => void this.checkForUpdate(), updates.CHECK_EVERY_MS);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) void this.checkForUpdate(); });
+    document.addEventListener('visibilitychange', () => this.awayInBackground());
     this.bindInput();
     // browsers only allow sound after the player touches the page: start it on the first tap, click or key
     const unlock = () => audio.unlock();
@@ -136,6 +143,28 @@ export class Game {
     void cloud.init().then(() => this.cloudReady());
     cloud.on(() => this.emit());
     requestAnimationFrame((t) => this.frame(t));
+  }
+
+  setAwayDays(days: number) {
+    this.awayDays = days;
+    localStorage.setItem('tower-empire:away-days', String(days));
+    this.emit();
+  }
+
+  /**
+   * A tab or phone app left in the background can't run the game, so coming back after a while
+   * counts as being away, the same as closing the game (and follows the same setting).
+   */
+  private awayInBackground() {
+    if (document.hidden) { this.hiddenAt = Date.now(); return; }
+    const away = this.hiddenAt ? (Date.now() - this.hiddenAt) / 1000 : 0;
+    this.hiddenAt = 0;
+    if (away < BALANCE.OFFLINE_MIN_HIDDEN_MIN * 60 || this.gameOver || this.awayReport) return;
+    const rep = catchUp(this.world, away, this.awayDays);
+    if (!rep) return;
+    this.awayReport = rep;
+    this.saveState = 'dirty';
+    this.emit('world');
   }
 
   /** Is there a newer version on the site? If so, pop up its notes (once per version, unless updated). */
@@ -198,7 +227,7 @@ export class Game {
     this.gameOver = null;
     if (fromSave?.savedAt) {
       const away = (Date.now() - fromSave.savedAt) / 1000;
-      const rep = catchUp(w, away);
+      const rep = catchUp(w, away, this.awayDays);
       if (rep && rep.days >= 0.05) this.awayReport = rep;
     }
     this.unsubWorld = w.on((type, payload) => {

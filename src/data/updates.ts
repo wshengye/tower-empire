@@ -19,6 +19,15 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 3,
+    date: '3 Dec 2026',
+    title: 'Your choice while you\'re away',
+    items: [
+      'New in Menu: "When the game is closed". Pause, or let your tower keep running for up to 1, 3 or 7 game days (1 real hour = 1 game day).',
+      'Leaving the game in a background tab or app for a while counts as being away too.',
+    ],
+  },
+  {
     id: 2,
     date: '3 Dec 2026',
     title: 'Floors build themselves',

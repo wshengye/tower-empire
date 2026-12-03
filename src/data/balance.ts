@@ -95,8 +95,12 @@ export const BALANCE = {
   // ───────────── Offline catch-up ─────────────
   /** Real seconds away that count as one in-game day of catch-up. */
   OFFLINE_SECONDS_PER_DAY: 3600,
-  /** Most in-game days you can earn while away. */
+  /** Most in-game days the tower runs while you're away, unless the player picks otherwise in Menu. */
   OFFLINE_MAX_DAYS: 3,
+  /** The choices in Menu → When the game is closed (0 = pause: the tower waits where you left it). */
+  OFFLINE_DAY_CHOICES: [0, 1, 3, 7],
+  /** A tab or app in the background for less than this many real minutes just carries on. */
+  OFFLINE_MIN_HIDDEN_MIN: 5,
 
   // ───────────── Saving ─────────────
   AUTOSAVE_LOCAL_S: 30,

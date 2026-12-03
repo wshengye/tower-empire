@@ -30,6 +30,7 @@ npm run build      # production build in dist/
 | Watch a mystery shopper | When one walks in, tap the notice (or the 🕵️ over their head) to follow them and see what they think. Their article pops up when they leave; reread old ones in the Press tab | Press is under More |
 | Build where there's no floor | Just place it: missing floor (underneath, or a gap to the floor already there) shows in blue and is built for you, priced in. Undo takes it back | Same |
 | Stretch or trim a floor or lobby | Click it, then drag the ◀ ▶ handles at its ends | Tap it, drag a handle, then tap ✓ |
+| Choose what happens while you're away | Menu → When the game is closed: Pause, or keep running for up to 1, 3 or 7 game days (1 real hour = 1 game day) | Menu is under More |
 | Pause, 1×, 2×, 4× | Space, 1, 2, 3 | Top bar |
 | Undo | Ctrl+Z | Undo button |
 | Stop building | Esc | Done on the tool banner |
@@ -42,7 +43,7 @@ Music, ambience and sound effects are all generated in the browser, with no soun
 
 - **Local:** the game autosaves to the browser (IndexedDB) every 30 s. You have 3 slots, plus export and import to a file under Menu.
 - **Cloud (optional):** saves sync to Supabase every 2 minutes. Players start as guests and can link an email later from Menu to keep their towers on other devices. If both sides changed, the game asks which copy to keep.
-- **Away time:** while the game is closed, the tower keeps running at 1 real hour = 1 game day, up to 3 days. You get a report when you return.
+- **Away time:** while the game is closed (or left in a background tab or app for 5+ minutes), the tower keeps running at 1 real hour = 1 game day, up to the limit the player picks in Menu → When the game is closed (Pause, 1, 3 or 7 days; 3 by default). You get a report when you return.
 
 ### Setting up Supabase
 

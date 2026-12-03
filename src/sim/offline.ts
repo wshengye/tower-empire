@@ -22,8 +22,10 @@ export interface AwayReport {
   movedOut: number;
 }
 
-export function catchUp(w: World, realSeconds: number): AwayReport | null {
-  const days = Math.min(BALANCE.OFFLINE_MAX_DAYS, realSeconds / BALANCE.OFFLINE_SECONDS_PER_DAY);
+/** `maxDays`: the player's limit (0 = paused while away: nothing happens). */
+export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE.OFFLINE_MAX_DAYS): AwayReport | null {
+  if (maxDays <= 0) return null;
+  const days = Math.min(maxDays, realSeconds / BALANCE.OFFLINE_SECONDS_PER_DAY);
   if (days < 0.05) return null;
   let income = 0, expenses = 0, movedIn = 0, movedOut = 0;
   for (const r of w.rooms.values()) {

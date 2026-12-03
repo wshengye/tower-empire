@@ -61,6 +61,20 @@ export function MenuPanel() {
       </div>
       {g.syncMsg && <div class="muted small">{g.syncMsg}</div>}
 
+      <h4>When the game is closed</h4>
+      <div class="seg" role="group" aria-label="When the game is closed">
+        {BALANCE.OFFLINE_DAY_CHOICES.map((d) => (
+          <button class={g.awayDays === d ? 'on' : ''} aria-pressed={g.awayDays === d} onClick={() => g.setAwayDays(d)}>
+            {d === 0 ? 'Pause' : `Up to ${d} day${d > 1 ? 's' : ''}`}
+          </button>
+        ))}
+      </div>
+      <p class="muted small">
+        {g.awayDays === 0
+          ? 'Your tower waits exactly where you left it.'
+          : `Your tower keeps running while you're away (1 real hour = 1 game day), for up to ${g.awayDays} game day${g.awayDays > 1 ? 's' : ''}. Rent, wages and tenants coming and going are worked out when you're back.`}
+      </p>
+
       <h4>Towers</h4>
       <ul class="slots">
         {slots.map((m, i) => {
