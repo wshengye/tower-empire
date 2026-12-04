@@ -101,7 +101,7 @@ export class Renderer {
     const top = Math.max(w.floorsAbove + 6, 12) * F;
     const bottom = -(BALANCE.MAX_BASEMENT + 1.5) * F;
     this.dist = THREE.MathUtils.clamp(this.dist, 14, 900);
-    this.target.x = THREE.MathUtils.clamp(this.target.x, -80, BALANCE.LOT_TILES * T + 80);
+    this.target.x = THREE.MathUtils.clamp(this.target.x, w.lot.x0 * T - 80, w.lot.x1 * T + 80);
     this.target.y = THREE.MathUtils.clamp(this.target.y, bottom, top);
   }
 

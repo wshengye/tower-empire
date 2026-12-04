@@ -5,7 +5,7 @@ import { useState } from 'preact/hooks';
 import { ROOMS, ROOM_ORDER, isFunctionRoom, type RoomCategory, type RoomKind } from '../data/rooms';
 import { FUNCTION_TYPES } from '../data/functions';
 import { TRANSPORT, TRANSPORT_ORDER } from '../data/transport';
-import { BALANCE } from '../data/balance';
+import { BALANCE, LAND } from '../data/balance';
 import { BUSINESS } from '../data/business';
 import { TWIN } from '../data/twin';
 import { money, useGame } from './hooks';
@@ -54,6 +54,40 @@ export function Thumb({ asset, color, label }: { asset: string; color: string; l
     <div class="thumb" style={{ background: failed ? `linear-gradient(135deg, ${color}, #1b2230)` : undefined }}>
       {!failed && <img src={`${import.meta.env.BASE_URL}assets/thumbs/${asset}.png`} alt="" onError={() => setFailed(true)} loading="lazy" />}
       {failed && <span>{label.slice(0, 1)}</span>}
+    </div>
+  );
+}
+
+/** Buy the plot next door on one side (asks to confirm first). */
+function LandCard({ side }: { side: 'left' | 'right' }) {
+  const g = useGame(['tick']);
+  const w = g.world;
+  const [ask, setAsk] = useState(false);
+  const cost = w.plotCost(side);
+  const bought = w.plotsBought(side);
+  const wide = LAND.PLOT_TILES * BALANCE.TILE_M;
+  const buy = () => {
+    const c = w.buyPlot(side);
+    setAsk(false);
+    if (!c.ok) { g.showToast(c.reason ?? 'Can\'t buy that'); return; }
+    const x = side === 'left' ? w.lot.x0 + LAND.PLOT_TILES / 2 : w.lot.x1 - LAND.PLOT_TILES / 2;
+    g.focusOn(0, x);
+    g.emit();
+  };
+  return (
+    <div class={`card land-card ${cost === null ? 'locked' : ''}`}>
+      <div class="thumb floor-thumb"><span>{side === 'left' ? '◧' : '◨'}</span></div>
+      <div class="card-body">
+        <div class="card-title">Land to the {side}</div>
+        <div class="card-meta">{cost === null ? `All ${LAND.MAX_PLOTS} plots bought` : `${money(cost)} · ${wide} m wider`}</div>
+        <div class="card-blurb">
+          {cost === null ? 'Your land reaches as far as the city allows on this side.'
+            : `Buy the plot next door (${bought} of ${LAND.MAX_PLOTS} bought on this side). Room for a street plaza, wider floors, or a twin tower later. Each plot costs more than the last.`}
+        </div>
+        {cost !== null && (ask
+          ? <div class="row"><button class="primary" disabled={cost > w.funds} onClick={buy}>Buy for {money(cost)}</button><button onClick={() => setAsk(false)}>Cancel</button></div>
+          : <div class="row"><button disabled={cost > w.funds} onClick={() => setAsk(true)}>{cost > w.funds ? 'Not enough funds' : 'Buy this plot…'}</button></div>)}
+      </div>
     </div>
   );
 }
@@ -117,6 +151,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
           </div>
         </button>,
       );
+      cards.push(<div class="card-group">Land · yours is {(w.lot.x1 - w.lot.x0) * BALANCE.TILE_M} m wide</div>, <LandCard side="left" />, <LandCard side="right" />);
     }
   }
   return (

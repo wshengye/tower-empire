@@ -128,10 +128,12 @@ If satisfaction stays below 30 for 3 days, the tenant gives notice and moves out
 |---|---|---|
 | ★1 | start | lobby, office, apartment, café, stairs, standard lift |
 | ★2 | level 5, population 200, 100 visitors a day, average satisfaction ≥ 50, a 2.5★ review | restaurant, shop, car park, escalator, express lift, 40 floors |
-| ★3 | population 1,000, 2+ food types, car park, average satisfaction ≥ 55 | food court, metro, sky lobby, 60 floors |
-| ★4 | population 3,000, metro, hotel *(M2)*, security *(M3)* | hotel, venues, 100 floors |
-| ★5 | population 6,000, an event venue, utilities *(M3)* | attractions, drone pads, twin tower |
-| **Icon** | population 12,000, 100+ floors, twin tower, a landmark attraction | final rank |
+| ★3 | level 10, population 500, 600 visitors a day, 2+ food types, car park, average satisfaction ≥ 55, a 3★ review | food court, metro, sky lobby, 60 floors |
+| ★4 | level 15, population 1,500, 1,500 visitors a day, metro, hotel, Security HQ, a 3.5★ review | hotel, venues, 100 floors |
+| ★5 | level 20, population 3,000, 3,000 visitors a day, an event venue, utilities, a 4★ review | attractions, drone pads, twin tower |
+| **Icon** | level 25, population 6,000, 6,000 visitors a day, 100+ floors, twin tower, the Sky Pavilion, a 4.5★ review | final rank |
+
+Population targets were halved on 4 Dec 2026 after play-testing (a ★2 tower tops out around 500–700 people before its 40-floor limit bites); visitor targets went up instead, so drawing a crowd is the stretch goal. Visitors a day is the average of the last 3 days.
 
 Population counts residents plus office workers (plus hotel guests from Milestone 2).
 
@@ -199,7 +201,7 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - Twin tower: from ★5 level 24, the Floor tool laying floor at least 6 tiles from a floor's existing floor (floor 1 up) starts a second tower; the ground floor stays one shared podium. Rooms built over the open air carry the twin up; placing rooms never starts one, so towers aren't split by accident. Each floor's strip keeps one gap (src/sim/floors.ts).
   - People walk between the towers only on the ground floor or across a Sky Bridge painted over the whole gap on a floor; route planning, amenity times (per tower on split floors) and replanning all respect the gap. Plant rooms serve both towers' floors (shared services).
   - Sky Pavilion (level 25): a landmark crown with open sky above; a run-or-lease venue that draws visitors, more the higher it is.
-  - Icon (★6) asks for level 25, 12,000 people, 3,000 visitors a day, 100+ floors, 20 twin floors joined by a sky bridge, and the Sky Pavilion.
+  - Icon (★6) asks for level 25, 6,000 people, 6,000 visitors a day, 100+ floors, 20 twin floors joined by a sky bridge, and the Sky Pavilion (targets as changed on 4 Dec 2026).
 - **Seasons & life round (picked 3 Dec 2026):** M7 Seasons, M8 Outdoors, M9 Pets, M10 Kids. Unlocks go into the existing levels (★1–★4) so star timing doesn't change.
 - **M7: done.**
   - Seasons: spring → summer → autumn → winter, 30 game days each (a year is 120 days); a new tower starts in spring. Season and weather sit by the clock; the Season panel has a 3-day forecast. All numbers in src/data/seasons.ts.
@@ -220,4 +222,10 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - Two event cards: Caught in the rain (rainy days) and Sunrise yoga (spring and summer offer).
   - Looks: no roof slab, parapet, end cladding or far-zoom glass over them; no shutter when closed; the lobby keeps its doors next to the plaza; park and garden trees blossom, turn and go bare with the seasons.
   - Fix: staff (and office workers) still on their way out from the night before when their shift starts now come in once they're out, instead of missing the whole day.
-- **Next:** M9 Pets, then M10 Kids. The tutorial coach stays paused.
+- **Play-test fixes (4 Dec 2026), shipped before M9:**
+  - Offline catch-up carries each venue's usual day across (yesterday's customers, today's share up to the return hour, a run business's till), so shops no longer show 0 customers after time away.
+  - Star targets: population halved, visitors raised (table in §12).
+  - Visitors: a live "in the tower now" count in the top bar and Finance, the busiest moment each day, and a visitors-per-day chart with the next star's target. Each day the city's mood (data VISITOR_DAYS in balance.ts) sends more or fewer: an ordinary day drifts ±15%, a busy day (12%: a big match, a cruise ship in…) ×1.35, a quiet day (12%: a transport strike…) ×0.7, on top of weekends ×1.4, season, weather, festivals and press. Fixed per day from the tower's seed.
+  - Roof deck: rooftop rooms (floor rule `roof`) and the lifts or stairs that reach them may use the level just above the floor limit, so a tower built up to its limit still has a roof to build on.
+  - Land: buy the plot next door on either side (Build → Lobbies → Land), 10 tiles (20 m) a plot, up to 4 a side; $40k for the first, ×1.35 for each after. Land bought on the left has x below 0 (tile grids cover all buyable land). Build mode marks your land's edges and the plots for sale.
+- **Next:** M9 Pets (now a Pet-Friendly Certificate: Bronze/Silver/Gold from an inspector's checklist, each tier allowing more pet floors; some tenants dislike pets), then M10 Kids. The tutorial coach stays paused.

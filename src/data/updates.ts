@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 25,
+    date: '4 Dec 2026',
+    title: 'Room to grow, crowds to draw',
+    items: [
+      'Star targets rebalanced: half the population (★3 now needs 500 people), but more visitors a day (★3 now wants 600). Drawing a crowd is the new challenge.',
+      'Visitors come and go: the top bar shows how many are in your tower right now. Finances shows the busiest moment of the day, a two-week chart and why today is busy or quiet (weekends, weather, a big match in town, a transport strike…).',
+      'Buy more land: get the plot next door on either side (Build → Lobbies → Land) for a street plaza, wider floors or a twin tower later.',
+      'Rooftop rooms (terraces, pool, cinema) can now go on the roof even when your tower is at its floor limit.',
+    ],
+  },
+  {
     id: 24,
     date: '4 Dec 2026',
     title: 'Shops after time away',

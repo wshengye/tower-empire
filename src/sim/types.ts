@@ -443,6 +443,8 @@ export interface DayStats {
   population: number;
   avgSat: number;
   visitors: number;
+  /** The most visitors in the tower at once that day (older days: not recorded). */
+  visitorPeak?: number;
   avgWait: number;
   breakdown: Record<string, number>;
 }

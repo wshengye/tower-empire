@@ -60,14 +60,14 @@ export function noiseAround(w: World, r: Room): number {
   let n = 0;
   const g = w.grid.get(r.level);
   for (const x of [r.x - 1, r.x + r.w]) {
-    const id = g && x >= 0 && x < g.length ? g[x] : 0;
+    const id = g?.get(x) ?? 0;
     if (id && !seen.has(id)) { seen.add(id); const o = w.rooms.get(id); if (o) n += ROOMS[o.kind].noise; }
   }
   for (const dl of [-1, 1]) {
     const gg = w.grid.get(r.level + dl);
     if (!gg) continue;
     for (let x = r.x; x < r.x + r.w; x++) {
-      const id = gg[x];
+      const id = gg.get(x);
       if (id && !seen.has(id)) { seen.add(id); const o = w.rooms.get(id); if (o) n += ROOMS[o.kind].noise * 0.5; }
     }
   }
@@ -279,7 +279,7 @@ export function endOfDay(w: World, day: number) {
   for (const [k, v] of Object.entries(L.income)) breakdown[k] = v;
   for (const [k, v] of Object.entries(L.expenses)) breakdown[k] = -v;
   const stat: DayStats = {
-    day, income, expenses, population: w.population, avgSat, visitors: L.visitors,
+    day, income, expenses, population: w.population, avgSat, visitors: L.visitors, visitorPeak: L.visitorPeak ?? 0,
     avgWait: L.waitN ? L.waitSum / L.waitN : 0, breakdown,
   };
   w.stats.push(stat);

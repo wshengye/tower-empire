@@ -279,13 +279,13 @@ export const MOOD_TIMELINE: { hour: number; mood: MoodName }[] = [
 /**
  * Layers that grow with your tower. Pad, piano and bells always play. Each layer below joins
  * once the tower reaches EITHER its population OR its star rank, then fades in over
- * MUSIC.LAYER_FADE_SECONDS. (Star ranks: ★2 at 300 people, ★3 at 1,000, ★4 at 3,000.)
+ * MUSIC.LAYER_FADE_SECONDS. (Star ranks need 200 people for ★2, 500 for ★3, 1,500 for ★4, 3,000 for ★5.)
  */
 export const LAYERS: Record<'bass' | 'arp' | 'drums' | 'counter', { population: number; stars: number }> = {
   bass: { population: 200, stars: 2 },
-  arp: { population: 800, stars: 3 },
-  drums: { population: 2000, stars: 4 },
-  counter: { population: 5000, stars: 5 },
+  arp: { population: 400, stars: 3 },
+  drums: { population: 1000, stars: 4 },
+  counter: { population: 2500, stars: 5 },
 };
 
 /** What happens to the sound while the game is paused. */

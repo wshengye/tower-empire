@@ -200,6 +200,12 @@ svg { width: 20px; height: 20px; flex: none; }
 .chart .axis { stroke: rgba(200, 215, 235, 0.25); stroke-width: 1; }
 .chart .bar-pos { fill: var(--profit); }
 .chart .bar-neg { fill: var(--loss); }
+.chart .bar-vis { fill: #2fb6a8; }
+.chart .target { stroke: var(--text-2); stroke-width: 1; stroke-dasharray: 4 3; }
+.vis-now { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 6px 0 2px; }
+.vis-now div { display: flex; flex-direction: column; align-items: flex-start; }
+.vis-now b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.vis-now span { font-size: 11px; color: var(--text-2); line-height: 1.2; }
 .chart-tip { font-size: 12px; min-height: 18px; margin-top: 4px; }
 table.data { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; margin-top: 6px; }
 table.data th, table.data td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); }

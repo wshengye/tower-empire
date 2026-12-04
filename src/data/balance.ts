@@ -149,3 +149,57 @@ export const OLD_MONEY_SCALE = 25;
 
 /** Max floors above ground for each star rank (index = stars). */
 export const MAX_FLOORS_BY_STAR = [0, 20, 40, 60, 100, 120, 160];
+
+/**
+ * VISITOR DAYS — on top of weekends, the season and weather, festivals and press buzz, every day
+ * the city sends more or fewer visitors than usual. Each day is rolled from the tower's seed, so
+ * it's fixed: reloading doesn't change it.
+ *
+ * TO EDIT: SPREAD is how far an ordinary day can drift (0.15 = anywhere from −15% to +15%).
+ * A busy or quiet day replaces that drift with its own number. The average works out at about
+ * 1, so these change how bumpy visitor numbers are, not how many come over a week.
+ */
+export const VISITOR_DAYS = {
+  /** Weekends bring this many times more visitors. */
+  WEEKEND: 1.4,
+  /** An ordinary day: up to this much above or below usual. */
+  SPREAD: 0.15,
+  /** Chance of a busy day, and how much busier it is. */
+  BUSY_CHANCE: 0.12,
+  BUSY: 1.35,
+  /** Chance of a quiet day, and how much quieter it is. */
+  QUIET_CHANCE: 0.12,
+  QUIET: 0.7,
+  /** Why it's busy or quiet (one is picked for the day and shown in Finance). */
+  BUSY_REASONS: [
+    'a big match in the city',
+    'a cruise ship is in port',
+    'a concert across the street',
+    'payday crowds',
+    'a street fair nearby',
+    'a tour bus convention in town',
+  ],
+  QUIET_REASONS: [
+    'a transport strike',
+    'roadworks outside',
+    'everyone is watching the cup final at home',
+    'a slow day in the city',
+    'a new mall opened across town',
+  ],
+};
+
+/**
+ * LAND — the lot starts BALANCE.LOT_TILES wide (80 tiles = 160 m). Buy the plot next door on
+ * either side to widen it: room for a street plaza, wider floors, or a twin tower later on.
+ *
+ * TO EDIT: a plot is PLOT_TILES wide; you can buy up to MAX_PLOTS on each side. The first plot
+ * costs FIRST_PLOT_COST and each plot after that (on either side) costs PLOT_COST_GROWTH times
+ * the one before. (Raising MAX_PLOTS is safe; lowering it or PLOT_TILES would cut off land players
+ * have already bought.)
+ */
+export const LAND = {
+  PLOT_TILES: 10,
+  MAX_PLOTS: 4,
+  FIRST_PLOT_COST: 40_000,
+  PLOT_COST_GROWTH: 1.35,
+};

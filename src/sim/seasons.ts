@@ -65,7 +65,7 @@ export const dayInSeason = (w: World) => (dayOf(w.t) % SEASON.DAYS) + 1;
 export const daysLeft = (w: World) => SEASON.DAYS - dayInSeason(w) + 1;
 
 /** Seasons are on (tests switch them off so nothing else shifts: see testSetup). */
-const on = (w: World) => w.seasonsOn;
+export const on = (w: World) => w.seasonsOn;
 /** Weather brings trouble from ★2. */
 export const trouble = (w: World) => on(w) && progress.has(w, 'weather');
 

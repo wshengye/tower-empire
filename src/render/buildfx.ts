@@ -7,23 +7,23 @@
  *    floor, ▲ ▼ for a lift), dragged to stretch it before building
  */
 import * as THREE from 'three';
-import { BALANCE } from '../data/balance';
+import { BALANCE, LAND } from '../data/balance';
 import type { World } from '../sim/world';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, SLAB = BALANCE.SLAB_M, WK = BALANCE.WALKWAY_M;
 const ROOM_H = F - SLAB;
 const GUIDE = '#9fe7ff';
 
-function labelTexture(text: string) {
+function labelTexture(text: string, width = 128) {
   const cv = document.createElement('canvas');
-  cv.width = 128; cv.height = 64;
+  cv.width = width; cv.height = 64;
   const c = cv.getContext('2d')!;
   c.fillStyle = 'rgba(8,16,24,0.75)';
-  c.beginPath(); c.roundRect(4, 8, 120, 48, 14); c.fill();
+  c.beginPath(); c.roundRect(4, 8, width - 8, 48, 14); c.fill();
   c.fillStyle = GUIDE;
   c.font = '700 34px system-ui, -apple-system, sans-serif';
   c.textAlign = 'center'; c.textBaseline = 'middle';
-  c.fillText(text, 64, 34);
+  c.fillText(text, width / 2, 34);
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
@@ -50,6 +50,7 @@ export class BuildFx {
   private guide = new THREE.Group();
   private guideKey = '';
   private labels = new Map<number, THREE.SpriteMaterial>();
+  private saleMat?: THREE.SpriteMaterial;
   private lineMat = new THREE.LineDashedMaterial({ color: GUIDE, dashSize: 0.9, gapSize: 0.6, transparent: true, opacity: 0.85, depthTest: false });
   private tickMat = new THREE.LineBasicMaterial({ color: GUIDE, transparent: true, opacity: 0.45, depthTest: false });
   private fillMat = new THREE.MeshBasicMaterial({ color: GUIDE, transparent: true, opacity: 0.07, depthTest: false, depthWrite: false });
@@ -110,7 +111,7 @@ export class BuildFx {
     const dashed: number[] = [], ticks: number[] = [];
     for (let l = -1; l >= -BALANCE.MAX_BASEMENT; l--) {
       // B1 can be dug anywhere on the lot; deeper levels only under the level above
-      const above = l === -1 ? { x0: 0, x1: BALANCE.LOT_TILES } : w.strips.get(l + 1);
+      const above = l === -1 ? w.lot : w.strips.get(l + 1);
       if (!above) break;
       const x0 = above.x0 * T, x1 = above.x1 * T;
       const y0 = l * F - SLAB, y1 = (l + 1) * F - SLAB;
@@ -134,6 +135,19 @@ export class BuildFx {
       s.renderOrder = 8;
       this.guide.add(s);
       if (!own) break; // can't dig deeper than one level below what exists
+    }
+    // the edges of your land, and the plots next door you could buy (Build → Land)
+    const top = (Math.max(w.floorsAbove, 3) + 2) * F;
+    for (const x of [w.lot.x0 * T, w.lot.x1 * T]) dashed.push(x, 0, z, x, top, z);
+    for (const side of ['left', 'right'] as const) {
+      if (w.plotCost(side) === null) continue;
+      this.saleMat ??= new THREE.SpriteMaterial({ map: labelTexture('For sale', 256), depthTest: false, toneMapped: false });
+      const s = new THREE.Sprite(this.saleMat);
+      const plotW = LAND.PLOT_TILES * T;
+      s.position.set(side === 'left' ? w.lot.x0 * T - plotW / 2 : w.lot.x1 * T + plotW / 2, 2.2, z);
+      s.scale.set(6.4, 1.6, 1);
+      s.renderOrder = 8;
+      this.guide.add(s);
     }
     if (dashed.length) {
       const g = new THREE.BufferGeometry();

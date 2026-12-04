@@ -24,6 +24,7 @@ import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 import { REVIEWS } from '../data/reviews';
 import { DRONES } from '../data/drones';
 import * as seasons from './seasons';
+import * as visitors from './visitors';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -845,10 +846,10 @@ export function spawnVisitors(w: World, dt: number) {
   }
   if (drawCache.draw <= 0) return;
   const h = hourOf(w.t);
-  const weekend = isWeekend(w.t) ? 1.4 : 1;
+  const today = visitors.todayMul(w); // the weekend, and a busy or quiet day in the city
   const rep = 0.3 + (w.reputation / 100) * 1.4;
   const buzz = 1 + w.reviews.buzz + incidents.visitorBoost(w); // a recent article or event brings more visitors (or fewer)
-  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * weekend * buzz * seasons.visitorMul(w);
+  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * today * buzz * seasons.visitorMul(w);
   w.visitorCarry += (perHour * dt) / HOUR;
   let guard = 0;
   while (w.visitorCarry >= 1 && guard++ < 20) {

@@ -1,6 +1,7 @@
 import { clockText, dateText, hourOf } from '../sim/time';
 import { STAR_RANKS } from '../data/stars';
 import { reqStatus } from '../sim/economy';
+import * as visitors from '../sim/visitors';
 import { cloud } from '../save/cloud';
 import { Icon } from './Icons';
 import { money, useGame } from './hooks';
@@ -60,6 +61,11 @@ export function TopBar({ onRanks, onSeason }: { onRanks: () => void; onSeason: (
       <div class="tb-stat">
         <span class="label">Population</span>
         <span class="value">{w.population.toLocaleString()}</span>
+      </div>
+      <div class="tb-stat" title={`Visitors in the tower right now (${w.ledger.visitors.toLocaleString()} so far today). Finance has the detail.`}>
+        <span class="label">Visitors</span>
+        <span class="value">{visitors.inTowerNow(w).toLocaleString()}</span>
+        <span class="delta">{w.ledger.visitors.toLocaleString()} today</span>
       </div>
       <div class="tb-stat hide-sm">
         <span class="label">Reputation</span>

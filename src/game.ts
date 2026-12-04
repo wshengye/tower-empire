@@ -263,10 +263,10 @@ export class Game {
     const s0 = w.strips.get(0);
     if (w.rooms.size === 0 && !s0) {
       const perDist = this.renderer.halfW / Math.max(1, this.renderer.dist);
-      this.renderer.target.set((BALANCE.LOT_TILES * T) / 2, F * 1.2, 0);
+      this.renderer.target.set(((w.lot.x0 + w.lot.x1) * T) / 2, F * 1.2, 0);
       this.renderer.dist = Math.max(55, Math.min(220, 30 / Math.max(0.01, perDist)));
     } else {
-      this.renderer.target.set(s0 ? ((s0.x0 + s0.x1) / 2) * T : BALANCE.LOT_TILES, Math.max(12, w.floorsAbove * F * 0.4), 0);
+      this.renderer.target.set(s0 ? ((s0.x0 + s0.x1) / 2) * T : ((w.lot.x0 + w.lot.x1) * T) / 2, Math.max(12, w.floorsAbove * F * 0.4), 0);
       this.renderer.dist = Math.max(90, Math.min(400, w.floorsAbove * F * 1.6));
     }
     this.renderer.clampCamera(w);
@@ -484,8 +484,8 @@ export class Game {
   private dropAnchor(tile: { level: number; x: number }): Anchor {
     const k = this.spanKind(), level = tile.level, t = this.tool;
     if (k === 'h') {
-      const n = 10, max = BALANCE.LOT_TILES - 1;
-      const a = Math.max(0, Math.min(max - n + 1, Math.floor(tile.x) - n / 2));
+      const n = 10, lot = this.world.lot;
+      const a = Math.max(lot.x0, Math.min(lot.x1 - n, Math.floor(tile.x) - n / 2));
       return { start: { level, x: a + 0.5 }, cur: { level, x: a + n - 0.5 } };
     }
     if (k === 'v' && t.kind === 'transport') {
@@ -607,7 +607,7 @@ export class Game {
     const s = this.world.strips.get(level);
     const tile = this.tileAt(px, py);
     if (!s || !tile) return null;
-    const edge = Math.max(0, Math.min(BALANCE.LOT_TILES, Math.round(tile.x)));
+    const edge = Math.max(this.world.lot.x0, Math.min(this.world.lot.x1, Math.round(tile.x)));
     const c = this.world.checkResize(level, side, edge);
     const old = side === 'left' ? s.x0 : s.x1;
     const a = Math.min(old, edge), b = Math.max(old, edge);

@@ -94,10 +94,10 @@ function noiseSource(w: World, r: Room): Room | null {
     if (n > bn) { bn = n; best = o; }
   };
   const g = w.grid.get(r.level);
-  for (const x of [r.x - 1, r.x + r.w]) look(g && x >= 0 && x < g.length ? g[x] : 0, 1);
+  for (const x of [r.x - 1, r.x + r.w]) look(g?.get(x) ?? 0, 1);
   for (const dl of [-1, 1]) {
     const gg = w.grid.get(r.level + dl);
-    if (gg) for (let x = r.x; x < r.x + r.w; x++) look(gg[x], 0.5);
+    if (gg) for (let x = r.x; x < r.x + r.w; x++) look(gg.get(x), 0.5);
   }
   return best;
 }

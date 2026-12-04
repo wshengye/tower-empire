@@ -3,7 +3,8 @@ import { STAR_CHANGES } from '../data/levels';
 import { useState } from 'preact/hooks';
 import { STAR_RANKS } from '../data/stars';
 import { MAX_FLOORS_BY_STAR, BALANCE } from '../data/balance';
-import { reqStatus } from '../sim/economy';
+import { reqStatus, visitorsPerDay } from '../sim/economy';
+import * as visitors from '../sim/visitors';
 import * as loans from '../sim/loans';
 import { LOANS } from '../data/loans';
 import type { Overlay } from '../render/tower';
@@ -47,6 +48,69 @@ function NetChart({ days }: { days: { day: number; income: number; expenses: num
           : <span class="muted">Hover a bar for details. Construction counts as a cost on the day you build.</span>}
       </div>
     </div>
+  );
+}
+
+/** Visitors per day as bars, with the next star's target as a dashed line (it counts the 3-day average). */
+function VisitorChart({ days, target }: { days: { day: number; visitors: number; visitorPeak?: number }[]; target?: number }) {
+  const g = useGame([]);
+  const [hover, setHover] = useState<number | null>(null);
+  const W = 300, H = 110, TOP = 8;
+  const max = Math.max(1, target ?? 0, ...days.map((d) => d.visitors)) * 1.05;
+  const y = (v: number) => H - (v / max) * (H - TOP);
+  const bw = W / Math.max(days.length, 7); // a week's width at least, so a new tower's first bars aren't slabs
+  const h = hover !== null ? days[hover] : null;
+  return (
+    <div class="chart">
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Visitors per day for the last days">
+        <line x1={0} x2={W} y1={H} y2={H} class="axis" />
+        {days.map((d, i) => {
+          const top = y(d.visitors), len = H - top;
+          const x = i * bw + 1, wdt = Math.max(2, bw - 2), r = Math.min(4, wdt / 2, len);
+          const path = len < 1 ? '' : `M${x},${H} V${top + r} Q${x},${top} ${x + r},${top} H${x + wdt - r} Q${x + wdt},${top} ${x + wdt},${top + r} V${H} Z`;
+          return (
+            <g onPointerEnter={() => setHover(i)} onPointerLeave={() => setHover(null)}>
+              <rect x={i * bw} y={0} width={bw} height={H} fill="transparent" />
+              {path && <path d={path} class="bar-vis" opacity={hover === null || hover === i ? 1 : 0.45} />}
+            </g>
+          );
+        })}
+        {target && <line x1={0} x2={W} y1={y(target)} y2={y(target)} class="target" />}
+      </svg>
+      <div class="chart-tip" aria-live="polite">
+        {h ? <>Day {h.day + 1}{visitors.dayNote(g.world, h.day) ? ` (${visitors.dayNote(g.world, h.day)})` : ''}: <b>{h.visitors.toLocaleString()} visitors</b>{h.visitorPeak ? `, up to ${h.visitorPeak} in the tower at once` : ''}</>
+          : <span class="muted">{target ? `Dashed line: the next star wants ${target.toLocaleString()} a day (3-day average). ` : ''}Hover a bar for details.</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Visitors: in the tower right now, today so far, why today is busy or quiet, and the last two weeks. */
+function VisitorsSection() {
+  const g = useGame(['tick']);
+  const w = g.world;
+  const days = w.stats.slice(-14);
+  const now = visitors.inTowerNow(w);
+  const peak = Math.max(w.ledger.visitorPeak ?? 0, now);
+  const why = visitors.todayReasons(w);
+  const target = STAR_RANKS[w.stars + 1]?.requirements.find((q) => q.visitorsPerDay)?.visitorsPerDay;
+  const pct = (m: number) => `${m >= 1 ? '+' : '−'}${Math.round(Math.abs(m - 1) * 100)}%`;
+  return (
+    <>
+      <h4>Visitors</h4>
+      <div class="vis-now">
+        <div><b>{now.toLocaleString()}</b><span>in the tower now</span></div>
+        <div><b>{w.ledger.visitors.toLocaleString()}</b><span>so far today</span></div>
+        <div><b>{peak.toLocaleString()}</b><span>busiest today</span></div>
+        <div><b>{visitorsPerDay(w).toLocaleString()}</b><span>a day (3-day avg)</span></div>
+      </div>
+      <ul class="breakdown">
+        {why.length ? why.map((r) => <li><span>{r.label}</span><b class={r.mul >= 1 ? 'pos' : 'neg'}>{pct(r.mul)}</b></li>)
+          : <li><span>An ordinary day</span><b>—</b></li>}
+      </ul>
+      {days.length ? <VisitorChart days={days} target={target} /> : null}
+      <p class="muted small">More open shops, restaurants and attractions draw more visitors; lunch and the evening are the busy times, and nights are empty.</p>
+    </>
   );
 }
 
@@ -122,9 +186,9 @@ export function FinancePanel() {
       )}
       {table && (
         <table class="data">
-          <thead><tr><th>Day</th><th>Income</th><th>Costs</th><th>Net</th><th>Pop.</th></tr></thead>
+          <thead><tr><th>Day</th><th>Income</th><th>Costs</th><th>Net</th><th>Pop.</th><th>Visitors</th></tr></thead>
           <tbody>{days.slice().reverse().map((d) => (
-            <tr><td>{d.day + 1}</td><td>{money(d.income)}</td><td>{money(d.expenses)}</td><td class={d.income - d.expenses < 0 ? 'neg' : ''}>{money(d.income - d.expenses)}</td><td>{d.population}</td></tr>
+            <tr><td>{d.day + 1}</td><td>{money(d.income)}</td><td>{money(d.expenses)}</td><td class={d.income - d.expenses < 0 ? 'neg' : ''}>{money(d.income - d.expenses)}</td><td>{d.population}</td><td>{d.visitors}</td></tr>
           ))}</tbody>
         </table>
       )}
@@ -136,9 +200,9 @@ export function FinancePanel() {
           </ul>
         </>
       )}
+      <VisitorsSection />
       <h4>Today so far</h4>
       <ul class="breakdown">
-        <li><span>Visitors</span><b>{live.visitors}</b></li>
         <li><span>Average lift wait</span><b>{live.waitN ? `${Math.round(live.waitSum / live.waitN)}s` : '—'}</b></li>
         {Object.entries(live.expenses).map(([k, v]) => <li><span>{k}</span><b class="neg">−{money(v)}</b></li>)}
       </ul>

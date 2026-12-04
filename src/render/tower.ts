@@ -369,14 +369,14 @@ export class TowerView {
       for (const [s0, s1] of segsOf(s)) {
         let run = -1;
         for (let x = s0; x <= s1; x++) {
-          const tr = tg && x < s1 && tg[x] ? w.transports.get(tg[x]) : undefined;
-          const empty = x < s1 && !(g && g[x]) && !(tr && TRANSPORT[tr.kind].isLift);
+          const tr = tg && x < s1 && tg.get(x) ? w.transports.get(tg.get(x)) : undefined;
+          const empty = x < s1 && !g?.get(x) && !(tr && TRANSPORT[tr.kind].isLift);
           if (empty && run < 0) run = x;
           if (!empty && run >= 0) { walls.push(box(run * T, x * T, l * F, l * F + ROOM_H, -D - 0.2, -D)); run = -1; }
         }
         if (l >= 0) {
           // the cladding at each end of the floor (not beside an open-air terrace or plaza: those have low railings)
-          const open = (x: number) => { const k = g?.[x] ? w.rooms.get(g[x])?.kind : undefined; return !!k && isOutdoor(k); };
+          const open = (x: number) => { const id = g?.get(x); const k = id ? w.rooms.get(id)?.kind : undefined; return !!k && isOutdoor(k); };
           if (!open(s0)) clad.push(box(s0 * T - 0.5, s0 * T, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
           if (!open(s1 - 1)) clad.push(box(s1 * T, s1 * T + 0.5, l * F, (l + 1) * F - SLAB, -D - 0.25, WK));
         }
