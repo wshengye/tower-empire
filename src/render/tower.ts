@@ -20,7 +20,7 @@ import { cityGlow, tintLeaves } from './environment';
 import type { SeasonId } from '../data/seasons';
 import { InstancedModel } from './instanced';
 import { HOUR, hourOf } from '../sim/time';
-import { cleanerPose, dogSpots, eventStaffTags, homePool, kidPose, kidSpots, KID_SCALE, personPose, petSpot, restPose, setAnchors, spillPool, staffPoses, hasLife, waitPose, type Anchor, type Pose } from './roomlife';
+import { cleanerPose, dogSpots, eventStaffTags, homePool, kidPose, kidSpots, kidVenuePose, KID_SCALE, personPose, petSpot, restPose, setAnchors, spillPool, staffPoses, hasLife, waitPose, type Anchor, type Pose } from './roomlife';
 import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
 import { RoomFx, isAsleepHour, roomMood, type RoomMood } from './roomfx';
@@ -36,6 +36,7 @@ import { DRONES } from '../data/drones';
 import type { LiftBank } from '../sim/lifts';
 import { segsOf } from '../sim/floors';
 import * as lobby from '../sim/lobby';
+import * as kids from '../sim/kids';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -66,7 +67,11 @@ const UNIFORM: Record<string, string> = {
   // destinations: deck guides in teal, gardeners in green, expo and arena crews in black
   observationDeck: '#1f6f8b', skyGarden: '#3e7d3a', expoHall: '#2d3142', skyArena: '#111111',
   skyPavilion: '#e0c36a', // pavilion hosts in champagne
+  // kids: teachers in navy, Kids' Club leaders in bright orange
+  school: '#2f4f7a', kidsClub: '#ff8c1a',
 };
+/** Leased places whose staff wear a uniform (teachers, club leaders). */
+const KID_STAFF = new Set<RoomKind>(['school', 'kidsClub']);
 /** Where the air taxi lands in the drone_port model (metres from the room's left edge, floor level, depth). */
 const PAD_X = 14.3, PAD_Y = 0.15, PAD_Z = -4.0;
 /** Air taxi livery: white body, the model's own trim. */
@@ -789,7 +794,10 @@ export class TowerView {
     if (this.robot) this.robot.visible = show;
     if (!show) { im.end(); cart.end(); dog?.end(); cat?.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
     this.workKind.clear();
-    for (const r of w.rooms.values()) if (business.isRun(r) || r.kind === 'frontDesk' || isFunctionRoom(r.kind)) this.workKind.set(r.id, r.kind);
+    for (const r of w.rooms.values()) if (business.isRun(r) || r.kind === 'frontDesk' || isFunctionRoom(r.kind) || KID_STAFF.has(r.kind)) this.workKind.set(r.id, r.kind);
+    // the kids (family homes' children) are drawn kid-sized wherever they are
+    const kidSet = new Set<number>();
+    for (const r of w.rooms.values()) if (kids.hasKids(r)) for (let i = 2; i < r.occupants.length; i++) kidSet.add(r.occupants[i]);
     /** A cleaner's trolley, beside or ahead of them. */
     const putCart = (x: number, y: number, z: number, facing: number) => {
       if (!visible(x, y)) return;
@@ -813,7 +821,8 @@ export class TowerView {
       if (!visible(x, y)) return;
       const yaw = facing === 0 ? 0 : facing > 0 ? Math.PI / 2 : -Math.PI / 2;
       tmpQ.setFromAxisAngle(UP, yaw);
-      tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.set(1, 1, 1));
+      const s = kidSet.has(p.id) ? KID_SCALE : 1;
+      tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.set(s, s, s));
       const phase = t * 9 + hash(p.id) * 6.28;
       im.add(tmpM, this.personColor(p), [phase, moving ? 1 : 0, 0]);
     };
@@ -896,6 +905,7 @@ export class TowerView {
           const taken = new Uint8Array(pool.length);
           // a family's children (everyone after the two parents) play in the kids' room
           const kidRoom = r.tenant === 'family' ? kidSpots(r.kind).length : 0;
+          let kidN = 0;
           pids.forEach((pid, i) => {
             const nth = kidRoom ? r.occupants.indexOf(pid) : -1;
             if (nth >= 2 && nth - 2 < kidRoom) {
@@ -905,6 +915,12 @@ export class TowerView {
               return;
             }
             const p = w.persons.get(pid)!;
+            // kids out of the house (the Tower School, the Kids' Club, a playground): at the kids' spots
+            const kid = kidSet.has(pid);
+            if (kid && !isHome(r.kind)) {
+              const kp = kidVenuePose(r, pid, kidN++, w.t);
+              if (kp) { putPose(p, kp, KID_SCALE); seen.add(pid); return; }
+            }
             // each person keeps the same spot while they stay (preferred spot from their id)
             let home: Anchor | undefined;
             if (pool.length) {
@@ -919,7 +935,7 @@ export class TowerView {
             if (!home) return;
             const pose = personPose(r, pid, home, w.t);
             if (!pose) return;
-            putPose(p, pose);
+            putPose(p, pose, kid ? KID_SCALE : 1);
             let v = this.roomPos.get(pid);
             if (!v) { v = new THREE.Vector3(); this.roomPos.set(pid, v); }
             v.set(pose.x, pose.y + (pose.sit ? 0.25 : 1), pose.z);
@@ -956,7 +972,7 @@ export class TowerView {
           const ev = functions.current(w, r);
           if (ev && hourOf(w.t) >= ev.start - 0.5) for (const s of staffPoses(r, w.t, true, undefined, eventStaffTags(r.kind, functions.typeOf(ev.type)))) putPose(this.staffPerson(s.seed, r.id), s.pose);
         }
-        else for (const s of staffPoses(r, w.t, business.isOpenNow(w, r))) putPose(this.staffPerson(s.seed), s.pose);
+        else for (const s of staffPoses(r, w.t, business.isOpenNow(w, r))) putPose(this.staffPerson(s.seed, KID_STAFF.has(r.kind) ? r.id : undefined), s.pose);
         // daycare: the kids dropped off today, until closing
         if (r.kind === 'daycare' && r.status !== 'vacant' && business.withinHours(r, hourOf(w.t), w.t)) {
           const n = Math.min(kidSpots(r.kind).length, r.customersToday);

@@ -85,6 +85,8 @@ export const UTILITIES = {
     laundromat: [1.2, 1.6, 0.1],
     cinema: [1.6, 0.2, 0.5],
     arcade: [1.6, 0.1, 0.6],
+    playground: [0.1, 0.3, 0], // a drinking fountain and the evening lights
+    school: [0.8, 0.8, 0.8],
     clinic: [0.8, 0.6, 0.6],
     conferenceRoom: [0.8, 0.2, 1.2],
     linenRoom: [0.8, 1.4, 0.1],

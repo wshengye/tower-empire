@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 30,
+    date: '4 Dec 2026',
+    title: 'Kids',
+    items: [
+      'Families now have kids (everyone after the two parents), drawn kid-sized wherever they go. On school days they set off around 07:30 with a parent and head to a school in town, or to your new Tower School (★3) if there\'s one in reach with a seat free. Slow lifts at the school run cost families happiness.',
+      'Kids\' Club (★2): kids whose parents both work outside the tower go there after school until a parent is home, and to its day camp in the summer holidays.',
+      'Playground (★1): free, outdoors on the plaza or a roof. Kids play there (or at the Arcade) after school, at weekends and all summer. Families like having one nearby, and in the summer holidays kids with nowhere to play get bored.',
+      'Summer is the school holidays: the Tower School shuts and the kids are home all day.',
+      'Three new event cards: a walking bus, a birthday party and chalk drawings all over the lobby.',
+    ],
+  },
+  {
     id: 29,
     date: '4 Dec 2026',
     title: 'The tower has depth',

@@ -11,12 +11,15 @@ import type { RoomKind } from './rooms';
 /** What a tower can offer its tenants. Each shop, café or restaurant counts toward one or more (see AMENITY_OF). */
 export type Amenity = 'coffee' | 'food' | 'shops' | 'groceries' | 'fitness' | 'health' | 'childcare' | 'nightlife' | 'services' | 'green'
   // pet owners only (see data/pets.ts)
-  | 'petCare' | 'dogWalk';
+  | 'petCare' | 'dogWalk'
+  // families' kids (bonus lines, not wants: see data/kids.ts)
+  | 'school' | 'afterSchool' | 'play';
 
 export const AMENITY_NAMES: Record<Amenity, string> = {
   coffee: 'Coffee', food: 'Places to eat', shops: 'Shops', groceries: 'Groceries', fitness: 'Gym',
   health: 'Clinic or pharmacy', childcare: 'Childcare', nightlife: 'Nightlife', services: 'Salon, spa or laundry', green: 'Green space',
   petCare: 'Pet shop or vet', dogWalk: 'Somewhere to walk the dog',
+  school: 'Tower School', afterSchool: 'Kids\' Club', play: 'Somewhere for kids to play',
 };
 
 /**
@@ -52,7 +55,7 @@ export const AMENITY_OF: Partial<Record<RoomKind, Amenity[]>> = {
   laundromat: ['services'],
   daycare: ['childcare'],
   cinema: ['nightlife'],
-  arcade: ['nightlife'],
+  arcade: ['nightlife', 'play'],
   karaoke: ['nightlife'],
   rooftopBar: ['nightlife'],
   skyGarden: ['green'],
@@ -81,6 +84,10 @@ export const AMENITY_OF: Partial<Record<RoomKind, Amenity[]>> = {
   groomer: ['petCare'],
   petRelief: ['dogWalk'],
   dogRun: ['dogWalk'],
+  // Milestone 10: kids (only families' kids use these)
+  school: ['school'],
+  kidsClub: ['afterSchool'],
+  playground: ['play'],
 };
 
 /** Business kinds that count as this amenity. */

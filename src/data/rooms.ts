@@ -89,6 +89,9 @@ export type RoomKind =
   // Milestone 9: pets (see data/pets.ts)
   | 'petRelief'
   | 'dogRun'
+  | 'school'
+  | 'kidsClub'
+  | 'playground'
   | 'petShop'
   | 'vet'
   | 'groomer'
@@ -168,6 +171,10 @@ export interface RoomDef {
   group?: string;
   /** Open-air: busier in summer, quieter in winter, and shut in storms (see OUTDOOR in data/seasons.ts). */
   outdoor?: boolean;
+  /** Shut in the summer holidays (when seasons are on): the Tower School. */
+  termOnly?: boolean;
+  /** Customers stay until it closes, not `stayMinutes` (pupils at the Tower School, kids at the Kids' Club: data/kids.ts). */
+  stayToClose?: boolean;
 }
 
 export const ROOMS: Record<RoomKind, RoomDef> = {
@@ -456,7 +463,7 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     targetCustomers: 30, noise: 6, noiseSensitivity: 0, draw: 0.5, color: '#5ea4d6',
   },
   daycare: {
-    kind: 'daycare', name: 'Daycare', blurb: 'Weekdays only. Families in the tower, and office workers with kids, drop them off in the morning. Families want one close by. Noisy!',
+    kind: 'daycare', name: 'Daycare', group: 'Kids', blurb: 'Weekdays only. Families in the tower, and office workers with kids, drop them off in the morning. Families want one close by. Noisy!',
     category: 'services', asset: 'daycare', tiles: 8, unlockStar: 2, floorRule: 'commercial',
     cost: 6_500, upkeep: 6, rent: 110, rentPerCustomer: 2, capacity: 4, hours: [7.5, 18.5], weekdaysOnly: true, stayMinutes: 10,
     targetCustomers: 10, noise: 10, noiseSensitivity: 0, draw: 0, color: '#ffd166',
@@ -733,6 +740,28 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     cost: 3_800, upkeep: 4, rent: 70, rentPerCustomer: 1.8, capacity: 4, hours: [9, 19], stayMinutes: 40,
     targetCustomers: 14, noise: 5, noiseSensitivity: 0, draw: 0.4, color: '#e48fb5',
   },
+  // ── Milestone 10: kids (the school run, the holidays and play: data/kids.ts) ──
+  school: {
+    kind: 'school', name: 'Tower School', group: 'Kids',
+    blurb: 'A primary school for the tower\'s kids: classrooms, a reading corner and a little gym. On school days the kids from the tower\'s family homes come here instead of trekking to a school in town, and stay until 15:30. Families love a short school run. Shut for the summer holidays. Noisy at drop-off!',
+    category: 'services', asset: 'tower_school', tiles: 12, unlockStar: 3, floorRule: 'commercial',
+    cost: 16_000, upkeep: 14, rent: 160, rentPerCustomer: 2.5, capacity: 30, hours: [7, 15.5], weekdaysOnly: true, termOnly: true, stayToClose: true,
+    targetCustomers: 18, noise: 9, noiseSensitivity: 0, draw: 0, color: '#4fa3e0',
+  },
+  kidsClub: {
+    kind: 'kidsClub', name: 'Kids\' Club', group: 'Kids',
+    blurb: 'Games, crafts and homework help. Kids whose grown-ups all work outside the tower come here after school until a parent is home, and in the summer holidays it runs a day camp. Working families are glad of one.',
+    category: 'services', asset: 'kids_club', tiles: 6, unlockStar: 2, floorRule: 'commercial',
+    cost: 5_500, upkeep: 6, rent: 90, rentPerCustomer: 2, capacity: 14, hours: [8, 18.5], weekdaysOnly: true, stayToClose: true,
+    targetCustomers: 5, noise: 8, noiseSensitivity: 0, draw: 0, color: '#ff9f43',
+  },
+  playground: {
+    kind: 'playground', name: 'Playground', group: 'Kids', outdoor: true,
+    blurb: 'Slide, swings, a climbing frame and a sandpit, free for the tower\'s kids. They come after school, at weekends and all summer long. Without somewhere to play, kids get bored in the summer holidays. Build it on the street plaza or any roof: it needs open sky. Shut in storms.',
+    category: 'leisure', asset: 'playground', tiles: 8, unlockStar: 1, floorRule: 'open',
+    cost: 3_000, upkeep: 8, rent: 0, capacity: 12, hours: [8, 20], stayMinutes: 45,
+    noise: 10, noiseSensitivity: 0, draw: 0, color: '#ffd23f',
+  },
 };
 
 export const ROOM_ORDER: RoomKind[] = [
@@ -742,10 +771,10 @@ export const ROOM_ORDER: RoomKind[] = [
   'curryHouse', 'thaiKitchen', 'restaurant', 'trattoria', 'dimSum', 'sushiBar', 'steakhouse', 'koreanBbq', 'fineDining', 'bar',
   'florist', 'convenience', 'shop', 'beautyStore', 'toyStore', 'bookshop', 'pharmacy', 'sportsStore', 'electronics', 'jewellery', 'supermarket', 'departmentStore',
   'marketStalls', 'terraceCafe', 'petShop',
-  'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'medicalBay', 'salon', 'gym', 'clinic', 'daycare', 'spa',
+  'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'medicalBay', 'salon', 'gym', 'clinic', 'daycare', 'kidsClub', 'school', 'spa',
   'petRelief', 'vet', 'groomer',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
-  'pocketPark', 'terraceGarden', 'rooftopPool', 'openAirCinema', 'dogRun',
+  'pocketPark', 'terraceGarden', 'rooftopPool', 'openAirCinema', 'dogRun', 'playground',
   'observationDeck', 'skyGarden', 'expoHall', 'skyArena', 'skyPavilion',
   'skyLobby', 'skyBridge', 'carPark', 'metro', 'dronePort',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore', 'cargoHub',
@@ -779,4 +808,4 @@ export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoo
 /** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
 /** Rooms the tower runs itself (no tenants, never for lease). */
-export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'skyBridge' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'playground' || k === 'skyBridge' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

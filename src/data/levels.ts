@@ -74,17 +74,17 @@ export const LEVELS: LevelDef[] = [
   { level: 2, xp: 100, star: 1, unlocks: ['convenience', 'janitor', 'pocketPark'] },
   { level: 3, xp: 450, star: 1, unlocks: ['apt1Bed', 'bubbleTea'] },
   { level: 4, xp: 900, star: 1, unlocks: ['office', 'bakery', 'marketStalls', 'taqueria'] },
-  { level: 5, xp: 1350, star: 1, unlocks: ['apartment', 'fastFood', 'laundromat'] },
+  { level: 5, xp: 1350, star: 1, unlocks: ['apartment', 'fastFood', 'laundromat', 'playground'] },
   // ★2 Rising Tower
   { level: 6, xp: 1350, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark', 'petRelief', 'dogRun'] },
   { level: 7, xp: 2400, star: 2, unlocks: ['restaurant', 'florist', 'shop', 'terraceCafe', 'petShop', 'dessertParlour'] },
   { level: 8, xp: 4000, star: 2, unlocks: ['apt3Bed', 'officeExec', 'liftService', 'toyStore', 'beautyStore'] },
-  { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon', 'terraceGarden', 'vet'] },
+  { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon', 'terraceGarden', 'vet', 'kidsClub'] },
   { level: 10, xp: 8500, star: 2, unlocks: ['substation', 'waterPumps', 'commsRoom', 'escalator', 'thaiKitchen'] },
   // ★3 City Landmark
   { level: 11, xp: 8500, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym', 'dimSum'] },
   { level: 12, xp: 12000, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom', 'groomer'] },
-  { level: 13, xp: 16000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar', 'rooftopPool'] },
+  { level: 13, xp: 16000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar', 'rooftopPool', 'school'] },
   { level: 14, xp: 21000, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare', 'sportsStore'] },
   { level: 15, xp: 27000, star: 3, unlocks: ['securityHq', 'arcade', 'karaoke', 'foodCourt', 'openAirCinema'] },
   // ★4 Supertall

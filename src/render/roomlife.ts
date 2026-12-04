@@ -32,6 +32,8 @@ const LIFE = {
   /** Shoppers hop to a new rack this often (sim seconds); gym-goers and gamers change machine this often. */
   shopHop: 16,
   stationHop: 45,
+  /** Kids on a playground dash from one thing to the next this often (seconds). */
+  kidHop: 14,
   /** Arm motion: typing at a desk, eating at a table. */
   typing: 0.22, eating: 0.12,
   /** Evening events in the Ballroom: each guest gets up to dance this often (sim seconds), for this share of the time. */
@@ -324,6 +326,20 @@ export function kidPose(r: Room, k: number, t: number): Pose | null {
   const p = still(r, a, 0.3);
   if (a.type !== 'seat') p.x += Math.sin(t * 0.6 + hash(r.id * 7 + k) * 6.28) * 0.15;
   return p;
+}
+
+/**
+ * A kid out of the house (the Tower School, the Kids' Club, a Playground): at the k-th kid spot,
+ * or dashing between them on a playground. Null if the room has no kid spots (they're drawn at an adult spot, kid-sized).
+ */
+export function kidVenuePose(r: Room, pid: number, k: number, t: number): Pose | null {
+  const s = kidSpots(r.kind);
+  if (!s.length) return null;
+  if (r.kind === 'playground' && s.length > 1) return hop(r, pid, t, s[k % s.length], s, LIFE.kidHop);
+  if (k < s.length) return kidPose(r, k, t);
+  // more kids than spots: they stand about by one of them, a step to the side
+  const a = s[k % s.length];
+  return still(r, { ...a, type: 'stand', x: a.x + (hash(pid * 13 + 1) - 0.5) * 1.2, z: a.z + 0.4 });
 }
 
 /** Someone resting at their base (a cleaner in the janitor's room): the k-th spot of the room's anchors. */

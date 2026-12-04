@@ -27,6 +27,7 @@ import * as seasons from './seasons';
 import * as triptime from './triptime';
 import * as lobby from './lobby';
 import * as pets from './pets';
+import * as kids from './kids';
 import * as parking from './parking';
 import * as brands from './brands';
 
@@ -150,6 +151,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     const grand = lobby.satLine(w);
     if (grand) parts.push(grand);
     parts.push(...pets.satParts(w, r));
+    parts.push(...kids.satParts(w, r));
     const park = parking.satPart(w, r);
     if (park) parts.push(park);
     const choice = brands.tenantSat(w, r);

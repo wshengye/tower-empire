@@ -279,7 +279,7 @@ export const CRITICS: CriticDef[] = [
     id: 'weekend', name: 'Jo Adebayo', paper: 'Weekend Out', beat: 'family days-out blogger',
     cares: 'clean, roomy and fun for the kids', focus: 'family',
     weights: { access: 0.2, clean: 0.3, venues: 0.25, vibe: 0.25 },
-    likes: ['leisure', 'bubbleTea', 'fastFood', 'bakery', 'terraceCafe', 'pocketPark', 'arcade', 'cinema'], patience: 0.85, priceCare: 1.2, crowdCare: 1.6,
+    likes: ['leisure', 'bubbleTea', 'fastFood', 'bakery', 'terraceCafe', 'pocketPark', 'arcade', 'cinema', 'toyStore'], patience: 0.85, priceCare: 1.2, crowdCare: 1.6,
     intro: [
       'We took the kids to {tower} (★{stars}, {floors}) on {when}, arriving at {clock}, and tried {stops}.',
       'Two kids, one buggy, {hours}. We tackled {tower}, a ★{stars} tower of {floors}, from {clock} on {when}: {stops}.',

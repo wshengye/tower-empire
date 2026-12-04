@@ -181,6 +181,7 @@ describe('real-world rents', () => {
     const { w } = cafeTower();
     run(w, DAY * 2);
     const apt1 = w.roomAt(1, 26)!, apt4 = w.roomAt(3, 26)!; // (4F sits under the noisy café)
+    apt1.tenant = apt4.tenant = 'family'; // the same household in both, so only the floor differs
     const r1 = economy.fairRent(w, apt1).total, r4 = economy.fairRent(w, apt4).total;
     expect(r1).toBeGreaterThan(60); expect(r1).toBeLessThan(160);
     expect(r4).toBeGreaterThan(r1);

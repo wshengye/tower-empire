@@ -5,7 +5,7 @@
 import { BALANCE } from '../data/balance';
 import { ROOMS, isHome, isOffice, isTenantRoom, isVenue, type RoomKind } from '../data/rooms';
 import { hash } from './rng';
-import { at, hourOf, isWeekend, HOUR, MIN } from './time';
+import { at, dayOf, hourOf, isWeekend, HOUR, MIN } from './time';
 import type { Agent, ArrivalMode, Dest, Person, Purpose, Room } from './types';
 import type { SimEvent, World } from './world';
 import type { LiftBank } from './lifts';
@@ -33,6 +33,8 @@ import * as triptime from './triptime';
 import * as parking from './parking';
 import * as brands from './brands';
 import * as guide from './guide';
+import * as kids from './kids';
+import { KIDS } from '../data/kids';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -130,7 +132,9 @@ export function createOccupants(w: World, r: Room) {
     const n = Math.min(def.capacity, w.rng.int(lo, hi));
     const h = hourOf(w.t);
     for (let i = 0; i < n; i++) {
-      const p = newPerson(w, 'resident', { home: r.id, commuter: w.rng.chance(tenant?.commuters ?? 0.6) });
+      // a family's kids (everyone after the two parents) go to school instead (data/kids.ts)
+      const commuter = w.rng.chance(tenant?.commuters ?? 0.6) && !(tenant?.id === KIDS.TENANT && i >= KIDS.PARENTS);
+      const p = newPerson(w, 'resident', { home: r.id, commuter });
       r.occupants.push(p.id);
       if (h > 7 && h < 22) arriveFromOutside(w, p, r, 'moveIn');
       else enterRoom(w, p, r);
@@ -389,7 +393,9 @@ function arrive(w: World, p: Person) {
       triptime.rememberCustomer(r, score);
       if (p.critic) reviews.onVenueIn(w, r);
       cleaning.addDirt(w, r, CLEANING.PER_CUSTOMER[r.kind] ?? 0);
-      p.stayUntil = w.t + (def.stayMinutes ?? 30) * MIN * w.rng.range(0.7, 1.3);
+      // pupils stay until the Tower School closes, kids at the Kids' Club until a parent's home (data/kids.ts)
+      const close = def.stayToClose && def.hours ? at(dayOf(w.t), def.hours[1]) - w.rng.range(KIDS.LEAVE_BEFORE_CLOSE[0], KIDS.LEAVE_BEFORE_CLOSE[1]) * HOUR : 0;
+      p.stayUntil = close > w.t + 10 * MIN ? close : w.t + (def.stayMinutes ?? 30) * MIN * w.rng.range(0.7, 1.3);
       w.events.push(p.stayUntil, { pid: p.id, act: 'venueDone' });
     } else {
       // turned away (full or closed): move on from the doorway
@@ -598,6 +604,7 @@ export function goOut(w: World, p: Person, a: Amenity, maxCost: number): boolean
 
 function afterVenue(w: World, p: Person, src?: Source[], exclude?: number) {
   if (p.critic) { criticNext(w, p, src); return; }
+  if (kidAfterVenue(w, p, src, exclude)) return;
   if (p.kind === 'visitor') {
     if ((p.plan ?? 0) > 0) {
       p.plan = (p.plan ?? 0) - 1;
@@ -671,12 +678,15 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
     push(w, wraps ? at(day + 1, sh.to) : at(day, sh.to), p.id, 'leave', fromT);
   } else if (p.kind === 'resident') {
     const home = p.home !== undefined ? w.rooms.get(p.home) : undefined;
+    if (home && kids.isKid(w, p)) { planKid(w, p, home, day, fromT, weekend); return; }
     // families: one parent drops the kids at daycare on weekday mornings (and leaves for work after)
     const dropT = !weekend && home && home.occupants[0] === p.id && (tenantById(home.tenant)?.wants.childcare ?? 0) > 0 && r.chance(TRIPS.DAYCARE_CHANCE)
       ? at(day, r.normal(TRIPS.DAYCARE_DROP, 0.1)) : 0;
     if (dropT) push(w, dropT, p.id, 'trip:childcare', fromT);
     if (!weekend && p.commuter) {
-      push(w, Math.max(at(day, r.normal(7.9, 0.35)), dropT + 0.4 * HOUR), p.id, 'out', fromT);
+      // on a school day, one parent who works outside the tower sets off with the kids
+      const escort = home && kids.schoolDay(w, day) && kids.escortOf(w, home) === p.id;
+      push(w, escort ? at(day, KIDS.SCHOOL_RUN) + r.range(0, 0.1) * HOUR : Math.max(at(day, r.normal(7.9, 0.35)), dropT + 0.4 * HOUR), p.id, 'out', fromT);
       push(w, at(day, r.normal(18.4, 0.6)), p.id, 'back', fromT);
     }
     // the dog gets walked morning and evening, by the first person in the household (see data/pets.ts)
@@ -699,6 +709,60 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
   }
 }
 
+/** A school-age kid's day (data/kids.ts): the school run on school days; play, and the Kids' Club camp, in the holidays. */
+function planKid(w: World, p: Person, home: Room, day: number, fromT: number, weekend: boolean) {
+  const r = w.rng;
+  p.commuter = false;
+  if (p.mode === 'car') p.mode = 'walk'; // kids don't drive
+  // still out from yesterday (held up on the way back): home first thing
+  if (p.where === 'outside' && !p.pending) push(w, at(day, 6.5), p.id, 'back', fromT);
+  const holiday = seasons.holidays(w, day);
+  if (!weekend && !holiday) {
+    push(w, at(day, r.normal(KIDS.SCHOOL_RUN, KIDS.SCHOOL_RUN_SD)), p.id, 'school', fromT);
+    // back from a school in town (kids at the Tower School are in class then, and come home when it closes)
+    push(w, at(day, r.normal(KIDS.BACK_HOME, KIDS.BACK_HOME_SD)), p.id, 'back', fromT);
+    if (r.chance(KIDS.PLAY_AFTER_SCHOOL)) push(w, at(day, r.range(KIDS.PLAY_AFTER_SCHOOL_WINDOW[0], KIDS.PLAY_AFTER_SCHOOL_WINDOW[1])), p.id, 'trip:play', fromT);
+    return;
+  }
+  // the summer holidays: working families send the kids to the Kids' Club's day camp
+  if (!weekend && kids.working(w, home)) push(w, at(day, KIDS.CAMP_START + r.range(0, 0.4)), p.id, 'camp', fromT);
+  for (const c of weekend ? KIDS.PLAY_WEEKEND : KIDS.PLAY_HOLIDAY) {
+    if (r.chance(c)) push(w, at(day, r.range(KIDS.PLAY_DAY_WINDOW[0], KIDS.PLAY_DAY_WINDOW[1])), p.id, 'trip:play', fromT);
+  }
+}
+
+/** Off to the nearest Tower School with a free seat (counting kids already on their way), if one is in reach. */
+function goSchool(w: World, p: Person): boolean {
+  const h = hourOf(w.t);
+  const open = [...w.rooms.values()].filter((r) => r.kind === 'school' && venueOpen(w, r, h));
+  if (!open.length) return false;
+  const bound = new Map<number, number>();
+  for (const id of w.active) {
+    const a = w.persons.get(id)?.ag;
+    if (a?.purpose === 'toVenue' && a.dest.kind === 'room') bound.set(a.dest.roomId, (bound.get(a.dest.roomId) ?? 0) + 1);
+  }
+  const tree = graphOf(w, p).search(w, hereSources(w, p));
+  let best: Room | undefined, bc = Infinity;
+  for (const r of open) {
+    if ((r.inside ?? 0) + (bound.get(r.id) ?? 0) >= ROOMS[r.kind].capacity) continue;
+    const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
+    if (c <= KIDS.SCHOOL_MAX_COST && c < bc) { bc = c; best = r; }
+  }
+  if (!best) return false;
+  if (p.ag) detachAgent(w, p);
+  return startTrip(w, p, tree, best.level, roomPoint(best, p.id), { kind: 'room', roomId: best.id }, 'toVenue');
+}
+
+/** A kid leaving the Tower School: off to the Kids' Club if nobody's home; turned away (full), off to school in town. */
+function kidAfterVenue(w: World, p: Person, src: Source[] | undefined, exclude: number | undefined): boolean {
+  const id = exclude ?? p.roomId;
+  const venue = id !== undefined ? w.rooms.get(id) : undefined;
+  if (venue?.kind !== 'school' || !kids.isKid(w, p)) return false;
+  if (exclude !== undefined) { goExit(w, p, 'leave', true, src); return true; }
+  const home = p.home !== undefined ? w.rooms.get(p.home) : undefined;
+  return !!home && kids.working(w, home) && goVenue(w, p, venueKinds('afterSchool'), KIDS.CLUB_MAX_COST, src);
+}
+
 export function planDay(w: World, day: number, fromT: number) {
   for (const p of w.persons.values()) if (p.kind !== 'visitor') planPerson(w, p, day, fromT);
 }
@@ -717,7 +781,9 @@ export function placeBySchedule(w: World, p: Person) {
     }
   } else if (p.kind === 'resident') {
     const r = p.home !== undefined ? w.rooms.get(p.home) : undefined;
-    if (r && !(p.commuter && !weekend && h >= 8.2 && h < 18.3)) enterRoom(w, p, r);
+    // a kid on a school day is at school (they come home with the afternoon's 'back')
+    if (kids.isKid(w, p)) { if (r && !(kids.schoolDay(w) && h >= 7.6 && h < KIDS.BACK_HOME)) enterRoom(w, p, r); }
+    else if (r && !(p.commuter && !weekend && h >= 8.2 && h < 18.3)) enterRoom(w, p, r);
   } else if (p.kind === 'staff') {
     const r = p.work !== undefined ? w.rooms.get(p.work) : undefined;
     const job = p.job !== undefined ? w.staff.get(p.job) : undefined;
@@ -790,7 +856,23 @@ export function handleEvent(w: World, ev: SimEvent) {
       // hotel guests back from a day out (or not checked in yet) go through the hotel's own arrival
       if (p.kind === 'guest') { if (p.where === 'outside' && !p.pending) hotel.arrive(w, p); break; }
       const r = p.home !== undefined ? w.rooms.get(p.home) : undefined;
-      if (p.where === 'outside' && r && !p.pending) arriveFromOutside(w, p, r, 'home');
+      if (p.where !== 'outside' || !r || p.pending) break;
+      // kids back from a school in town go to the Kids' Club if nobody's home (data/kids.ts)
+      if (kids.isKid(w, p) && kids.working(w, r) && goVenue(w, p, venueKinds('afterSchool'), KIDS.CLUB_MAX_COST + 120, streetSources(w))) { cleaning.lobbyTraffic(w); break; }
+      arriveFromOutside(w, p, r, 'home');
+      break;
+    }
+    case 'school': {
+      // the school run: to the Tower School if there's one in reach with a seat free, otherwise out to a school in town
+      const home = p.home !== undefined ? w.rooms.get(p.home) : undefined;
+      if (p.where !== 'room' || !home || p.roomId !== home.id) break;
+      if (!goSchool(w, p)) goExit(w, p, 'leave', true);
+      break;
+    }
+    case 'camp': {
+      // the summer holidays: to the Kids' Club's day camp (nobody's home to look after them)
+      const home = p.home !== undefined ? w.rooms.get(p.home) : undefined;
+      if (p.where === 'room' && home && p.roomId === home.id) goVenue(w, p, venueKinds('afterSchool'), KIDS.CLUB_MAX_COST);
       break;
     }
     case 'walk': {
@@ -813,7 +895,7 @@ export function handleEvent(w: World, ev: SimEvent) {
         const base = p.kind === 'worker' || p.kind === 'attendee' ? p.work : p.home;
         const retry = a === 'childcare' && hourOf(w.t) < TRIPS.DAYCARE_LAST;
         if (p.where !== 'room' || p.roomId !== base) break;
-        const went = goVenue(w, p, venueKinds(a), a === 'childcare' ? TRIPS.DAYCARE_MAX_COST : TRIP_COST.get(a) ?? 120);
+        const went = goVenue(w, p, venueKinds(a), a === 'childcare' ? TRIPS.DAYCARE_MAX_COST : a === 'play' ? KIDS.PLAY_MAX_COST : TRIP_COST.get(a) ?? 120);
         // the daycare isn't open yet (staff still on their way in): try again shortly
         if (!went && retry) w.events.push(w.t + 0.2 * HOUR, { pid: p.id, act: ev.act });
       }

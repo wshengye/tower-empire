@@ -533,6 +533,30 @@ export const BUSINESS: Partial<Record<RoomKind, BusinessDef>> = {
     ],
     utilities: 40, supplies: 0.02,
   },
+  // Milestone 10: kids (data/kids.ts). Pupils arrive in one morning rush: a full team registers them all.
+  school: {
+    menu: [
+      { id: 'fees', name: 'School day', cost: 4, price: 38, pop: 1 },
+      { id: 'lunch', name: 'School lunch', cost: 2.2, price: 5, pop: 0.7 },
+      { id: 'clubs', name: 'Trips & clubs', cost: 3, price: 9, pop: 0.15 },
+    ],
+    roles: [
+      { id: 'teacher', name: 'Teacher', wage: 26, rate: 30, min: 2, max: 4 },
+      { id: 'assistant', name: 'Teaching assistant', wage: 16, rate: 0, min: 0, max: 2, priceBonus: 0.06 },
+    ],
+    utilities: 90, supplies: 0.02,
+  },
+  kidsClub: {
+    menu: [
+      { id: 'session', name: 'Club session', cost: 2, price: 18, pop: 0.9 },
+      { id: 'snack', name: 'Snack', cost: 0.6, price: 2.5, pop: 0.7 },
+      { id: 'crafts', name: 'Craft kit', cost: 2.5, price: 6, pop: 0.15 },
+    ],
+    roles: [
+      { id: 'leader', name: 'Club leader', wage: 17, rate: 12, min: 1, max: 3 },
+    ],
+    utilities: 30, supplies: 0.02,
+  },
   spa: {
     menu: [
       { id: 'massage', name: 'Massage', cost: 4, price: 90, pop: 0.55 },

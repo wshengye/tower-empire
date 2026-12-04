@@ -27,6 +27,7 @@ import { SEASONS } from '../data/seasons';
 import { GUIDE } from '../data/guide';
 import * as brands from './brands';
 import * as guide from './guide';
+import * as kids from './kids';
 
 export function freshState(w: World): IncidentState {
   return { nextT: w.t + EVENTS.FIRST_DAYS * DAY, mods: [], followUps: [], recent: [], crisisT: w.t + EMERGENCY.FIRST_DAYS * DAY, crises: [] };
@@ -142,6 +143,8 @@ function findSubject(w: World, s: Subject): { room?: Room; other?: Room } | null
     case 'arenaFree': return pick(rooms.filter((r) => r.kind === 'skyArena' && !r.noAccess && freeDays(w, r, [4, 5], 1).length).map((r) => ({ v: r, wt: 1 })));
     case 'guideVenue': { const r = guide.pick(w); return r ? { room: r } : null; }
     case 'vacantFood': return pick(rooms.filter((r) => brands.isFood(r.kind) && r.status === 'vacant' && r.mode !== 'run' && !r.closed && !r.noAccess && r.w >= 5).map((r) => ({ v: r, wt: r.w })));
+    case 'familyHome': return pick(rooms.filter((r) => kids.hasKids(r) && r.status === 'occupied' && !r.noAccess).map((r) => ({ v: r, wt: kids.kidsIn(r) })));
+    case 'kidsPlace': return pick(rooms.filter((r) => (r.kind === 'playground' || r.kind === 'kidsClub' || r.kind === 'school') && r.status !== 'vacant' && !r.noAccess && !seasons.closedForSeason(w, r.kind)).map((r) => ({ v: r, wt: 1 })));
     case 'expoFree': return pick(rooms.filter((r) => r.kind === 'expoHall' && !r.noAccess && freeDays(w, r, [0, 1, 2, 3, 4, 5, 6], 2).length >= 2).map((r) => ({ v: r, wt: 1 })));
   }
 }

@@ -122,11 +122,17 @@ export function outdoorMul(w: World, k: RoomKind, day = dayOf(w.t)): number {
 }
 /** Shut for the whole season (the Rooftop Pool in winter)? */
 export function closedForSeason(w: World, k: RoomKind, day = dayOf(w.t)): boolean {
-  return on(w) && isOutdoor(k) && !!OUTDOOR.rooms[k]?.closedIn?.includes(seasonOfDay(day));
+  if (!on(w)) return false;
+  if (ROOMS[k].termOnly && holidays(w, day)) return true; // the Tower School, in the summer holidays
+  return isOutdoor(k) && !!OUTDOOR.rooms[k]?.closedIn?.includes(seasonOfDay(day));
 }
-/** Why an outdoor place is shut on a day (the season, or from ★2 the weather), or null if it can open. */
+/** The school summer holidays: all summer, when seasons are on (data/kids.ts). */
+export const holidays = (w: World, day = dayOf(w.t)) => on(w) && seasonOfDay(day) === 'summer';
+/** Why an outdoor place (or the Tower School) is shut on a day (the season, or from ★2 the weather), or null if it can open. */
 export function outdoorClosed(w: World, k: RoomKind, day = dayOf(w.t)): string | null {
-  if (!on(w) || !isOutdoor(k)) return null;
+  if (!on(w)) return null;
+  if (ROOMS[k].termOnly && holidays(w, day)) return 'Closed for the summer holidays';
+  if (!isOutdoor(k)) return null;
   if (closedForSeason(w, k, day)) return `Closed for the ${seasonOfDay(day)}`;
   if (!trouble(w)) return null;
   const wx = weatherOn(w, day);
@@ -138,7 +144,7 @@ export function outdoorClosed(w: World, k: RoomKind, day = dayOf(w.t)): string |
  * don't blame you for the weather or a quiet season: 0 = it was shut, 1 = a normal day (or indoors).
  */
 export function outdoorExpect(w: World, k: RoomKind): number {
-  if (!on(w) || !isOutdoor(k)) return 1;
+  if (!on(w) || (!isOutdoor(k) && !ROOMS[k].termOnly)) return 1;
   const day = Math.max(0, dayOf(w.t) - 1);
   if (outdoorClosed(w, k, day)) return 0;
   return Math.min(1, outdoorMul(w, k, day));

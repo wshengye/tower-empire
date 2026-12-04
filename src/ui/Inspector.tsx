@@ -6,7 +6,7 @@ import { GeneratorSection, PlantSection, WasteSection } from './UtilitiesView';
 import { DEPTH, TRANSPORT, sharesDepth } from '../data/transport';
 import * as depth from '../sim/depth';
 import { computeSat } from '../sim/economy';
-import { durationText, hourOf, MIN } from '../sim/time';
+import { durationText, hourOf, isWeekend, MIN } from '../sim/time';
 import { isAsleepHour } from '../render/roomfx';
 import type { Person, Room, Transport } from '../sim/types';
 import { levelName, type World } from '../sim/world';
@@ -36,8 +36,17 @@ import { LobbySection } from './LobbyView';
 import { PetFloorSection } from './PetsView';
 import { isPetSpot } from '../data/rooms';
 import { BrandSection, CarParkSection } from './VenueView';
+import * as kids from '../sim/kids';
 
 const fmtH = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
+/** Why a venue is shut right now: the weekend, not open yet this morning, done for the day, or the night. */
+function closedText(r: Room, h: number, t: number): string {
+  const d = ROOMS[r.kind];
+  if (d.weekdaysOnly && isWeekend(t)) return 'Closed at weekends';
+  if (d.hours && h >= 5 && h < d.hours[0]) return `Opens at ${fmtH(d.hours[0])}`;
+  if (d.hours && h >= d.hours[1] && d.hours[1] <= 19) return 'Closed for the day';
+  return 'Closed for the night';
+}
 
 
 function RoomView({ w, r }: { w: World; r: Room }) {
@@ -65,7 +74,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
     : run && problem ? { t: 'Short-staffed', c: 'bad' }
     : venue && (inHours || seasons.closedForSeason(w, r.kind)) && seasons.outdoorClosed(w, r.kind) ? { t: seasons.outdoorClosed(w, r.kind)!, c: 'mid' }
     : run && inHours && !business.isOpenNow(w, r, h) ? { t: 'Waiting for staff', c: 'mid' }
-    : venue ? (inHours ? { t: 'Open', c: 'good' } : { t: 'Closed for the night', c: 'mid' })
+    : venue ? (inHours ? { t: 'Open', c: 'good' } : { t: closedText(r, h, w.t), c: 'mid' })
     : { t: isOperated(r.kind) ? 'Operating' : 'Occupied', c: 'good' };
   const train = r.kind === 'metro' ? w.trains.get(r.id) : undefined;
   const inside = r.inside ?? 0;
@@ -114,6 +123,8 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       )}
       {isHome(r.kind) && r.pet && <p class="small">{r.pet === 'dog' ? '🐕 They have a dog' : '🐈 They have a cat'}: it lives on a pet floor, and they pay pet rent.</p>}
       {isHome(r.kind) && r.level >= 1 && <PetFloorSection w={w} level={r.level} />}
+      {isHome(r.kind) && kids.homeNote(w, r) && <p class="small">🎒 {kids.homeNote(w, r)}</p>}
+      {(r.kind === 'school' || r.kind === 'kidsClub' || r.kind === 'playground') && <KidsPlaceSection w={w} r={r} />}
       {isPetSpot(r.kind) && (
         <section>
           <h4>For dogs</h4>
@@ -312,6 +323,22 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
         </button>
       </div>
     </>
+  );
+}
+
+/** What a kids' place does, and for the Tower School how many kids it has seats for. */
+function KidsPlaceSection({ w, r }: { w: World; r: Room }) {
+  const s = kids.seatCount(w);
+  const text = r.kind === 'school'
+    ? `On school days the kids from family homes within reach come here in the morning and stay until 15:30, instead of trekking to a school in town. ${s.kids ? `${s.kids} kid${s.kids === 1 ? ' lives' : 's live'} within reach, for ${s.seats} seat${s.seats === 1 ? '' : 's'}` : 'No kids live within reach yet'}${s.kids > s.seats ? ': the rest go to school in town (another Tower School adds seats).' : '.'} Shut for the summer holidays.`
+    : r.kind === 'kidsClub'
+      ? 'Kids whose grown-ups all work outside the tower come here after school (from the Tower School, or back from school in town) and stay until a parent is home. In the summer holidays it runs a day camp on weekdays.'
+      : 'Free for the tower\'s kids: after school, at weekends and all through the summer holidays (the Arcade counts too). Families with somewhere to play nearby are happier; without one, kids get bored in the summer holidays.';
+  return (
+    <section>
+      <h4>For kids</h4>
+      <p class="small muted">{text}</p>
+    </section>
   );
 }
 

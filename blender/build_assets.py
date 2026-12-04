@@ -199,6 +199,10 @@ ASSETS = {
     "beauty_store":     A("rooms_venues2.beauty_store", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "department_store": A("rooms_venues2.department_store", "room", 18000, (32, 3.7, 8), thumb=True,
                           cam=dict(XWIDE_CAM, az=18)),
+    # Milestone 10 kids (rooms_kids.py); the playground is open-air like dog_run
+    "tower_school":     A("rooms_kids.tower_school", "room", 18000, (24, 3.7, 8), thumb=True, cam=WIDE_CAM),
+    "kids_club":        A("rooms_kids.kids_club", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "playground":       A("rooms_kids.playground", "room", 15000, (16, 3.7, 8), thumb=True, cam=dict(ROOM_CAM, el=12)),
     # tileable segments
     "lobby_segment":     A("rooms.lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                            cam=SEG_CAM),

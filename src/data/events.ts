@@ -143,7 +143,9 @@ export type Subject =
   | 'outdoorPlace' // a terrace, plaza or rooftop place that's open for business (data/seasons.ts OUTDOOR)
   | 'office' // an office with tenants
   | 'guideVenue' // the café, restaurant or bar the food guide's inspector picked (only through the guide: sim/guide.ts)
-  | 'vacantFood'; // an empty restaurant unit that's open for rent (bigger ones come up more)
+  | 'vacantFood' // an empty restaurant unit that's open for rent (bigger ones come up more)
+  | 'familyHome' // a family home with school-age kids (data/kids.ts)
+  | 'kidsPlace'; // a Playground, Kids' Club or Tower School that's open for business
 
 export interface EventDef {
   id: string;
@@ -718,6 +720,50 @@ export const EVENT_DEFS: EventDef[] = [
           { chance: 2, text: 'They paid, and took it badly.', effects: [{ rent: 0.1, on: 'subject', days: 14 }, { sat: -10, on: 'subject', days: 7 }] },
         ] },
       { label: 'Wish them well', hint: 'Free.', outcomes: [{ chance: 1, text: 'They\'ll manage.', effects: [] }] },
+    ],
+  },
+  // ───────────── kids (Milestone 10: data/kids.ts) ─────────────
+  {
+    id: 'walkingBus', kind: 'Season', emoji: '🎒', title: 'Back to school', subject: 'familyHome', seasons: ['autumn'], weight: 1.5,
+    text: 'The holidays are over and the school run is back. {Who} in {place} ask whether the tower could organise a walking bus: a couple of grown-ups who walk the kids to school together every morning.',
+    choices: [
+      { label: 'Pay for a walking bus', hint: 'Families will love it.', cost: 250,
+        outcomes: [{ chance: 1, text: 'Every morning a line of kids in hi-vis vests sets off from the lobby. Parents are delighted.', effects: [{ sat: 5, on: 'homes', days: 10 }] }] },
+      { label: 'Put up a sign-up sheet in the lobby', hint: 'Free. The parents can sort it out.',
+        outcomes: [
+          { chance: 2, text: 'A few parents took turns and it worked out nicely.', effects: [{ sat: 2, on: 'homes', days: 7 }] },
+          { chance: 1, text: 'Nobody signed up. The sheet is still there.', effects: [] },
+        ] },
+      { label: 'Not the tower\'s job', hint: 'Free.', outcomes: [{ chance: 1, text: '{Who} were disappointed.', effects: [{ sat: -4, on: 'subject', days: 5 }] }] },
+    ],
+  },
+  {
+    id: 'birthdayParty', kind: 'Offer', emoji: '🎈', title: 'A birthday party', subject: 'kidsPlace', weight: 1.2,
+    text: 'A family from down the street wants to throw their daughter\'s birthday party at {place} this weekend: twenty kids, a bouncy castle and a very large cake.',
+    choices: [
+      { label: 'Say yes, and charge a fee', hint: 'Some money. It\'ll be loud, and messy.',
+        outcomes: [
+          { chance: 3, text: 'Twenty sugar-fuelled kids had the time of their lives. The place needs a good clean.', effects: [{ money: 250 }, { dirt: 35, on: 'subject' }, { rep: 1 }] },
+          { chance: 1, text: 'The bouncy castle went flat halfway through, but the cake saved the day.', effects: [{ money: 150 }, { dirt: 25, on: 'subject' }] },
+        ] },
+      { label: 'Host it for free, for the goodwill', hint: 'Word gets around.',
+        outcomes: [{ chance: 1, text: 'The parents told everyone about it. More families are coming by.', effects: [{ customers: 0.2, on: 'subject', days: 7 }, { rep: 2 }, { dirt: 35, on: 'subject' }] }] },
+      { label: 'No parties', hint: 'Keep it calm.', outcomes: [{ chance: 1, text: 'They booked a bowling alley instead.', effects: [] }] },
+    ],
+  },
+  {
+    id: 'chalkMural', kind: 'Tenant drama', emoji: '🖍️', title: 'Chalk everywhere', subject: 'familyHome', seasons: ['summer'], weight: 1.3,
+    text: 'Bored in the summer holidays, the kids from {place} have covered the lobby floor in chalk drawings: rockets, dinosaurs, and a rather good portrait of the lift.',
+    choices: [
+      { label: 'Leave it: it\'s charming', hint: 'Free. Not everyone will agree.',
+        outcomes: [
+          { chance: 2, text: 'Residents stop to admire the drawings. A visitor posted a photo that got shared around.', effects: [{ sat: 2, on: 'homes', days: 5 }, { visitors: 0.03, days: 3 }] },
+          { chance: 1, text: 'It smudged into a grey mess within a day, and got tracked everywhere.', effects: [{ dirt: 25, on: 'lobby' }] },
+        ] },
+      { label: 'Give them a chalkboard wall to draw on', hint: 'A small cost. Everyone wins.', cost: 150,
+        outcomes: [{ chance: 1, text: 'The new chalk wall by the lifts is never empty. The floor stays clean.', effects: [{ sat: 3, on: 'homes', days: 10 }, { sat: 3, on: 'subject', days: 10 }] }] },
+      { label: 'Have it scrubbed off', hint: 'Free. The kids won\'t be pleased.',
+        outcomes: [{ chance: 1, text: 'The lobby is spotless again. {Who} in {place} are a bit put out.', effects: [{ sat: -3, on: 'subject', days: 4 }] }] },
     ],
   },
   // ───────────── festivals (one a season from ★3, offered about a week in: data/seasons.ts) ─────────────
