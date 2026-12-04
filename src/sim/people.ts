@@ -354,6 +354,7 @@ function advance(w: World, p: Person) {
       a.sFromX = up ? xl : xr; a.sToX = up ? xr : xl;
       a.sT = 0;
       a.sDur = tr.kind === 'escalator' ? BALANCE.ESCALATOR_S : up ? BALANCE.STAIRS_UP_S : BALANCE.STAIRS_DOWN_S;
+      if (tr.kind === 'escalator') a.sEsc = true; else delete a.sEsc;
       a.facing = up ? 1 : -1;
       break;
     }

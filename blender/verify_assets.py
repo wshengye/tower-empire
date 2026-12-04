@@ -36,7 +36,7 @@ SPEC = {
     "elevator_shaft": (4000, (4, 4, 8), "corner"), "elevator_doors": (4000, None, "inside4"),
     "elevator_cabin": (4000, (3.2, 2.8, 3.5), "cabin"), "elevator_cabin_express": (4000, (3.2, 2.8, 3.5), "cabin"),
     "elevator_cabin_service": (4000, (3.2, 2.8, 3.5), "cabin"),
-    "stairs": (4000, (4, 4, 8), "corner"), "escalator": (4000, (6, 4, 8), "corner"),
+    "stairs": (4000, (4, 4, 8), "corner"), "escalator": (4000, (6, 4, 1.6), "corner"),
     "person": (900, None, "feet"), "car": (2500, None, "bottom"), "metro_train": (12000, None, "bottom"),
     "tree": (800, None, "bottom"), "street_lamp": (800, None, "bottom"), "bench": (800, None, "bottom"),
     "facade_panel": (800, (2, 4, 0.15), "corner"), "roof_crown": (800, None, "corner"),

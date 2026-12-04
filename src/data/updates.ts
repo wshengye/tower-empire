@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 29,
+    date: '4 Dec 2026',
+    title: 'The tower has depth',
+    items: [
+      'Lift cars now stand one behind another, up to 3 deep, before a bank gets any wider: a 6-car bank takes a third of the width it used to. Tap a lift and choose 1, 2 or 3 deep under Depth.',
+      'Lifts can stand behind lifts: build a new lift on top of one that has room behind it (an express behind a local, say) and it goes in the row behind. The inspector shows which lifts share the shaft.',
+      'Escalators now run in front of the shopfronts, so a shop, café or office can sit right behind one. Tap the moving stairs to select an escalator, or above or below them for the room behind.',
+      'Lift banks you built before stay side by side until you change their depth.',
+    ],
+  },
+  {
     id: 28,
     date: '4 Dec 2026',
     title: 'Brands, food quality and parking fees',

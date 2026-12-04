@@ -48,13 +48,13 @@ export const TRANSPORT: Record<TransportKind, TransportDef> = {
     color: '#8a9bb0', asset: 'stairs',
   },
   escalator: {
-    kind: 'escalator', name: 'Escalator', blurb: 'High-capacity link between two floors. Great for lobbies and food floors.',
+    kind: 'escalator', name: 'Escalator', blurb: 'High-capacity link between two floors. Great for lobbies and food floors. It runs in front of the shopfronts, so a shop or café can sit right behind it.',
     isLift: false, tiles: 3, unlockStar: 2, cost: 3_000, costPerFloor: 0, costPerCar: 0, upkeep: 20,
     capacity: 0, speed: 0, accel: 0, maxSpan: 1, maxCars: 1, doorS: 0, boardS: 0, expressOnly: false,
     color: '#7fb0a8', asset: 'escalator',
   },
   liftStd: {
-    kind: 'liftStd', name: 'Lift', blurb: 'Stops at every floor in its span (toggle stops in the inspector). 14 people, up to 30 floors, 6 cars.',
+    kind: 'liftStd', name: 'Lift', blurb: 'Stops at every floor in its span (toggle stops in the inspector). 14 people, up to 30 floors, 6 cars, standing up to 3 deep. Build one on top of another lift and it goes in behind it.',
     isLift: true, tiles: 2, unlockStar: 1, cost: 5_000, costPerFloor: 150, costPerCar: 2_500, upkeep: 15,
     capacity: 14, speed: 4, accel: 3, maxSpan: 30, maxCars: 6, doorS: 0.5, boardS: 0.15, expressOnly: false,
     color: '#cfd8e3', asset: 'elevator_cabin',
@@ -81,9 +81,40 @@ export const TRANSPORT: Record<TransportKind, TransportDef> = {
   },
 };
 
-/** How many tiles a transport takes: lifts widen with each car (a maglev's cabins share its two shafts). */
-export function transportWidth(def: TransportDef, cars: number): number {
-  return def.isLift && !def.sharedShafts ? def.tiles * cars : def.tiles;
+/**
+ * BUILDING DEPTH — the tower is 8 m deep, and a lift car only needs about a third of that, so lifts
+ * share space front to back:
+ *  - a lift bank stands its cars one behind another (up to ROWS deep) before it gets any wider, so
+ *    a 6-car bank is 2 shafts (4 m) wide instead of 6 (12 m). The inspector sets how deep (1–3).
+ *  - another lift can stand in the rows behind one: build it on top of the first (an express behind
+ *    a local, say).
+ *  - escalators run in the front atrium, in front of the shopfronts, so a shop, café or office can
+ *    sit right behind one. Stairs and maglevs still take the full depth.
+ */
+export const DEPTH = {
+  /** Cars that fit one behind another in a shaft. */
+  ROWS: 3,
+  /** Depth of each row (the 8 m tower ÷ 3), in metres. */
+  ROW_M: 8 / 3,
+  /** Gap between the front of the shaft and the first car, in metres. */
+  FRONT_GAP_M: 0.25,
+  /** How deep a car is drawn in its row (the model is 3.5 m deep; it's squeezed to fit), in metres. */
+  CAR_M: 2.3,
+  /** Escalators: how far in front of the shopfronts the moving stairs run (the middle of the walkway), in metres. */
+  ESCALATOR_Z_M: 1.0,
+  /** How wide an escalator is, front to back, balustrades included (the model is this deep), in metres. */
+  ESCALATOR_W_M: 1.6,
+};
+
+/** Can this lift share its shaft's depth (standard, service and express lifts; not maglevs)? */
+export const sharesDepth = (def: TransportDef) => def.isLift && !def.sharedShafts;
+
+/**
+ * How many tiles a transport takes: a lift bank's cars stand `rows` deep, then it widens by a shaft
+ * for each further row of cars (a maglev's cabins share its two shafts).
+ */
+export function transportWidth(def: TransportDef, cars: number, rows = 1): number {
+  return sharesDepth(def) ? def.tiles * Math.ceil(cars / Math.max(1, Math.min(rows, cars))) : def.tiles;
 }
 
 export const TRANSPORT_ORDER: TransportKind[] = ['stairs', 'escalator', 'liftStd', 'liftService', 'liftExpress', 'maglev'];

@@ -51,6 +51,8 @@ export interface Placement {
   px: number; py: number;
   /** Set while dragging a floor's end handle. */
   resize?: { side: 'left' | 'right'; edge: number; added: number; removed: number };
+  /** Demolish: the transport it would take down (an escalator can stand in front of a room). */
+  tr?: number;
 }
 
 type Listener = (what: string) => void;
@@ -405,7 +407,7 @@ export class Game {
     return { x: p.x / T, level: Math.floor(p.y / F), wx: p.x, wy: p.y };
   }
 
-  private computePlacement(start: { level: number; x: number }, cur: { level: number; x: number }, px: number, py: number): Placement | null {
+  private computePlacement(start: { level: number; x: number }, cur: { level: number; x: number; wy?: number }, px: number, py: number): Placement | null {
     const w = this.world, t = this.tool;
     if (t.kind === 'room') {
       const def = ROOMS[t.room];
@@ -439,8 +441,9 @@ export class Game {
     }
     if (t.kind === 'demolish') {
       const tile = Math.floor(cur.x);
-      const tr = w.transportAt(cur.level, tile);
-      if (tr) return { level: tr.bottom, x: tr.x, level2: tr.top, x2: tr.x + tr.w - 1, check: { ok: true, cost: -tr.builtCost * BALANCE.DEMOLISH_REFUND }, px, py };
+      // an escalator runs in front of the shops: it's the target only near its moving stairs
+      const tr = w.transportAt(cur.level, tile) ?? w.escalatorAt(cur.level, cur.x, cur.wy);
+      if (tr) return { level: tr.bottom, x: tr.x, level2: tr.top, x2: tr.x + tr.w - 1, check: { ok: true, cost: -tr.builtCost * BALANCE.DEMOLISH_REFUND }, px, py, tr: tr.id };
       const r = w.roomAt(cur.level, tile);
       if (r) return { level: r.level, x: r.x, level2: r.level, x2: r.x + r.w - 1, check: { ok: true, cost: -ROOMS[r.kind].cost * BALANCE.DEMOLISH_REFUND }, px, py };
       return { level: cur.level, x: tile, level2: cur.level, x2: tile, check: { ok: false, reason: 'Nothing to demolish', cost: 0 }, px, py };
@@ -571,7 +574,7 @@ export class Game {
     else if (t.kind === 'floor') res = w.buildFloor(p.level, p.x, p.x2);
     else if (t.kind === 'transport') res = w.placeTransport(t.transport, p.x, p.level, p.level2);
     else if (t.kind === 'demolish') {
-      if (w.demolishAt(p.level, p.x)) { audio.play('demolish'); this.showToast('Demolished — 50% refunded.'); }
+      if (p.tr !== undefined ? w.demolishTransport(p.tr) : w.demolishAt(p.level, p.x)) { audio.play('demolish'); this.showToast('Demolished — 50% refunded.'); }
       else audio.play('buildFail');
       res = null;
     }
@@ -798,7 +801,7 @@ export class Game {
     const pid = this.renderer.dist < 200 ? this.renderer.tower.pickPerson(w, tile.wx, tile.wy, Math.max(0.6, this.renderer.dist / 140, finger)) : null;
     if (pid !== null) { this.select({ kind: 'person', id: pid }); return; }
     const tx = Math.floor(tile.x);
-    const tr = w.transportAt(tile.level, tx);
+    const tr = w.transportAt(tile.level, tx) ?? w.escalatorAt(tile.level, tile.x, tile.wy);
     if (tr) { this.select({ kind: 'transport', id: tr.id }); return; }
     const r = w.roomAt(tile.level, tx);
     if (r && !isHall(r.kind)) { this.select({ kind: 'room', id: r.id }); return; }
@@ -900,6 +903,7 @@ export class Game {
     if (this.tool.kind === 'move') return `Move here · $${Math.round(p.check.cost).toLocaleString()}${floors}`;
     const where = p.level === p.level2 ? levelName(p.level) : `${levelName(p.level)}–${levelName(p.level2)}`;
     if (this.tool.kind === 'demolish') return `Demolish · refund $${Math.round(-p.check.cost).toLocaleString()}`;
+    if (p.check.note) return `${where} · $${Math.round(p.check.cost).toLocaleString()}${floors} · ${p.check.note}`;
     // the Floor tool far enough from the tower starts a twin tower (sim/floors.ts): say so before it happens
     const twin = [...(p.check.floors?.add ?? [])].some(([l, s]) => s.gap && !this.world.strips.get(l)?.gap);
     return `${where} · $${Math.round(p.check.cost).toLocaleString()}${floors}${twin ? ' · starts a twin tower' : ''}`;

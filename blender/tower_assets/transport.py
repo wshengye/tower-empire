@@ -297,14 +297,15 @@ def stairs(b):
 
 
 # =====================================================================
-# Escalator: 3 tiles, 6 m W x 8 m D, rising 4 m left to right
+# Escalator: 3 tiles, 6 m W x 1.6 m D, rising 4 m left to right. It runs in the
+# front atrium over the walkway, in front of the shopfronts (building depth),
+# so it has no floor or back wall of its own: the shop behind shows through.
 # =====================================================================
 def escalator(b):
     W, H = 6.0, 4.0
-    _room_back(b, W)
     xa, xb = 0.5, 5.5            # foot / head of the incline
     slope = H / (xb - xa)
-    y0, y1 = 0.4, 2.0
+    y0, y1 = 0.0, 1.6
 
     def line(x):
         return min(H, max(0.0, (x - xa) * slope))

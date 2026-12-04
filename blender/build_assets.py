@@ -245,7 +245,7 @@ ASSETS = {
                                 origin=CABIN, thumb=True, cam=LIFT_CAM),
     "stairs":                 A("transport.stairs", "transport", 4000, (4, 4, 8), thumb=True,
                                 cam=STAIR_CAM),
-    "escalator":              A("transport.escalator", "transport", 4000, (6, 4, 8), thumb=True,
+    "escalator":              A("transport.escalator", "transport", 4000, (6, 4, 1.6), thumb=True,
                                 cam=STAIR_CAM),
     # people and vehicles
     "person":      A("people_vehicles.person", "person", 900, None, origin=FEET, attrs=True),

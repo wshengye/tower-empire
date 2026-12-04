@@ -1,6 +1,7 @@
 import { BALANCE, LAND, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
 import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, needsSky, type RoomKind } from '../data/rooms';
-import { TRANSPORT, transportWidth, type TransportKind } from '../data/transport';
+import { DEPTH, TRANSPORT, sharesDepth, transportWidth, type TransportKind } from '../data/transport';
+import * as depth from './depth';
 import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
 import { Rng } from './rng';
@@ -48,7 +49,12 @@ export interface Check {
   floorCost?: number;
   /** That floor, for the build preview. */
   floors?: FloorPlan;
+  /** A word for the build preview (e.g. a lift that goes in behind another). */
+  note?: string;
 }
+
+/** Where a lift bank fits (checkTransport): its first row, the rows its cars use, and its width in tiles. */
+export interface TransportFit { z0: number; rows: number; w: number }
 
 /** Floor the game will build for you: each level's new extent, how many tiles that adds, and the price. */
 export interface FloorPlan {
@@ -236,6 +242,8 @@ export class World {
   grid = new Map<number, Row>();
   /** Transport occupancy per level: tile → transport id (0 = empty). */
   tgrid = new Map<number, Row>();
+  /** Escalators, in the front atrium: they don't block rooms, so they have their own map (foot and landing). */
+  agrid = new Map<number, Row>();
   banks = new Map<number, LiftBank>();
   graph = new RouteGraph();
   /** Routes for staff, cleaners and crews: the public graph plus Service Lifts. */
@@ -307,9 +315,35 @@ export class World {
     const id = this.grid.get(level)?.get(x) ?? 0;
     return id ? this.rooms.get(id) : undefined;
   }
+  /** The lift or flight of stairs on this tile (the front one, if lifts stand one behind another). Not escalators: see escalatorAt. */
   transportAt(level: number, x: number): Transport | undefined {
     const id = this.tgrid.get(level)?.get(x) ?? 0;
     return id ? this.transports.get(id) : undefined;
+  }
+  /** Every lift or flight of stairs on this tile, front row first. */
+  transportsAt(level: number, x: number): Transport[] {
+    const out: Transport[] = [];
+    for (const tr of this.transports.values()) {
+      if (tr.kind === 'escalator' || x < tr.x || x >= tr.x + tr.w) continue;
+      const lift = TRANSPORT[tr.kind].isLift;
+      if (lift ? level >= tr.bottom && level <= tr.top : level === tr.bottom || level === tr.top) out.push(tr);
+    }
+    return out.sort((a, b) => depth.firstRow(a) - depth.firstRow(b));
+  }
+  /**
+   * The escalator in the front atrium at this tile (its foot on `level`, or its landing). Given a
+   * height `y` (metres), only if it's near the moving stairs there, so a tap above or below them
+   * reaches the shop behind.
+   */
+  escalatorAt(level: number, x: number, y?: number): Transport | undefined {
+    const tx = Math.floor(x);
+    const id = this.agrid.get(level)?.get(tx) ?? 0;
+    const tr = id ? this.transports.get(id) : undefined;
+    if (!tr || y === undefined) return tr;
+    // the stairs rise from 0.5 m to 5.5 m across the 6 m model, by one floor
+    const F = BALANCE.FLOOR_M, mx = (x - tr.x) * BALANCE.TILE_M;
+    const line = tr.bottom * F + Math.max(0, Math.min(F, (mx - 0.5) * F / 5));
+    return y >= line - 0.6 && y <= line + 1.6 ? tr : undefined;
   }
   hasSlab(level: number, x: number): boolean {
     const s = this.strips.get(level);
@@ -478,17 +512,17 @@ export class World {
     let refund = 0;
     for (const [l, p, s] of changes) {
       if (p && newTiles(segsOf(s), segsOf(p)).length) return 0; // had floor it doesn't have now
-      const g = this.grid.get(l), tg = this.tgrid.get(l);
+      const g = this.grid.get(l), tg = this.tgrid.get(l), ag = this.agrid.get(l);
       for (const [a, b] of newTiles(segsOf(p), segsOf(s))) {
         for (let x = a; x < b; x++) {
-          if (g?.get(x) || tg?.get(x)) return 0;
+          if (g?.get(x) || tg?.get(x) || ag?.get(x)) return 0;
           refund += l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
         }
       }
     }
     for (const [l, p] of changes) {
       if (p) this.strips.set(l, { ...p });
-      else { this.strips.delete(l); this.grid.delete(l); this.tgrid.delete(l); }
+      else { this.strips.delete(l); this.grid.delete(l); this.tgrid.delete(l); this.agrid.delete(l); }
     }
     this.funds += refund;
     return refund;
@@ -606,11 +640,11 @@ export class World {
     // shrinking
     const remFrom = side === 'left' ? s.x0 : x1, remTo = side === 'left' ? x0 : s.x1;
     if (remTo > remFrom) {
-      const tg = this.tgrid.get(level);
+      const tg = this.tgrid.get(level), ag = this.agrid.get(level);
       for (let x = remFrom; x < remTo; x++) {
         const r = this.roomAt(level, x);
         if (r && !isHall(r.kind)) return { ok: false, reason: `${ROOMS[r.kind].name} is in the way`, cost: 0, ...res };
-        if (tg?.get(x)) return { ok: false, reason: 'Stairs or a lift stand there', cost: 0, ...res };
+        if (tg?.get(x) || ag?.get(x)) return { ok: false, reason: 'Stairs, an escalator or a lift stand there', cost: 0, ...res };
         if (level >= 0 && this.hasSlab(level + 1, x)) return { ok: false, reason: 'The floor above rests on it', cost: 0, ...res };
         if (level < 0 && this.hasSlab(level - 1, x)) return { ok: false, reason: 'The basement below needs it', cost: 0, ...res };
         cost -= tileCost * BALANCE.DEMOLISH_REFUND;
@@ -680,7 +714,12 @@ export class World {
     return TRANSPORT[kind].sharedShafts ? Math.min(4, maglevMaxCars(top - bottom)) : 1;
   }
 
-  checkTransport(kind: TransportKind, x: number, bottom: number, top: number, cars?: number, ignoreId = 0): Check {
+  /**
+   * Can this transport go here, and for how much? A lift bank tries the front row of the shaft first,
+   * then the rows behind (so a lift dropped on another goes in behind it); `keep` holds an existing
+   * bank to its rows (changing cars, span or depth).
+   */
+  checkTransport(kind: TransportKind, x: number, bottom: number, top: number, cars?: number, ignoreId = 0, keep?: { z0: number; rows: number }): Check & Partial<TransportFit> {
     const def = TRANSPORT[kind];
     const locked = progress.lockReason(this, kind);
     if (locked) return { ok: false, reason: locked, cost: 0 };
@@ -691,20 +730,24 @@ export class World {
     if (def.sharedShafts && cars > maglevMaxCars(top - bottom)) return { ok: false, reason: `A maglev this short fits ${maglevMaxCars(top - bottom)} cabins at most`, cost: 0 };
     const la = this.levelAllowed(top, true) ?? this.levelAllowed(bottom);
     if (la) return { ok: false, reason: la, cost: 0 };
-    const w = transportWidth(def, cars);
-    if (!this.onLot(x, x + w)) return { ok: false, reason: OUTSIDE, cost: 0 };
-    for (let l = bottom; l <= top; l++) {
-      for (let i = x; i < x + w; i++) {
-        const tid = this.tgrid.get(l)?.get(i);
-        if (tid && tid !== ignoreId) {
-          // stairs and escalators stack: a flight may start on the landing of the one below (or end where one starts)
-          const e = this.transports.get(tid);
-          const stacks = !!e && !def.isLift && !TRANSPORT[e.kind].isLift && ((l === top && e.bottom === l) || (l === bottom && e.top === l && e.bottom !== l));
-          if (!stacks) return { ok: false, reason: 'Overlaps another transport', cost: 0 };
-        }
-        const r = this.roomAt(l, i);
-        if (r && !isHall(r.kind)) return { ok: false, reason: `Blocked by ${ROOMS[r.kind].name} on ${levelName(l)}`, cost: 0 };
-      }
+    const cands: { z0: number; rows: number }[] = [];
+    if (!sharesDepth(def)) cands.push({ z0: 0, rows: DEPTH.ROWS });
+    else if (keep) cands.push({ z0: keep.z0, rows: Math.max(1, Math.min(keep.rows, cars, DEPTH.ROWS - keep.z0)) });
+    else for (let z0 = 0; z0 < DEPTH.ROWS; z0++) for (let n = Math.min(cars, DEPTH.ROWS - z0); n >= 1; n--) cands.push({ z0, rows: n });
+    let fit: TransportFit | null = null, why = '';
+    for (const c of cands) {
+      const fw = transportWidth(def, cars, c.rows);
+      const reason = this.transportBlock(kind, x, fw, bottom, top, c.z0, c.rows, ignoreId);
+      if (!reason) { fit = { z0: c.z0, rows: c.rows, w: fw }; break; }
+      why ||= reason;
+    }
+    if (!fit) return { ok: false, reason: why, cost: 0 };
+    const w = fit.w;
+    let note: string | undefined;
+    if (fit.z0 > 0 && !keep) {
+      const front = this.transportsAt(bottom, x).find((e) => e.id !== ignoreId && TRANSPORT[e.kind].isLift && depth.firstRow(e) < fit.z0)
+        ?? [...this.transports.values()].find((e) => e.id !== ignoreId && TRANSPORT[e.kind].isLift && depth.firstRow(e) < fit.z0 && x < e.x + e.w && e.x < x + w && bottom <= e.top && e.bottom <= top);
+      note = `goes in behind the ${front ? TRANSPORT[front.kind].name : 'lift in front'} (${depth.rowName(fit.z0)} row)`;
     }
     if (def.isLift) {
       let stops = 0;
@@ -718,7 +761,41 @@ export class World {
     if (sky) return { ok: false, reason: sky, cost: 0 };
     const cost = this.transportCost(kind, bottom, top, cars) + floorCost;
     if (cost > this.funds && !ignoreId) return { ok: false, reason: 'Not enough funds', cost, floorCost };
-    return { ok: true, cost, floorCost, floors };
+    return { ok: true, cost, floorCost, floors, ...fit, ...(note ? { note } : {}) };
+  }
+
+  /**
+   * Why a transport can't stand on tiles [x, x + w) from `bottom` to `top` (another transport or a
+   * room in the way), or null. Lifts only clash with lifts whose rows (`z0`, `rows`) overlap theirs;
+   * escalators run in the front atrium, so rooms don't block them (but lifts and stairs do).
+   */
+  private transportBlock(kind: TransportKind, x: number, w: number, bottom: number, top: number, z0: number, rows: number, ignoreId: number): string | null {
+    const def = TRANSPORT[kind];
+    if (!this.onLot(x, x + w)) return OUTSIDE;
+    const esc = kind === 'escalator';
+    for (const e of this.transports.values()) {
+      if (e.id === ignoreId || x >= e.x + e.w || e.x >= x + w) continue;
+      const ed = TRANSPORT[e.kind];
+      for (let l = bottom; l <= top; l++) {
+        if (!(ed.isLift ? l >= e.bottom && l <= e.top : l === e.bottom || l === e.top)) continue;
+        if (!def.isLift && !ed.isLift) {
+          // stairs and escalators stack: a flight may start on the landing of the one below (or end where one starts)
+          if (!((l === top && e.bottom === l) || (l === bottom && e.top === l && e.bottom !== l))) return 'Overlaps another transport';
+        } else if (def.isLift && ed.isLift) {
+          const mine = sharesDepth(def) ? [z0, rows] : [0, DEPTH.ROWS];
+          if (depth.rowsOverlap(mine[0], mine[1], depth.firstRow(e), depth.rowsUsed(e))) return sharesDepth(def) && sharesDepth(ed) && depth.firstRow(e) + depth.rowsUsed(e) >= DEPTH.ROWS && depth.firstRow(e) === 0
+            ? `The ${ed.name} there already fills the shaft, front to back`
+            : `Overlaps the ${ed.name}`;
+        } else return esc || e.kind === 'escalator' ? 'An escalator can\'t run in front of a lift' : 'Overlaps another transport';
+      }
+    }
+    if (!esc) {
+      for (let l = bottom; l <= top; l++) for (let i = x; i < x + w; i++) {
+        const r = this.roomAt(l, i);
+        if (r && !isHall(r.kind)) return `Blocked by ${ROOMS[r.kind].name} on ${levelName(l)}`;
+      }
+    }
+    return null;
   }
 
   // ───────────────────────── construction actions ─────────────────────────
@@ -730,7 +807,7 @@ export class World {
       s.x0 = to.x0; s.x1 = to.x1;
       if (to.gap) s.gap = [to.gap[0], to.gap[1]]; else delete s.gap;
     }
-    this.gridFor(level, this.grid); this.gridFor(level, this.tgrid);
+    this.gridFor(level, this.grid); this.gridFor(level, this.tgrid); this.gridFor(level, this.agrid);
   }
 
   private spend(amount: number, category: string) {
@@ -804,9 +881,22 @@ export class World {
     if (!c.ok) return c;
     const strips = this.snapStrips();
     const tr: Transport = {
-      id: this.nextId++, kind, x, w: transportWidth(def, cars), bottom, top, cars,
+      id: this.nextId++, kind, x, w: c.w ?? transportWidth(def, cars), bottom, top, cars,
       disabledStops: [], homeLevel: Math.max(bottom, Math.min(top, 0)), builtCost: c.cost - (c.floorCost ?? 0),
     };
+    if (sharesDepth(def)) {
+      const z0 = c.z0 ?? 0;
+      // room to grow: the bank may stand as deep as the rows behind it are free (more cars stack there first)
+      let rows = c.rows ?? 1;
+      while (z0 + rows < DEPTH.ROWS && !this.transportBlock(kind, x, tr.w, bottom, top, z0, rows + 1, 0)) rows++;
+      tr.rows = rows;
+      if (z0) tr.z0 = z0;
+      // a lift in front no longer grows backwards into this one's rows
+      for (const e of this.transports.values()) {
+        if (!sharesDepth(TRANSPORT[e.kind]) || depth.firstRow(e) >= z0 || x >= e.x + e.w || e.x >= x + tr.w || top < e.bottom || e.top < bottom) continue;
+        e.rows = Math.max(depth.rowsUsed(e), Math.min(depth.depthSetting(e), z0 - depth.firstRow(e)));
+      }
+    }
     this.buildSpan(tr);
     this.transports.set(tr.id, tr);
     this.rebuildTransportGrid();
@@ -831,17 +921,21 @@ export class World {
    */
   rebuildTransportGrid() {
     for (const g of this.tgrid.values()) g.fill(0);
+    for (const g of this.agrid.values()) g.fill(0);
     const landings: Transport[] = [];
-    for (const tr of this.transports.values()) {
+    // back rows first, so where lifts stand one behind another the map (and a tap) finds the front one
+    const list = [...this.transports.values()].sort((a, b) => depth.firstRow(b) - depth.firstRow(a));
+    for (const tr of list) {
       const lift = TRANSPORT[tr.kind].isLift;
+      const map = tr.kind === 'escalator' ? this.agrid : this.tgrid;
       for (let l = tr.bottom; l <= (lift ? tr.top : tr.bottom); l++) {
-        const g = this.gridFor(l, this.tgrid);
+        const g = this.gridFor(l, map);
         for (let i = tr.x; i < tr.x + tr.w; i++) g.set(i, tr.id);
       }
       if (!lift) landings.push(tr);
     }
     for (const tr of landings) {
-      const g = this.gridFor(tr.top, this.tgrid);
+      const g = this.gridFor(tr.top, tr.kind === 'escalator' ? this.agrid : this.tgrid);
       for (let i = tr.x; i < tr.x + tr.w; i++) if (!g.get(i)) g.set(i, tr.id);
     }
   }
@@ -854,14 +948,15 @@ export class World {
     if (!def.isLift) return { ok: false, reason: 'Not a lift', cost: 0 };
     cars = Math.max(1, Math.min(def.maxCars, cars));
     if (cars === tr.cars) return { ok: true, cost: 0 };
+    const keep = { z0: depth.firstRow(tr), rows: depth.depthSetting(tr) };
     if (cars > tr.cars) {
-      const c = this.checkTransport(tr.kind, tr.x, tr.bottom, tr.top, cars, tr.id);
+      const c = this.checkTransport(tr.kind, tr.x, tr.bottom, tr.top, cars, tr.id, keep);
       if (!c.ok) return c;
       const add = def.costPerCar * (cars - tr.cars), floors = c.floorCost ?? 0;
       if (add + floors > this.funds) return { ok: false, reason: 'Not enough funds', cost: add + floors };
       this.spend(add + floors, 'Construction');
       tr.builtCost += add;
-      tr.cars = cars; tr.w = transportWidth(def, cars);
+      tr.cars = cars; tr.w = transportWidth(def, cars, keep.rows);
       this.buildSpan(tr);
       this.rebuildTransportGrid();
       this.afterConstruction();
@@ -870,7 +965,7 @@ export class World {
     const refund = def.costPerCar * (tr.cars - cars) * BALANCE.DEMOLISH_REFUND;
     this.funds += refund;
     tr.builtCost -= def.costPerCar * (tr.cars - cars);
-    tr.cars = cars; tr.w = transportWidth(def, cars);
+    tr.cars = cars; tr.w = transportWidth(def, cars, keep.rows);
     this.rebuildTransportGrid();
     this.afterConstruction();
     return { ok: true, cost: -refund };
@@ -883,7 +978,7 @@ export class World {
     const def = TRANSPORT[tr.kind];
     if (!def.isLift) return { ok: false, reason: 'Only lifts can change span', cost: 0 };
     if (top - bottom < 1) return { ok: false, reason: 'A lift needs at least 2 floors', cost: 0 };
-    const c = this.checkTransport(tr.kind, tr.x, bottom, top, tr.cars, tr.id);
+    const c = this.checkTransport(tr.kind, tr.x, bottom, top, tr.cars, tr.id, { z0: depth.firstRow(tr), rows: depth.depthSetting(tr) });
     if (!c.ok) return c;
     const delta = def.costPerFloor * ((top - bottom) - (tr.top - tr.bottom));
     if (delta > this.funds) return { ok: false, reason: 'Not enough funds', cost: delta };
@@ -895,6 +990,31 @@ export class World {
     if (tr.homeLevel < bottom || tr.homeLevel > top) tr.homeLevel = Math.max(bottom, Math.min(top, 0));
     this.afterConstruction();
     return { ok: true, cost: delta };
+  }
+
+  /**
+   * How deep a lift bank's cars stand, 1–3 rows (deeper is narrower: 6 cars 3 deep take 2 shafts).
+   * Free, as the cars are only rearranged; any floor a wider bank needs is paid for.
+   */
+  setRows(trId: number, rows: number): Check {
+    const tr = this.transports.get(trId);
+    if (!tr) return { ok: false, reason: 'Gone', cost: 0 };
+    const def = TRANSPORT[tr.kind];
+    if (!sharesDepth(def)) return { ok: false, reason: 'Only lifts stand their cars one behind another', cost: 0 };
+    const z0 = depth.firstRow(tr);
+    rows = Math.max(1, Math.min(DEPTH.ROWS - z0, rows));
+    if (rows === depth.depthSetting(tr)) return { ok: true, cost: 0 };
+    const c = this.checkTransport(tr.kind, tr.x, tr.bottom, tr.top, tr.cars, tr.id, { z0, rows });
+    if (!c.ok) return c;
+    const floors = c.floorCost ?? 0;
+    if (floors > this.funds) return { ok: false, reason: 'Not enough funds', cost: floors };
+    if (floors) this.spend(floors, 'Construction');
+    tr.rows = rows;
+    tr.w = c.w ?? transportWidth(def, tr.cars, rows);
+    this.buildSpan(tr);
+    this.rebuildTransportGrid();
+    this.afterConstruction();
+    return { ok: true, cost: floors };
   }
 
   toggleStop(trId: number, level: number) {
@@ -1171,7 +1291,7 @@ export class World {
     w.pets = pets.fromSave(d.pets);
     w.parking = parking.fromSave(d.parking);
     w.guide = guide.fromSave(d.guide);
-    for (const [l, x0, x1, g0, g1] of d.strips) { w.strips.set(l, g0 !== undefined && g1 !== undefined ? { x0, x1, gap: [g0, g1] } : { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
+    for (const [l, x0, x1, g0, g1] of d.strips) { w.strips.set(l, g0 !== undefined && g1 !== undefined ? { x0, x1, gap: [g0, g1] } : { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); w.gridFor(l, w.agrid); }
     for (const r of d.rooms) {
       const room: Room = { ...r, inside: 0, parked: 0 };
       if (room.status === 'occupied' && !room.tenant && isTenantRoom(room.kind)) room.tenant = units.guessTenant(room)?.id;

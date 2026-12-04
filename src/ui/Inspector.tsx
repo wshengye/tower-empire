@@ -3,7 +3,8 @@ import { ROOMS, isFunctionRoom, isGreenSpace, isHall, isHome, isHotelRoom, isOff
 import { OutdoorSection } from './SeasonView';
 import * as seasons from '../sim/seasons';
 import { GeneratorSection, PlantSection, WasteSection } from './UtilitiesView';
-import { TRANSPORT } from '../data/transport';
+import { DEPTH, TRANSPORT, sharesDepth } from '../data/transport';
+import * as depth from '../sim/depth';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, MIN } from '../sim/time';
 import { isAsleepHour } from '../render/roomfx';
@@ -275,6 +276,7 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
               <span class="muted">{money(def.costPerCar)} per {def.sharedShafts ? 'cabin' : 'car'}</span>
             </div>
           </section>
+          {sharesDepth(def) && <DepthSection w={w} tr={tr} />}
           <section>
             <h4>Span</h4>
             <div class="span-grid">
@@ -302,6 +304,7 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
           </section>
         </>
       )}
+      {tr.kind === 'escalator' && <p class="small muted">It runs in the front atrium, in front of the shopfronts, so a shop, café or office can sit right behind it. Tap its moving stairs to select it; tap above or below them for the room behind.</p>}
       {!def.isLift && <section class="facts"><div><span>Time per floor</span><b>{tr.kind === 'escalator' ? `${durationText(BALANCE.ESCALATOR_S)}` : `${durationText(BALANCE.STAIRS_UP_S)} up`}</b></div><div><span>Upkeep</span><b>{money(def.upkeep)}/day</b></div></section>}
       <div class="insp-actions">
         <button class="danger" onClick={() => { w.demolishTransport(tr.id); audio.play('demolish'); game.select(null); }}>
@@ -309,6 +312,49 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
         </button>
       </div>
     </>
+  );
+}
+
+/** Lifts that share this one's shafts (one in front of the other), front first. */
+function shaftMates(w: World, tr: Transport): Transport[] {
+  return [...w.transports.values()]
+    .filter((e) => e.id !== tr.id && TRANSPORT[e.kind].isLift && tr.x < e.x + e.w && e.x < tr.x + tr.w && tr.bottom <= e.top && e.bottom <= tr.top)
+    .sort((a, b) => depth.firstRow(a) - depth.firstRow(b));
+}
+
+/** How deep a lift bank's cars stand (building depth: data/transport.ts DEPTH). */
+function DepthSection({ w, tr }: { w: World; tr: Transport }) {
+  const def = TRANSPORT[tr.kind];
+  const z0 = depth.firstRow(tr), max = depth.maxRows(tr), set = depth.depthSetting(tr), used = depth.rowsUsed(tr);
+  const mates = shaftMates(w, tr);
+  const m = (tiles: number) => `${tiles * BALANCE.TILE_M} m`;
+  const choose = (n: number) => { const r = w.setRows(tr.id, n); if (!r.ok) game.showToast(r.reason ?? ''); };
+  const freeBehind = z0 + used < DEPTH.ROWS && !mates.some((e) => depth.firstRow(e) > z0);
+  return (
+    <section>
+      <h4>Depth</h4>
+      <div class="seg" role="group" aria-label="How deep the cars stand">
+        {Array.from({ length: DEPTH.ROWS }, (_, i) => i + 1).map((n) => (
+          <button class={set === n ? 'on' : ''} aria-pressed={set === n} disabled={n > max} onClick={() => choose(n)}>{n} deep</button>
+        ))}
+      </div>
+      <p class="small muted">
+        {used > 1
+          ? `Its ${tr.cars} cars stand ${used} deep, one behind another, so the bank is ${m(tr.w)} wide instead of ${m(def.tiles * tr.cars)}.`
+          : set > 1
+            ? `Add cars and they'll stand behind this one (up to ${set} deep) before the bank gets any wider.`
+            : 'Its cars stand side by side. Choose 2 or 3 deep and they stand one behind another, so the bank takes less room.'}
+        {z0 > 0 ? ` It stands in the ${depth.rowName(z0)} row, behind the lift in front.` : ''}
+        {freeBehind ? ' Another lift can stand in the rows behind: build it on top of this one.' : ''}
+      </p>
+      {mates.length > 0 && (
+        <ul class="breakdown small">
+          {mates.map((e) => (
+            <li><span>{depth.firstRow(e) < z0 ? 'In front' : 'Behind'}: {TRANSPORT[e.kind].name} ({levelName(e.bottom)}–{levelName(e.top)})</span><button class="link" onClick={() => game.select({ kind: 'transport', id: e.id })}>Show</button></li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 

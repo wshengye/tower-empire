@@ -15,6 +15,7 @@ import * as people from './people';
 import * as progress from './progress';
 import * as lobby from './lobby';
 import { LOBBY_FX } from '../data/lobby';
+import * as depth from './depth';
 
 export interface Car {
   idx: number;
@@ -72,7 +73,10 @@ export class LiftBank {
   }
 
   get centerX() { return (this.tr.x + this.tr.w / 2) * BALANCE.TILE_M; }
-  carX(i: number) { return (this.tr.x + i * this.def.tiles + this.def.tiles / 2) * BALANCE.TILE_M; }
+  /** Car i's centre across the tower: its shaft (cars stand front to back first; see sim/depth.ts). */
+  carX(i: number) { return (this.tr.x + depth.carSlot(this.tr, i).col * this.def.tiles + this.def.tiles / 2) * BALANCE.TILE_M; }
+  /** The front of car i (0 = the landing doors; cars further back stand in the rows behind). */
+  carZ(i: number) { return depth.rowFrontZ(depth.carSlot(this.tr, i).row); }
 
   setHome(level: number) { this.home = level; }
 
@@ -485,6 +489,9 @@ export class MaglevLoop extends LiftBank {
     if (s <= 2 * n + TURN) return { pos: b + n - (s - n - TURN), shaft: 1 };
     return { pos: b, shaft: 1 - (s - 2 * n - TURN) / TURN };
   }
+
+  /** Maglev cabins run in their own two shafts, at the usual depth. */
+  carZ() { return -1; }
 
   carX(i: number) {
     const half = this.def.tiles / 2;

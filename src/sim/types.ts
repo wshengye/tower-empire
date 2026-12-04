@@ -193,6 +193,10 @@ export interface Transport {
   builtCost: number;
   /** Lifts: each car's wear, 0 (just serviced) to 1 (worn out). Missing = 0. See data/liftService.ts. */
   wear?: number[];
+  /** Building depth (data/transport.ts DEPTH): the first row the bank stands in (0 = front, missing = 0). */
+  z0?: number;
+  /** How many rows deep its cars may stand (1–3; missing = 1, the layout before depth). It uses min(rows, cars). */
+  rows?: number;
 }
 
 /** Staff work in a business you run; cleaners clean (in-house or on contract; housekeepers are cleaners too); responders come to emergencies; guests stay in the hotel. */
@@ -234,6 +238,8 @@ export interface Agent {
   sDur?: number;
   sFrom?: number;
   sTo?: number;
+  /** On an escalator (it runs in the front atrium, in front of the shopfronts), not stairs. */
+  sEsc?: boolean;
 }
 
 export interface Person {
