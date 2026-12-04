@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 31,
+    date: '4 Dec 2026',
+    title: 'Load your towers on a new device',
+    items: [
+      'A new first screen on a new device: start a new tower, or load your towers. Type your email, then sign in from the email we send (a link to open, or a code to type in) and pick a tower to carry on with.',
+      'Menu → Cloud saves uses the same sign-in, and lists towers that are saved in the cloud but not on this device yet.',
+      'An expired sign-in link now tells you so, instead of leaving you guessing.',
+    ],
+  },
+  {
     id: 30,
     date: '4 Dec 2026',
     title: 'Kids',

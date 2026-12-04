@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { BALANCE } from '../data/balance';
 import { audio, type AudioSettings } from '../audio';
 import { cloud } from '../save/cloud';
+import { CloudTowers, EmailCode } from './SignIn';
 import { deleteLocal, exportFile, importFile, listLocal, type SlotMeta } from '../save/saves';
 import type { Quality } from '../render/renderer';
 import { Stars } from './TopBar';
@@ -43,16 +44,9 @@ function SoundSettings() {
 export function MenuPanel() {
   const g = useGame(['ui', 'world']);
   const [slots, setSlots] = useState<(SlotMeta | null)[]>([]);
-  const [email, setEmail] = useState('');
-  const [msg, setMsg] = useState('');
   const [newName, setNewName] = useState<{ slot: number; name: string; guided: boolean } | null>(null);
   const refresh = () => void listLocal(BALANCE.SAVE_SLOTS).then(setSlots);
   useEffect(refresh, [g.lastSaved, g.slot]);
-
-  const doEmail = async (mode: 'link' | 'signin') => {
-    try { setMsg(mode === 'link' ? await cloud.linkEmail(email) : await cloud.signInEmail(email)); }
-    catch (e) { setMsg(e instanceof Error ? e.message : String(e)); }
-  };
 
   return (
     <div class="panel-body menu">
@@ -129,32 +123,25 @@ export function MenuPanel() {
       {cloud.enabled && cloud.status === 'error' && <p class="callout bad small">Couldn't connect: {cloud.error}</p>}
       {cloud.enabled && cloud.status === 'online' && !cloud.user && (
         <>
-          <p class="small">Your saves are on this device only. Sign in with your email to sync them across devices.</p>
-          <form class="row" onSubmit={(e) => { e.preventDefault(); void doEmail('link'); }}>
-            <input type="email" required placeholder="you@example.com" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
-            <button class="primary" type="submit">Email me a sign-in link</button>
-          </form>
-          {msg && <p class="callout small">{msg}</p>}
+          <p class="small">Your towers are saved on this device only. Sign in with your email to keep them in the cloud and play on your other devices. We'll email you a code to type here, so there's no password to remember.</p>
+          <EmailCode create onSignedIn={() => void g.afterSignIn()} />
         </>
       )}
-      {cloud.enabled && cloud.user && (
+      {cloud.enabled && cloud.user && cloud.isGuest && (
         <>
-          <p class="small">{cloud.isGuest ? 'Playing as a guest. Your saves sync to this browser’s guest account. Add an email to keep them on other devices.' : <>Signed in as <b>{cloud.email}</b>.</>}</p>
-          <form class="row" onSubmit={(e) => { e.preventDefault(); void doEmail(cloud.isGuest ? 'link' : 'signin'); }}>
-            {cloud.isGuest && <input type="email" required placeholder="you@example.com" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />}
-            {cloud.isGuest && <button class="primary" type="submit">Keep my saves</button>}
-            {!cloud.isGuest && <button type="button" onClick={() => void cloud.signOut()}>Sign out</button>}
-          </form>
-          {cloud.isGuest && (
-            <details class="small">
-              <summary>Already have an account on another device?</summary>
-              <form class="row" onSubmit={(e) => { e.preventDefault(); void doEmail('signin'); }}>
-                <input type="email" required placeholder="you@example.com" value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
-                <button type="submit">Email me a sign-in link</button>
-              </form>
-            </details>
-          )}
-          {msg && <p class="callout small">{msg}</p>}
+          <p class="small">Playing as a guest. Your saves sync to this browser's guest account. Add your email to keep them on other devices.</p>
+          <EmailCode create onSignedIn={() => void g.afterSignIn()} />
+        </>
+      )}
+      {cloud.enabled && cloud.user && !cloud.isGuest && (
+        <>
+          <p class="small">Signed in as <b>{cloud.email}</b>. Your towers sync to the cloud every few minutes.</p>
+          <CloudTowers
+            only={(c) => !slots[c.slot - 1]}
+            onPick={async (slot) => { const e = await g.loadFromCloud(slot); refresh(); return e; }}
+            title="Only in the cloud (not on this device yet):"
+          />
+          <div class="row"><button type="button" onClick={() => void cloud.signOut()}>Sign out</button></div>
         </>
       )}
 

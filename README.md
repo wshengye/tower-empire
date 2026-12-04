@@ -62,7 +62,7 @@ Music, ambience and sound effects are all generated in the browser, with no soun
 ## Saving
 
 - **Local:** the game autosaves to the browser (IndexedDB) every 30 s. You have 3 slots, plus export and import to a file under Menu.
-- **Cloud (optional):** saves sync to Supabase every 2 minutes. Players start as guests and can link an email later from Menu to keep their towers on other devices. If both sides changed, the game asks which copy to keep.
+- **Cloud (optional):** saves sync to Supabase every 2 minutes. Players sign in with their email from Menu (or **Load my towers** on the first screen of a new device): the game emails a sign-in link, plus a short code to type in once the templates carry one (step 4 below). No password. If both sides changed, the game asks which copy to keep.
 - **Away time:** while the game is closed (or left in a background tab or app for 5+ minutes), the tower keeps running at 1 real hour = 1 game day, up to the limit the player picks in Menu → When the game is closed (Pause, 1, 3 or 7 days; 3 by default). You get a report when you return.
 
 ### Setting up Supabase
@@ -71,13 +71,14 @@ A Supabase project you already use for other apps works fine. Some auth settings
 
 1. Copy `.env.example` to `.env.local` and fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`, from Project Settings → API. The anon key is called the "publishable key" in newer projects; either works.
 2. Run [supabase/migrations/0001_tower_saves.sql](supabase/migrations/0001_tower_saves.sql) in the SQL editor. It adds only the `tower_saves` table and one helper function, `touch_tower_saves()`. It's safe to run again, and row-level security means each player sees only their own saves.
-3. Under Authentication → URL Configuration, add `https://wshengye.github.io/tower-empire/**` and `http://localhost:5173/**` to **Redirect URLs**. **Leave the Site URL alone**, because your other apps use it. The game always gives Supabase its own address for sign-in links.
-4. **Guest cloud saves are optional**, and controlled by **Anonymous sign-ins** under Authentication → Sign In / Providers.
+3. **Let the sign-in link come back to the game.** Under Authentication → URL Configuration, add `https://wshengye.github.io/tower-empire/**` and `http://localhost:5173/**` to **Redirect URLs**. Without them, the link in the email opens your project's Site URL instead (for example a localhost address). **Leave the Site URL alone**, because your other apps use it. When the link opens the game, the player is signed in and picks a tower to load.
+4. **Optional: put a code in the sign-in emails too**, so players can sign in on a device other than the one they read email on. Supabase only lets you edit templates once custom SMTP is set up (step 6). Then, under Authentication → Email Templates, open **Magic Link** and **Confirm signup** and add a line with `{{ .Token }}`, for example `<p>Your Tower Empire code: <b>{{ .Token }}</b></p>`. Keep the `{{ .ConfirmationURL }}` link that's already there, so your other apps' emails still work. (If you turn on guest sign-ins, add it to **Change Email Address** too.) The game asks for at least 6 digits; the code's length is set under Authentication → Sign In / Providers → Email.
+5. **Guest cloud saves are optional**, and controlled by **Anonymous sign-ins** under Authentication → Sign In / Providers.
    - **On:** players sync from the first minute, then link an email later.
    - **Off:** players save on their own device until they sign in with email.
 
    The switch covers the whole project, and every Tower Empire player becomes a signed-in user of it. So before turning it on, run [supabase/check_shared_project.sql](supabase/check_shared_project.sql), which is read-only. It lists any rules in your other apps that let in *any* signed-in user. Fix those first.
-5. **Email:** Supabase's built-in mailer only delivers to members of your Supabase team, and only a few per hour. For other players to get sign-in links, set up custom SMTP under Authentication. If your other apps already send email through Supabase, this is done.
+6. **Email:** Supabase's built-in mailer only delivers to members of your Supabase team, and only a few per hour. For other players to get sign-in emails, set up custom SMTP under Authentication (a free plan from an email service such as Brevo or Resend works). If your other apps already send email through Supabase, this is done.
 
 Without `.env.local` the game runs local-only, and the cloud section in Menu says so. Guest accounts appear in your project's Authentication → Users list next to your other apps' users, marked as anonymous.
 

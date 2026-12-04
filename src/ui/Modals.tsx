@@ -1,5 +1,5 @@
 import { StarChanges } from './LevelView';
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { STAR_RANKS } from '../data/stars';
 import { BALANCE } from '../data/balance';
 import { durationText } from '../sim/time';
@@ -9,6 +9,9 @@ import { ArticleView } from './PressView';
 import { EventCard } from './EventView';
 import * as tutorial from '../sim/tutorial';
 import { SeasonCard } from './SeasonView';
+import { CloudTowers, EmailCode, freeSlot } from './SignIn';
+import { cloud } from '../save/cloud';
+import { game } from '../game';
 
 function Modal({ children, onClose }: { children: preact.ComponentChildren; onClose?: () => void }) {
   return (
@@ -22,6 +25,13 @@ export function Modals() {
   const g = useGame(['ui', 'world']);
   const [welcomeName, setWelcomeName] = useState('');
   const [guided, setGuided] = useState(true);
+  const [welcomeStep, setWelcomeStep] = useState<'choose' | 'new' | 'load'>('choose');
+  // opened from the sign-in link in an email: straight to picking a tower
+  useEffect(() => {
+    const check = () => { if (cloud.fromLink && cloud.user && !cloud.isGuest) setWelcomeStep((s) => (s === 'choose' ? 'load' : s)); };
+    check();
+    return cloud.on(check);
+  }, []);
   const firstRun = !localStorage.getItem('tower-empire:welcomed');
 
   if (g.gameOver) {
@@ -121,9 +131,26 @@ export function Modals() {
     return <Modal onClose={close}><SeasonCard id={g.seasonCard} onClose={close} /></Modal>;
   }
   if (firstRun && g.world.rooms.size === 0) {
+    // played before? Load a tower from the cloud instead of starting on an empty lot
+    const step = cloud.enabled ? welcomeStep : 'new';
+    if (step === 'choose') {
+      return (
+        <Modal>
+          <h2>Tower Empire</h2>
+          <p>Build a vertical city, keep thousands of people moving, and climb to ★5.</p>
+          <div class="choice">
+            <button class="primary" onClick={() => setWelcomeStep('new')}><b>Start a new tower</b><span style={{ color: 'rgba(255,255,255,0.88)' }}>An empty lot in the heart of the city and {money(BALANCE.START_FUNDS, false)} to spend.</span></button>
+            <button onClick={() => setWelcomeStep('load')}><b>Load my towers</b><span>Played before? Sign in with your email and carry on where you left off.</span></button>
+          </div>
+        </Modal>
+      );
+    }
+    if (step === 'load') {
+      return <Modal><WelcomeLoad onBack={() => setWelcomeStep('choose')} onNew={() => setWelcomeStep('new')} /></Modal>;
+    }
     return (
       <Modal>
-        <h2>Tower Empire</h2>
+        <h2>{cloud.enabled ? 'A new tower' : 'Tower Empire'}</h2>
         <p>You've bought an empty lot in the heart of the city and {money(BALANCE.START_FUNDS, false)} to spend. Build a vertical city, keep thousands of people moving, and climb to ★5.</p>
         <ol class="steps">
           <li><b>Paint a lobby</b> along the ground floor. People arrive from both ends.</li>
@@ -147,10 +174,46 @@ export function Modals() {
             <input autoFocus maxLength={32} placeholder="e.g. Meridian Spire" value={welcomeName} onInput={(e) => setWelcomeName((e.target as HTMLInputElement).value)} />
           </label>
           <label class="check-row"><input type="checkbox" checked={guided} onChange={(e) => setGuided((e.target as HTMLInputElement).checked)} /> Guide me with a goal list (you can skip it any time)</label>
-          <div class="row"><button class="primary" type="submit">Break ground</button></div>
+          <div class="row">
+            <button class="primary" type="submit">Break ground</button>
+            {cloud.enabled && <button type="button" onClick={() => setWelcomeStep('choose')}>Back</button>}
+          </div>
         </form>
       </Modal>
     );
   }
   return null;
+}
+
+/** Welcome screen → Load my towers: sign in with an emailed code, then pick a tower. */
+function WelcomeLoad({ onBack, onNew }: { onBack: () => void; onNew: () => void }) {
+  const [codeDone, setCodeDone] = useState(false);
+  // signed in with the code here, or by the email's link (this tab or another)
+  const signedIn = codeDone || (!!cloud.user && !cloud.isGuest);
+  const [free, setFree] = useState<number | null | undefined>(undefined);
+  const g = game;
+  const startNew = async () => { if (free) await g.startFreshIn(free); onNew(); };
+  return (
+    <>
+      <h2>Load my towers</h2>
+      {!signedIn ? (
+        <>
+          <p>Type the email you saved your towers with. We'll email you a code to type here (or a link to open), so there's no password to remember.</p>
+          {cloud.linkError && <p class="callout bad small">{cloud.linkError}</p>}
+          <EmailCode create={false} onSignedIn={() => setCodeDone(true)} />
+        </>
+      ) : (
+        <>
+          <p class="small">Signed in as <b>{cloud.email}</b>. Which tower would you like to carry on with?</p>
+          <CloudTowers onPick={(slot) => g.loadFromCloud(slot)} onList={(l) => setFree(freeSlot(l))}
+            empty={<p class="callout small">No towers are saved to this email yet. Start a new one and it will be kept here.</p>} />
+          {free === null && <p class="muted small">All {BALANCE.SAVE_SLOTS} slots hold a tower. To start a new one, load a tower first, then use Menu → Towers → New.</p>}
+        </>
+      )}
+      <div class="row">
+        <button type="button" onClick={onBack}>Back</button>
+        {signedIn && free && <button type="button" onClick={() => void startNew()}>Start a new tower instead</button>}
+      </div>
+    </>
+  );
 }

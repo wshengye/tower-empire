@@ -21,7 +21,7 @@ import type { Overlay } from './render/tower';
 import { cloud } from './save/cloud';
 import { audio } from './audio';
 import { AudioBridge } from './audioBridge';
-import { lastSlot, loadLocal, saveLocal, syncSlot, type SyncResult } from './save/saves';
+import { deleteLocal, lastSlot, loadLocal, saveLocal, syncSlot, type SyncResult } from './save/saves';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, ROOM_H = F - BALANCE.SLAB_M;
 type Anchor = { start: { level: number; x: number }; cur: { level: number; x: number } };
@@ -156,7 +156,13 @@ export class Game {
     window.visualViewport?.addEventListener('resize', () => this.renderer.resize());
     document.addEventListener('visibilitychange', () => { if (document.hidden) void this.saveNow(true); });
     window.addEventListener('pagehide', () => { void this.saveNow(false); });
-    void cloud.init().then(() => this.cloudReady());
+    void cloud.init().then(() => {
+      // back from an email's sign-in link: say how it went (on the first screen, it opens "Load my towers")
+      // (an expired link mid-game stays up as a notice; on the first screen "Load my towers" shows it too)
+      if (cloud.linkError) { if (this.welcoming()) this.showToast(cloud.linkError); else this.world.notify('warn', `✉️ ${cloud.linkError} (Menu → Cloud saves)`); }
+      else if (cloud.fromLink && !this.welcoming()) this.showToast(`Signed in as ${cloud.email}.`);
+      return this.cloudReady();
+    });
     cloud.on(() => this.emit());
     requestAnimationFrame((t) => this.frame(t));
   }
@@ -206,9 +212,50 @@ export class Game {
   }
 
   private async cloudReady() {
-    if (!cloud.user) return;
+    // on the welcome screen the player chooses: a new tower, or one of theirs from the cloud
+    if (!cloud.user || this.welcoming()) return;
     const res = await syncSlot(this.slot);
     this.handleSync(res);
+  }
+
+  /** Just signed in (Menu): sync the tower being played. */
+  async afterSignIn() {
+    if (cloud.user && !this.welcoming()) this.handleSync(await syncSlot(this.slot));
+  }
+
+  /**
+   * Load one of the player's towers from the cloud into its slot (welcome screen or Menu).
+   * Returns an error to show, or null. If this device has unsynced changes in that slot, the
+   * usual "two different saves" choice comes up instead of overwriting them.
+   */
+  async loadFromCloud(slot: number): Promise<string | null> {
+    const local = await loadLocal(slot);
+    const unsynced = !!local && local.data.rooms.length > 0 && local.meta.revision !== local.meta.syncedRevision;
+    const res = await syncSlot(slot, unsynced ? undefined : 'cloud');
+    if (res.kind === 'offline') return res.reason;
+    this.slot = slot;
+    this.markWelcomed();
+    if (res.kind === 'downloaded') {
+      this.useWorld(World.fromSave(res.data), res.data);
+      this.showToast(`Welcome back to ${res.data.name}.`);
+      void this.saveNow(false);
+    } else {
+      // this device's copy is as new as the cloud's, or both changed (then the player picks)
+      if (local) this.useWorld(World.fromSave(local.data), local.data);
+      if (res.kind === 'conflict') this.conflict = res;
+    }
+    this.emit('world');
+    return null;
+  }
+
+  /** The welcome screen's new tower goes in `slot` (one with no tower in the cloud). */
+  async startFreshIn(slot: number) {
+    const old = this.slot;
+    if (slot === old) return;
+    this.slot = slot;
+    // the empty lot autosaved while the welcome screen was up isn't worth keeping
+    const rec = await loadLocal(old);
+    if (rec && rec.data.rooms.length === 0) await deleteLocal(old);
   }
 
   handleSync(res: SyncResult) {
@@ -307,7 +354,7 @@ export class Game {
       const meta = await saveLocal(this.slot, this.world.toSave());
       this.lastSaved = meta.savedAt;
       this.saveState = 'saved';
-      if (cloudToo && cloud.user) this.handleSync(await syncSlot(this.slot));
+      if (cloudToo && cloud.user && !this.welcoming()) this.handleSync(await syncSlot(this.slot));
     } catch (e) {
       this.saveState = 'error';
       console.error(e);
