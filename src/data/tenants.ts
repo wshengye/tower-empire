@@ -65,6 +65,16 @@ export const AMENITY_OF: Partial<Record<RoomKind, Amenity[]>> = {
   terraceCafe: ['coffee', 'food'],
   rooftopPool: ['fitness'],
   openAirCinema: ['nightlife'],
+  // the venue round
+  dimSum: ['food'],
+  thaiKitchen: ['food'],
+  taqueria: ['food'],
+  dessertParlour: ['coffee'],
+  sportsStore: ['shops'],
+  toyStore: ['shops'],
+  jewellery: ['shops'],
+  beautyStore: ['shops'],
+  departmentStore: ['shops'],
   // Milestone 9: pets (only pet owners want these)
   petShop: ['petCare'],
   vet: ['petCare'],

@@ -7,6 +7,7 @@ import type { Article, ReviewPart } from '../sim/types';
 import { game } from '../game';
 import { Icon } from './Icons';
 import { useGame } from './hooks';
+import { GuideSection } from './VenueView';
 
 /** "★★★½" for 3.5. */
 export function starText(n: number): string {
@@ -94,6 +95,7 @@ export function PressPanel() {
           </button>
         ))}
       </div>
+      <GuideSection w={w} />
       <h4>The critics</h4>
       <p class="muted small">Each paper sends the same critic every time, and each judges different things most.</p>
       <ul class="critic-list">

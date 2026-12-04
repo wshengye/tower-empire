@@ -27,6 +27,8 @@ import * as seasons from './seasons';
 import * as triptime from './triptime';
 import * as lobby from './lobby';
 import * as pets from './pets';
+import * as parking from './parking';
+import * as brands from './brands';
 
 const T = BALANCE.TILE_M;
 
@@ -123,17 +125,19 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     const expect = seasons.outdoorExpect(w, r.kind);
     if (expect <= 0) parts.push({ label: 'Shut yesterday (season or weather): no complaints', value: 80 });
     else {
-      const target = Math.max(1, Math.round((def.targetCustomers ?? 30) * expect));
+      // a posher tenant, or one with spoons, expects more customers
+      const target = Math.max(1, Math.round((def.targetCustomers ?? 30) * expect * brands.expectMul(r)));
       const cust = r.customersYesterday || r.customersToday;
       const health = 20 + 80 * Math.min(1.25, cust / target);
       parts.push({ label: `Customers (${cust} / ${target} wanted${expect < 1 ? ', a quiet day outdoors' : ''})`, value: Math.round(health) });
     }
-    if (r.custMood !== undefined && Math.abs(r.custMood - 85) >= 2.5) parts.push({ label: r.custMood >= 85 ? 'Customers arrive happy (quick trips here)' : 'Customers arrive fed up (long waits and trips here)', value: Math.max(-15, Math.min(5, Math.round((r.custMood - 85) * 0.4))) });
+    if (r.custMood !== undefined && Math.abs(r.custMood - 85) >= 2.5) parts.push({ label: r.custMood >= 85 ? 'Customers arrive happy (quick trips here)' : 'Customers arrive fed up (long waits and trips here)', value: Math.max(-15 * brands.fussy(r), Math.min(5, Math.round((r.custMood - 85) * 0.4 * (r.custMood < 85 ? brands.fussy(r) : 1)))) });
     if (tier.sat) parts.push({ label: `Rent: ${tier.name}`, value: Math.round(tier.sat * 0.5) });
-    const dirty = cleaning.roomPenalty(r.dirt ?? 0);
-    if (dirty) parts.push({ label: 'Dirty', value: -dirty });
+    const dirty = Math.round(cleaning.roomPenalty(r.dirt ?? 0) * brands.fussy(r));
+    if (dirty) parts.push({ label: brands.fussy(r) > 1 ? 'Dirty (a fussy tenant)' : 'Dirty', value: -dirty });
     const up = units.bonus(r, 'sat');
     if (up) parts.push({ label: 'Upgrades', value: up });
+    parts.push(...brands.satParts(w, r));
   } else if (isTenantRoom(r.kind)) {
     parts.push({ label: 'Base', value: BALANCE.SAT_BASE });
     parts.push(...triptime.satLines(r, assumeTrip !== undefined));
@@ -146,6 +150,10 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     const grand = lobby.satLine(w);
     if (grand) parts.push(grand);
     parts.push(...pets.satParts(w, r));
+    const park = parking.satPart(w, r);
+    if (park) parts.push(park);
+    const choice = brands.tenantSat(w, r);
+    if (choice) parts.push(choice);
     if (isHome(r.kind)) parts.push({ label: 'Height & view', value: Math.round(Math.min(15, Math.max(0, r.level) * 0.5)) });
     else parts.push({ label: 'Prestige address', value: Math.round(Math.min(8, Math.max(0, r.level) * 0.25)) });
     // amenities this tenant cares about (the three that matter most are listed; the rest are summed)
@@ -174,7 +182,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
 // ───────────────────────── hourly ─────────────────────────
 export function hourly(w: World) {
   refreshAmenities(w);
-  let movedIn = 0;
+  let movedIn = 0, branded = 0;
   const repF = 0.5 + w.reputation / 100;
   for (const r of w.rooms.values()) {
     if (r.status !== 'vacant' || operated(r.kind) || r.noAccess || r.closed) continue;
@@ -195,6 +203,8 @@ export function hourly(w: World) {
       r.customersToday = 0; r.customersYesterday = 0;
       r.tenant = units.pickTenant(w, r)?.id;
       pets.onLease(w, r);
+      brands.onLease(w, r); // a shop or restaurant: the tenant brings its brand (and announces itself)
+      if (r.brand) branded++;
       r.sat = computeSat(w, r).total;
       people.createOccupants(w, r);
       movedIn++;
@@ -202,7 +212,8 @@ export function hourly(w: World) {
   }
   if (movedIn) {
     w.stateVersion++;
-    w.notify('good', movedIn === 1 ? 'A new tenant moved in.' : `${movedIn} new tenants moved in.`);
+    const others = movedIn - branded;
+    if (others) w.notify('good', others === 1 ? 'A new tenant moved in.' : `${others} new tenants moved in.`);
     progress.gain(w, XP.TENANT * movedIn, movedIn === 1 ? 'New tenant' : `${movedIn} new tenants`);
     seasons.count(w, 'leases', movedIn);
   }
@@ -222,9 +233,11 @@ export function vacate(w: World, r: Room, why: string) {
   r.lowDays = 0;
   r.occupants = [];
   r.tenant = undefined;
+  const name = r.brand ? `${r.brand.name} (${def.name})` : def.name;
   pets.onVacate(r);
+  brands.onVacate(r);
   w.stateVersion++;
-  w.notify('bad', `${def.name} on ${levelName(r.level)} ${why}`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
+  w.notify('bad', `${name} on ${levelName(r.level)} ${why}`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
 }
 
 export function endOfDay(w: World, day: number) {
@@ -274,15 +287,17 @@ export function endOfDay(w: World, day: number) {
     if (business.isRun(r)) { r.customersToday = 0; r.salesToday = 0; continue; }
     if (isTenantRoom(r.kind)) { satSum += r.sat; satN++; }
     if (r.sat < BALANCE.MOVE_OUT_BELOW) r.lowDays++; else r.lowDays = 0;
-    if (r.lowDays >= BALANCE.MOVE_OUT_DAYS) {
+    const patience = isVenue(r.kind) ? brands.patience(r) : BALANCE.MOVE_OUT_DAYS;
+    if (r.lowDays >= patience) {
       vacate(w, r, isVenue(r.kind) ? 'closed — not enough customers.' : 'tenants moved out — they were unhappy.');
       if (!isVenue(r.kind)) seasons.count(w, 'noMoveOut');
-    } else if (r.lowDays === BALANCE.MOVE_OUT_DAYS - 1) {
-      w.notify('warn', `${ROOMS[r.kind].name} on ${levelName(r.level)} is about to ${isVenue(r.kind) ? 'close' : 'move out'} (satisfaction ${Math.round(r.sat)}).`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
+    } else if (r.lowDays === patience - 1) {
+      w.notify('warn', `${r.brand ? `${r.brand.name} (${ROOMS[r.kind].name})` : ROOMS[r.kind].name} on ${levelName(r.level)} is about to ${isVenue(r.kind) ? 'close' : 'move out'} (satisfaction ${Math.round(r.sat)}).`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
     }
     r.customersToday = 0; r.salesToday = 0;
   }
   pets.nightly(w);
+  parking.endOfDay(w);
   const avgSat = satN ? satSum / satN : 0;
   const visitorAvg = L.visitorN ? L.visitorScore / L.visitorN : avgSat || 60;
   w.reputation = Math.max(0, Math.min(100, w.reputation * 0.75 + 0.25 * (0.6 * (avgSat || 60) + 0.4 * visitorAvg)));

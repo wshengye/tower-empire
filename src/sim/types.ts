@@ -108,6 +108,10 @@ export interface Room {
   pet?: PetKind;
   /** The household had to rehome its pet (the floor lost its pet status): unhappy until this time. */
   rehomedT?: number;
+  /** A shop's, café's or restaurant's brand: the tenant's, or your house brand if you run it (sim/brands.ts). */
+  brand?: Brand;
+  /** Food quality, worked out each hour (sim/guide.ts). */
+  quality?: number;
   /** Businesses you run: your price for each menu item (missing = the fair price). */
   prices?: Record<string, number>;
   biz?: BizDay;
@@ -248,6 +252,8 @@ export interface Person {
   roomId?: number;
   /** Car park where this person's car is parked. */
   parkedAt?: number;
+  /** When their car went into the car park (they pay by the hour on the way out: sim/parking.ts). */
+  parkT?: number;
   /** Staff: their Staff id. In-house cleaners: their Cleaner id. */
   job?: number;
   /** Contract cleaners (not saved; they come and go with their shift). */
@@ -326,7 +332,7 @@ export interface Article {
 // ───────────────────────── events ─────────────────────────
 /** A temporary effect from an event: happier tenants, cheaper rent, more visitors, a closed venue… */
 export interface Mod {
-  kind: 'sat' | 'rent' | 'visitors' | 'customers' | 'closed' | 'bookings';
+  kind: 'sat' | 'rent' | 'visitors' | 'customers' | 'closed' | 'bookings' | 'quality';
   value: number;
   until: number;
   label: string;
@@ -493,4 +499,26 @@ export interface Notice {
   article?: number;
   /** false: the message log only, no pop-up (something else on screen already says it). */
   toast?: false;
+}
+
+/** The brand a tenant brings to a shop, café or restaurant (data/brands.ts), or your own when you run it. */
+export interface Brand {
+  name: string;
+  /** Vendor level 1–4 (places you run have none: their quality comes from your staff). */
+  level?: 1 | 2 | 3 | 4;
+  /** Sign colours and lettering. */
+  bg: string;
+  fg: string;
+  style: 'bold' | 'clean' | 'serif' | 'script';
+  /** The chef or founder it's named after (level 4). */
+  chef?: string;
+  /** Its own flair: food quality ± a few points. */
+  flair?: number;
+  /** Brass Spoons from the food guide (0–3), and when an inspector last came. */
+  spoons?: number;
+  inspectedT?: number;
+  /** How the player prepared for the inspector's visit (added to quality on the day, then cleared). */
+  prep?: number;
+  /** Named by the player (a place you run). */
+  custom?: boolean;
 }

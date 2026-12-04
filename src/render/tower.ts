@@ -54,6 +54,8 @@ const UNIFORM: Record<string, string> = {
   bakery: '#f1e3c8', bubbleTea: '#e58fb5', noodleBar: '#2b2b2b', fastFood: '#d62828', fineDining: '#111318', bar: '#3a2e26',
   curryHouse: '#0f6b6b', trattoria: '#f4f1ea', sushiBar: '#f2efe6', steakhouse: '#1f1b18', koreanBbq: '#2b2d42',
   convenience: '#2f9e44', pharmacy: '#f8f9fa', bookshop: '#5c4033', florist: '#6a994e', electronics: '#1d4ed8', supermarket: '#e9c46a',
+  dimSum: '#9b2226', thaiKitchen: '#2a9d8f', taqueria: '#e76f51', dessertParlour: '#f7a8c4',
+  sportsStore: '#111111', toyStore: '#ef476f', jewellery: '#1b1b1b', beautyStore: '#f9f9f9', departmentStore: '#3d3a5c',
   gym: '#ff6b1a', salon: '#1f1f1f', clinic: '#cfe8ef', laundromat: '#5ea4d6', daycare: '#ffb703', spa: '#e8f1f2',
   cinema: '#7b2cbf', arcade: '#f72585', karaoke: '#560bad', rooftopBar: '#14213d',
   // the hotel: housekeepers in plum tunics, Front Desk clerks in burgundy blazers

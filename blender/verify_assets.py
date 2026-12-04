@@ -90,6 +90,11 @@ SPEC["pet_groomer"] = (ROOM, (6, 3.7, 8), "corner")
 SPEC["dog"] = (600, None, "bottom")
 SPEC["cat"] = (600, None, "bottom")
 SPEC["pet_sign"] = (600, None, "bottom")
+# Venues update 2 (rooms_venues2.py)
+for _n, _t in (("dim_sum", 6), ("thai_kitchen", 5), ("taqueria", 4), ("dessert_parlour", 3), ("sports_store", 6),
+               ("toy_store", 5), ("jewellery", 3), ("beauty_store", 4)):
+    SPEC[_n] = (ROOM, (2 * _t, 3.7, 8), "corner")
+SPEC["department_store"] = (18000, (32, 3.7, 8), "corner")
 THUMBS = [n for n in SPEC if SPEC[n][2] in ("corner", "inside4", "cabin")
           and n not in ("facade_panel", "roof_crown")]
 # Minimum anchors per room. Keys: a type ("seat", "stand", "browse", "staff";
@@ -178,6 +183,16 @@ ROOM_ANCHORS = {
     "pet_shop": _m(browse__shelf=5, staff__counter=1, stand__queue=2),
     "vet": _m(seat__waiting=3, stand__PATIENT=1, staff__vet=1, staff__desk=1),
     "pet_groomer": _m(stand__CLIENT=2, staff__groomer=2, seat__waiting=2),
+    # --- venues update 2 ---
+    "dim_sum": _m(seat__table=10, staff__counter=2, stand__queue=2, table=10),
+    "thai_kitchen": _m(seat__table=8, staff__counter=2, stand__queue=2, table=8),
+    "taqueria": _m(seat__table=6, staff__counter=2, stand__queue=3, table=6),
+    "dessert_parlour": _m(seat__table=4, staff__counter=1, stand__queue=2, table=4),
+    "sports_store": _m(browse__shelf=6, staff__counter=1, stand__queue=2),
+    "toy_store": _m(browse__shelf=5, staff__counter=1, stand__queue=2),
+    "jewellery": _m(browse__case=4, staff__counter=1, seat__sofa=1),
+    "beauty_store": _m(browse__shelf=4, seat__makeover=2, staff__counter=1, stand__queue=1),
+    "department_store": _m(browse__shelf=14, staff__counter=3, stand__queue=3),
 }
 KID_SCALE = 0.6      # the game draws kids as a 0.6-scale person (1.05 m; seated hips 0.28 m)
 LEGS_FREE = ("BIKE",)  # straddled seats: legs go either side of the frame, so only the

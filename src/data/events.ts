@@ -14,9 +14,10 @@
  * your tower's actual income when the card appears (at least ×0.4, at most ×30). Set
  * `exact: true` on a choice to charge exactly its cost instead.
  *
- * TEXT: {who} = the tenant (e.g. "the family"), {place} = the room (e.g. "the Café on 3F"),
+ * TEXT: {who} = the tenant (e.g. "the family"), {place} = the room (e.g. "Bean There, the Café on 3F"),
  * {other} = the second place involved (e.g. the noisy bar next door), {dirt} = how clean the
- * subject is ("spotless" … "filthy"). A capital {Who} or {Place} starts a sentence.
+ * subject is ("spotless" … "filthy"), {chef} = a celebrated chef's name, {guide} = the food guide's name.
+ * A capital {Who} or {Place} starts a sentence.
  */
 
 import type { RoomKind } from './rooms';
@@ -88,7 +89,15 @@ export type Effect =
    *  at `fee` × the usual fee and `crowd` × the usual number of guests (a sell-out brings more). */
   | { show: string; fee: number; crowd?: number }
   /** Host the season's festival for this many days: decorations in the lobby and extra customers for its places (data/seasons.ts). */
-  | { festival: number };
+  | { festival: number }
+  /** The food guide's inspector gives a verdict on the subject now, with this much added to (or taken off) its quality (data/guide.ts). */
+  | { inspect: number }
+  /** The subject's food quality changes by this much for a while. */
+  | { quality: number; days: number }
+  /** The subject loses one Brass Spoon (if it has any). */
+  | { spoons: -1 }
+  /** Lease the (vacant) subject to the celebrated chef named on the card ({chef}): a level-4 tenant (data/brands.ts). */
+  | { chef: true };
 
 export interface Outcome {
   /** Relative chance (outcomes of a choice are weighed against each other). */
@@ -132,12 +141,14 @@ export type Subject =
   | 'shop' // a shop that's trading (not a café or restaurant)
   | 'basementRoom' // a let unit or venue on a basement floor
   | 'outdoorPlace' // a terrace, plaza or rooftop place that's open for business (data/seasons.ts OUTDOOR)
-  | 'office'; // an office with tenants
+  | 'office' // an office with tenants
+  | 'guideVenue' // the café, restaurant or bar the food guide's inspector picked (only through the guide: sim/guide.ts)
+  | 'vacantFood'; // an empty restaurant unit that's open for rent (bigger ones come up more)
 
 export interface EventDef {
   id: string;
   /** Shown as a tag on the card. */
-  kind: 'Tenant drama' | 'Staff drama' | 'Guest drama' | 'City news' | 'Offer' | 'Weather' | 'Season' | 'Festival';
+  kind: 'Tenant drama' | 'Staff drama' | 'Guest drama' | 'City news' | 'Offer' | 'Weather' | 'Season' | 'Festival' | 'Food guide';
   emoji: string;
   title: string;
   subject: Subject;
@@ -269,9 +280,9 @@ export const EVENT_DEFS: EventDef[] = [
       { label: 'Post a statement and stay open', hint: 'Might blow over. Might not.',
         outcomes: [
           { chance: 0.75, dirtBelow: 40, text: 'It blew over within a day.', effects: [], delayHours: 8 },
-          { chance: 0.25, dirtBelow: 40, text: 'The story spread. Customers stayed away and the tower\'s name took a knock.', effects: [{ rep: -4 }, { customers: -0.3, on: 'subject', days: 3 }], delayHours: 8 },
+          { chance: 0.25, dirtBelow: 40, text: 'The story spread. Customers stayed away and the tower\'s name took a knock.', effects: [{ rep: -4 }, { customers: -0.3, on: 'subject', days: 3 }, { quality: -5, days: 7 }], delayHours: 8 },
           { chance: 0.3, dirtAtLeast: 40, text: 'It blew over, luckily.', effects: [], delayHours: 8 },
-          { chance: 0.7, dirtAtLeast: 40, text: 'More customers came forward. The place was dirty, and everyone knows it now.', effects: [{ rep: -6 }, { customers: -0.35, on: 'subject', days: 4 }], delayHours: 8 },
+          { chance: 0.7, dirtAtLeast: 40, text: 'More customers came forward. The place was dirty, everyone knows it now, and the food guide took note.', effects: [{ rep: -6 }, { customers: -0.35, on: 'subject', days: 4 }, { quality: -10, days: 14 }, { spoons: -1 }], delayHours: 8 },
         ] },
       { label: 'Offer the customer free meals', hint: 'Costs a little; good press, usually.', cost: 150,
         outcomes: [
@@ -764,6 +775,38 @@ export const EVENT_DEFS: EventDef[] = [
       { label: 'Lights on the front of the tower', hint: 'A smaller show for three days.', cost: 400,
         outcomes: [{ chance: 1, text: 'The lights on the front drew shoppers in from the street.', effects: [{ festival: 3 }, { visitors: 0.15, days: 3 }, { rep: 1 }] }] },
       { label: 'Sit this one out', hint: 'Free.', outcomes: [{ chance: 1, text: 'The lights went up across the city without you.', effects: [] }] },
+    ],
+  },
+
+  // ───────────── the food guide (data/guide.ts) ─────────────
+  // Never random: sim/guide.ts sends it when an inspection is due, about every week or so from ★2.
+  {
+    id: 'guideVisit', kind: 'Food guide', emoji: '🥄', title: 'The inspector is coming', subject: 'guideVenue', weight: 0,
+    text: 'Word is that an anonymous inspector from {guide} has booked a table at {place} this week. Nobody knows who they are, or which night. The kitchen is {dirt}.',
+    choices: [
+      { label: 'Let the food speak for itself', hint: 'Free. Judged on the day, as it is.',
+        outcomes: [{ chance: 1, delayHours: 30, text: 'The inspector came and went without a word. The verdict is in.', effects: [{ inspect: 0 }] }] },
+      { label: 'Deep clean and fresh flowers', hint: 'Spotless rooms help. It won\'t fix the cooking.', cost: 300,
+        outcomes: [{ chance: 1, delayHours: 30, text: 'The place sparkled when the inspector came. The verdict is in.', effects: [{ clean: 'subject' }, { inspect: 3 }] }] },
+      { label: 'Spot the inspector and send over dessert', hint: 'Some inspectors like a fuss. Some really don\'t.',
+        outcomes: [
+          { chance: 1, delayHours: 30, text: 'The kitchen spotted the inspector, who seemed charmed by the extra attention. The verdict is in.', effects: [{ inspect: 5 }] },
+          { chance: 1, delayHours: 30, text: 'The inspector realised they\'d been spotted, and the guide marked the place down for fussing. The verdict is in.', effects: [{ inspect: -8 }] },
+        ] },
+    ],
+  },
+  {
+    id: 'starChef', kind: 'Offer', emoji: '👩‍🍳', title: 'A celebrated chef', subject: 'vacantFood', min: { stars: 3 }, weight: 1.2,
+    text: '{chef}, a celebrated chef with a following across the city, is looking for a home for their next restaurant and likes the look of {place}. They\'d pay top rent, but a kitchen like theirs expects crowds, a classy tower and spotless floors.',
+    choices: [
+      { label: 'Offer a launch discount', hint: '30% off the rent for a month. They\'ll say yes.',
+        outcomes: [{ chance: 1, text: '{chef} signed on the spot. The opening night is already booked out.', effects: [{ chef: true }, { rent: -0.3, on: 'subject', days: 30 }, { rep: 2 }] }] },
+      { label: 'Ask the full rent', hint: 'Free, but they have other offers.',
+        outcomes: [
+          { chance: 11, text: '{chef} agreed to the full rent. The opening is the talk of the city.', effects: [{ chef: true }, { rep: 2 }] },
+          { chance: 9, text: '{chef} opened across town instead.', effects: [] },
+        ] },
+      { label: 'Not the right fit', hint: 'Keep the unit for someone else.', outcomes: [{ chance: 1, text: '{chef} wished you well and looked elsewhere.', effects: [] }] },
     ],
   },
 ];

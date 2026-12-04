@@ -5,6 +5,8 @@
  *  - shops, cafés and restaurants roll down a shutter and show CLOSED after hours, OPEN while trading
  *  - empty rooms show FOR LEASE, or NOT LEASING if the player has taken them off the market
  *  - sleeping homes get a few drifting "z"s when zoomed in
+ *  - shops, cafés and restaurants with a tenant (or your house brand) show its name on a fascia sign
+ *    over the shopfront, in its colours and lettering, with any Brass Spoons it holds (data/brands.ts)
  */
 import * as THREE from 'three';
 import { BALANCE } from '../data/balance';
@@ -102,6 +104,54 @@ function zTexture() {
   return t;
 }
 
+// ───────────────────────── brand signs ─────────────────────────
+const BRAND_H = 0.56;
+const PX = 128;
+const FONTS: Record<string, string> = {
+  bold: '800 {s}px system-ui, -apple-system, Segoe UI, sans-serif',
+  clean: '600 {s}px system-ui, -apple-system, Segoe UI, sans-serif',
+  serif: '600 {s}px Georgia, "Times New Roman", serif',
+  script: 'italic 600 {s}px Georgia, "Times New Roman", serif',
+};
+
+/** A fascia sign: the brand's name in its lettering and colours, at most `maxM` metres wide. Returns the texture and its width in metres. */
+function brandTexture(text: string, bg: string, fg: string, style: string, spoons: number, maxM: number): { tex: THREE.CanvasTexture; wM: number } {
+  const label = style === 'bold' ? text.toUpperCase() : text;
+  const h = Math.round(BRAND_H * PX);
+  const cv = document.createElement('canvas');
+  const c = cv.getContext('2d')!;
+  let size = Math.round(h * 0.56);
+  const spaced = style === 'serif' || style === 'bold';
+  const measure = () => {
+    c.font = FONTS[style].replace('{s}', String(size));
+    if ('letterSpacing' in c) (c as unknown as { letterSpacing: string }).letterSpacing = spaced ? `${Math.round(size * 0.06)}px` : '0px';
+    return c.measureText(label).width;
+  };
+  const spoonW = spoons ? spoons * h * 0.42 + h * 0.2 : 0;
+  const pad = h * 0.45;
+  let tw = measure();
+  const maxPx = Math.max(h * 2, maxM * PX);
+  while (tw + spoonW + pad * 2 > maxPx && size > h * 0.3) { size -= 2; tw = measure(); }
+  const wPx = Math.min(maxPx, Math.ceil(tw + spoonW + pad * 2));
+  cv.width = wPx; cv.height = h;
+  c.fillStyle = bg;
+  c.beginPath(); c.roundRect(2, 2, wPx - 4, h - 4, style === 'script' || style === 'serif' ? h * 0.08 : h * 0.18); c.fill();
+  c.strokeStyle = style === 'script' ? fg : 'rgba(255,255,255,0.3)'; c.lineWidth = style === 'script' ? 2 : 3; c.stroke();
+  measure(); // the resize reset the context
+  c.fillStyle = fg;
+  c.textAlign = 'left'; c.textBaseline = 'middle';
+  const x0 = (wPx - tw - spoonW) / 2;
+  c.fillText(label, x0, h * 0.54);
+  if (spoons) {
+    c.font = `${Math.round(h * 0.42)}px system-ui, sans-serif`;
+    c.fillText('🥄'.repeat(spoons), x0 + tw + h * 0.2, h * 0.54);
+  }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return { tex, wM: wPx / PX };
+}
+
 const tmpM = new THREE.Matrix4();
 const tmpV = new THREE.Vector3();
 const tmpS = new THREE.Vector3();
@@ -116,6 +166,9 @@ export class RoomFx {
   private shutterNow = new Map<number, number>();
   private venues: { r: Room; target: number }[] = [];
   private sleepers: Room[] = [];
+  /** One sign per branded venue, redrawn only when its name, look or spoons change. */
+  private brandSigns = new Map<number, { key: string; mesh: THREE.Mesh; wM: number }>();
+  private plane = new THREE.PlaneGeometry(1, 1);
 
   constructor(parent: THREE.Object3D) {
     parent.add(this.group);
@@ -163,8 +216,10 @@ export class RoomFx {
     const bySign = new Map<Sign, Room[]>();
     this.venues = [];
     this.sleepers = [];
+    const branded = new Set<number>();
     for (const { r, mood } of list) {
       if (mood.sign) { const a = bySign.get(mood.sign) ?? []; a.push(r); bySign.set(mood.sign, a); }
+      if (r.brand && r.status !== 'vacant' && isVenue(r.kind)) { this.brandSign(r); branded.add(r.id); }
       if (isVenue(r.kind)) this.venues.push({ r, target: mood.shutter });
       if (mood.sleeping) this.sleepers.push(r);
     }
@@ -174,16 +229,41 @@ export class RoomFx {
       this.signs.set(k, mesh);
       const w = SIGNS[k].w;
       rooms.forEach((r, i) => {
-        tmpM.compose(tmpV.set((r.x + r.w / 2) * T, r.level * F + ROOM_H - 0.45, 0.07), tmpQ.identity(), tmpS.set(w, SIGN_H, 1));
+        if (branded.has(r.id)) {
+          // under the brand's fascia: a smaller OPEN / CLOSED tag by the door
+          const sc = 0.7;
+          tmpM.compose(tmpV.set((r.x + r.w) * T - (w * sc) / 2 - 0.3, r.level * F + ROOM_H - 1.02, 0.07), tmpQ.identity(), tmpS.set(w * sc, SIGN_H * sc, 1));
+        } else tmpM.compose(tmpV.set((r.x + r.w / 2) * T, r.level * F + ROOM_H - 0.45, 0.07), tmpQ.identity(), tmpS.set(w, SIGN_H, 1));
         mesh.setMatrixAt(i, tmpM);
       });
       mesh.count = rooms.length;
       mesh.instanceMatrix.needsUpdate = true;
     }
+    // signs of tenants who left, or rooms that are gone
+    for (const [id, s] of this.brandSigns) if (!branded.has(id)) { this.group.remove(s.mesh); (s.mesh.material as THREE.MeshBasicMaterial).map?.dispose(); (s.mesh.material as THREE.Material).dispose(); this.brandSigns.delete(id); }
     // forget shutters of rooms that are gone
     const ids = new Set(this.venues.map((v) => v.r.id));
     for (const id of this.shutterNow.keys()) if (!ids.has(id)) this.shutterNow.delete(id);
     for (const v of this.venues) if (!this.shutterNow.has(v.r.id)) this.shutterNow.set(v.r.id, v.target);
+  }
+
+  /** Make (or move) a venue's brand fascia over its shopfront. */
+  private brandSign(r: Room) {
+    const b = r.brand!;
+    const maxM = r.w * T - 0.5;
+    const key = `${b.name}|${b.bg}|${b.fg}|${b.style}|${b.spoons ?? 0}|${maxM}`;
+    let s = this.brandSigns.get(r.id);
+    if (!s || s.key !== key) {
+      if (s) { this.group.remove(s.mesh); (s.mesh.material as THREE.MeshBasicMaterial).map?.dispose(); (s.mesh.material as THREE.Material).dispose(); }
+      const { tex, wM } = brandTexture(b.name, b.bg, b.fg, b.style, b.spoons ?? 0, maxM);
+      const mesh = new THREE.Mesh(this.plane, new THREE.MeshBasicMaterial({ map: tex, transparent: true, toneMapped: false, depthWrite: false }));
+      mesh.renderOrder = 3; mesh.frustumCulled = false;
+      this.group.add(mesh);
+      s = { key, mesh, wM };
+      this.brandSigns.set(r.id, s);
+    }
+    s.mesh.position.set((r.x + r.w / 2) * T, r.level * F + ROOM_H - 0.36, 0.08);
+    s.mesh.scale.set(s.wM, BRAND_H, 1);
   }
 
   /** Per frame: roll shutters, float the z's. `dt` is real seconds, `t` an animation clock. */

@@ -34,6 +34,7 @@ import * as functions from '../sim/functions';
 import { LobbySection } from './LobbyView';
 import { PetFloorSection } from './PetsView';
 import { isPetSpot } from '../data/rooms';
+import { BrandSection, CarParkSection } from './VenueView';
 
 const fmtH = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -79,13 +80,14 @@ function RoomView({ w, r }: { w: World; r: Room }) {
     <>
       <div class="insp-head">
         <div>
-          <div class="insp-title">{def.name}</div>
-          <div class="insp-sub">{levelName(r.level)} · {r.w * BALANCE.TILE_M} m wide</div>
+          <div class="insp-title">{r.brand ? r.brand.name : def.name}</div>
+          <div class="insp-sub">{r.brand ? `${def.name} · ` : ''}{levelName(r.level)} · {r.w * BALANCE.TILE_M} m wide</div>
         </div>
         <span class={`pill ${status.c}`}>{status.t}</span>
       </div>
       {blocked && <div class="callout bad">No route from the street. Connect this floor to the lobby with stairs or a lift.</div>}
       <CrisisCallout w={w} r={r} />
+      <BrandSection w={w} r={r} />
       <BusinessSection w={w} r={r} />
       {run && <RunTabs w={w} r={r} />}
       {(tenant || (venue && !isOperated(r.kind))) && !run && (
@@ -121,6 +123,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {(r.kind === 'maintenance' || r.kind === 'security' || r.kind === 'securityHq' || r.kind === 'medicalBay') && <CrewRoomSection w={w} r={r} />}
       {isPlant(r.kind) && <PlantSection w={w} r={r} />}
       {r.kind === 'binStore' && <WasteSection w={w} />}
+      {r.kind === 'carPark' && <CarParkSection w={w} />}
       {r.kind === 'generator' && <GeneratorSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">

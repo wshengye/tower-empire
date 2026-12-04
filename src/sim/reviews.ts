@@ -25,13 +25,17 @@ import * as units from './units';
 import * as lobby from './lobby';
 import * as pets from './pets';
 import { PETS } from '../data/pets';
+import { GUIDE } from '../data/guide';
+import * as brands from './brands';
+import * as guide from './guide';
 
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const rand = (w: World, [a, b]: [number, number]) => w.rng.range(a, b);
-const name = (r: Room) => ROOMS[r.kind].name;
+/** The name on the sign (a tenant's brand, or your house brand), or the kind of room. */
+const name = (r: Room) => r.brand?.name ?? ROOMS[r.kind].name;
 /** "the ground floor", "3F", "B1". */
 const floorText = (l: number) => (l === 0 ? 'the ground floor' : levelName(l));
-const at = (r: Room) => `the ${name(r)} on ${floorText(r.level)}`;
+const at = (r: Room) => (r.brand ? `${r.brand.name} on ${floorText(r.level)}` : `the ${name(r)} on ${floorText(r.level)}`);
 const spot = (r: Room) => ({ level: r.level, x: r.x + r.w / 2 });
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Lower-case the first letter, unless it starts with "I" (as in "I waited…"). */
@@ -335,11 +339,16 @@ export function onVenueDone(w: World, r: Room) {
     else if (skill <= 2.2) note(w, 'venues', q, '🙄 Slow service', verdict('slowService', who), spot(r));
     else note(w, 'venues', q, '', verdict('decent', who), spot(r));
   } else {
-    const q = REVIEWS.LEASED_BASE + units.installed(r).length * 6 + (r.sat - 60) * 0.3;
+    // a leased place: how happy the tenant is, its fit-out, and its food (or, for a shop, how posh it is)
+    let q = REVIEWS.LEASED_BASE + units.installed(r).length * 6 + (r.sat - 60) * 0.3;
+    if (brands.isFood(r.kind)) q = 0.4 * q + 0.6 * guide.quality(w, r);
+    else if (r.brand?.level) q += (r.brand.level - 2) * 6;
     if (q >= 78) note(w, 'venues', q, '😋 Loved it', verdict('leasedGreat'), spot(r));
     else if (q < 55) note(w, 'venues', q, '😐 Meh', verdict('leasedMeh'), spot(r));
     else note(w, 'venues', q, '', verdict('leasedOk'), spot(r));
   }
+  const spoons = guide.spoonsOf(r);
+  if (spoons) note(w, 'venues', 84 + spoons * 5, `${GUIDE.ICON} ${guide.spoonWord(spoons)}`, GUIDE.CRITIC_NOTE.replace('{name}', name(r)).replace('{n}', String(spoons)).replace('{spoons}', spoons === 1 ? GUIDE.SPOON : `${GUIDE.SPOON}s`), spot(r));
   c.stops?.push({ place: at(r), verb: o.verb, items: listText(o.items), price: priceText(o.total), verdict: verdictText, line: c.notes[c.notes.length - 1].line });
 }
 

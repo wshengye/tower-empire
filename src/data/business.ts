@@ -360,6 +360,119 @@ export const BUSINESS: Partial<Record<RoomKind, BusinessDef>> = {
     ],
     utilities: 50, supplies: 0.02,
   },
+  // the venue round: more food and shops
+  dimSum: {
+    menu: [
+      { id: 'basket', name: 'Steamer basket', cost: 1.6, price: 6.5, pop: 0.8 },
+      { id: 'buns', name: 'Char siu buns', cost: 1.2, price: 5.5, pop: 0.45 },
+      { id: 'congee', name: 'Congee', cost: 1.5, price: 8, pop: 0.2 },
+      { id: 'tea', name: 'Pot of tea', cost: 0.5, price: 4, pop: 0.6 },
+    ],
+    roles: [
+      { id: 'chef', name: 'Dim sum chef', wage: 22, rate: 8, min: 1, max: 3 },
+      { id: 'server', name: 'Trolley server', wage: 15, rate: 0, min: 0, max: 3, speedBonus: 0.15 },
+    ],
+    utilities: 70, supplies: 0.04,
+  },
+  thaiKitchen: {
+    menu: [
+      { id: 'curry', name: 'Green curry', cost: 4, price: 15, pop: 0.45 },
+      { id: 'padthai', name: 'Pad thai', cost: 3.2, price: 13, pop: 0.45 },
+      { id: 'soup', name: 'Tom yum soup', cost: 2.5, price: 9, pop: 0.25 },
+      { id: 'icedtea', name: 'Thai iced tea', cost: 0.8, price: 4.5, pop: 0.4 },
+    ],
+    roles: [
+      { id: 'chef', name: 'Wok chef', wage: 20, rate: 9, min: 1, max: 3 },
+      { id: 'server', name: 'Server', wage: 15, rate: 0, min: 0, max: 2, priceBonus: 0.05 },
+    ],
+    utilities: 60, supplies: 0.04,
+  },
+  taqueria: {
+    menu: [
+      { id: 'tacos', name: 'Three tacos', cost: 2.6, price: 10, pop: 0.6 },
+      { id: 'burrito', name: 'Burrito', cost: 3, price: 11, pop: 0.35 },
+      { id: 'nachos', name: 'Nachos', cost: 1.8, price: 7, pop: 0.25 },
+      { id: 'agua', name: 'Agua fresca', cost: 0.6, price: 3.5, pop: 0.4 },
+    ],
+    roles: [
+      { id: 'cook', name: 'Taquero', wage: 16, rate: 14, min: 1, max: 3 },
+    ],
+    utilities: 30, supplies: 0.05,
+  },
+  dessertParlour: {
+    menu: [
+      { id: 'gelato', name: 'Two scoops', cost: 0.9, price: 5.5, pop: 0.6 },
+      { id: 'cake', name: 'Slice of cake', cost: 1.5, price: 7, pop: 0.35 },
+      { id: 'sundae', name: 'Sundae', cost: 2.2, price: 9.5, pop: 0.2 },
+      { id: 'coffee', name: 'Coffee', cost: 0.6, price: 3.5, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'server', name: 'Server', wage: 15, rate: 14, min: 1, max: 2 },
+    ],
+    utilities: 20, supplies: 0.05,
+  },
+  sportsStore: {
+    menu: [
+      { id: 'trainers', name: 'Trainers', cost: 55, price: 110, pop: 0.12 },
+      { id: 'jersey', name: 'Team jersey', cost: 28, price: 70, pop: 0.1 },
+      { id: 'kit', name: 'Gym kit', cost: 12, price: 35, pop: 0.2 },
+      { id: 'balls', name: 'Balls and bottles', cost: 4, price: 15, pop: 0.25 },
+    ],
+    roles: [
+      { id: 'sales', name: 'Sales assistant', wage: 15, rate: 9, min: 1, max: 3 },
+    ],
+    utilities: 25, supplies: 0.03,
+  },
+  toyStore: {
+    menu: [
+      { id: 'small', name: 'Pocket-money toy', cost: 3, price: 9, pop: 0.4 },
+      { id: 'boxed', name: 'Boxed set', cost: 16, price: 40, pop: 0.18 },
+      { id: 'plush', name: 'Teddy bear', cost: 7, price: 22, pop: 0.15 },
+      { id: 'big', name: 'Big birthday present', cost: 45, price: 110, pop: 0.04 },
+    ],
+    roles: [
+      { id: 'sales', name: 'Shop assistant', wage: 15, rate: 10, min: 1, max: 3 },
+    ],
+    utilities: 18, supplies: 0.04,
+  },
+  jewellery: {
+    menu: [
+      { id: 'earrings', name: 'Earrings', cost: 60, price: 180, pop: 0.18 },
+      { id: 'necklace', name: 'Necklace', cost: 160, price: 420, pop: 0.08 },
+      { id: 'ring', name: 'Ring', cost: 400, price: 1_100, pop: 0.04 },
+      { id: 'repair', name: 'Repair or resize', cost: 8, price: 45, pop: 0.12 },
+    ],
+    roles: [
+      { id: 'jeweller', name: 'Jeweller', wage: 26, rate: 4, min: 1, max: 2 },
+      { id: 'security', name: 'Door guard', wage: 18, rate: 0, min: 0, max: 1, priceBonus: 0.06 },
+    ],
+    utilities: 25, supplies: 0.02,
+  },
+  beautyStore: {
+    menu: [
+      { id: 'lipstick', name: 'Lipstick', cost: 6, price: 22, pop: 0.3 },
+      { id: 'skincare', name: 'Skincare set', cost: 18, price: 55, pop: 0.18 },
+      { id: 'perfume', name: 'Perfume', cost: 30, price: 85, pop: 0.08 },
+      { id: 'makeover', name: 'Makeover', cost: 4, price: 40, pop: 0.06 },
+    ],
+    roles: [
+      { id: 'advisor', name: 'Beauty advisor', wage: 17, rate: 8, min: 1, max: 3 },
+    ],
+    utilities: 20, supplies: 0.03,
+  },
+  departmentStore: {
+    menu: [
+      { id: 'fashion', name: 'Fashion', cost: 30, price: 75, pop: 0.25 },
+      { id: 'beauty', name: 'Perfume and beauty', cost: 20, price: 55, pop: 0.18 },
+      { id: 'home', name: 'Homewares', cost: 18, price: 45, pop: 0.15 },
+      { id: 'gift', name: 'Gifts and stationery', cost: 5, price: 15, pop: 0.3 },
+    ],
+    roles: [
+      { id: 'sales', name: 'Sales assistant', wage: 16, rate: 10, min: 3, max: 10 },
+      { id: 'cashier', name: 'Cashier', wage: 15, rate: 0, min: 0, max: 3, speedBonus: 0.2 },
+    ],
+    utilities: 160, supplies: 0.03,
+  },
   // Milestone 9: pets
   petShop: {
     menu: [

@@ -165,15 +165,15 @@ describe('critics', () => {
   });
 
   it('a business columnist marks slow lifts down harder than a design columnist', () => {
-    const slow = (id: string) => {
-      const w = tower({ seed: 21 });
+    const slow = (id: string, seed: number) => {
+      const w = tower({ seed });
       for (const t of w.transports.values()) if (t.kind === 'liftStd') w.setCars(t.id, 1);
       return review(w, id)!;
     };
-    const ledger = slow('ledger'), vertical = slow('vertical');
     const access = (a: Article) => a.parts.access ?? 100;
-    // same lifts, but the impatient critic complains sooner
-    expect(access(ledger)).toBeLessThanOrEqual(access(vertical) + 5);
+    // same lifts, but the impatient critic complains sooner (averaged over a few towers: each visit's trips differ)
+    const avg = (id: string) => [21, 22, 23, 24].reduce((t, seed) => t + access(slow(id, seed)), 0) / 4;
+    expect(avg('ledger')).toBeLessThanOrEqual(avg('vertical') + 5);
     expect(CRITICS.find((c) => c.id === 'ledger')!.weights.access).toBeGreaterThan(CRITICS.find((c) => c.id === 'vertical')!.weights.access);
   });
 });

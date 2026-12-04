@@ -108,7 +108,8 @@ describe('emergencies', () => {
     const office = w.roomAt(1, 32)!;
     expect(emergencies.crewOut(w, office.id)).toBe(CREWS.security.size);
     for (let t = 0; t < 3 * HOUR && c.arrivedT === undefined; t += 2) w.advance(2);
-    expect((c.arrivedT! - c.start) / MIN).toBeLessThan(15);
+    // the brigade drives 8–14 min and then comes up from the street; your own team is on the floor already
+    expect((c.arrivedT! - c.start) / MIN).toBeLessThan(16);
     playOut(w);
     expect(w.incidents.crises.length).toBe(0);
   });

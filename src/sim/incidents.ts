@@ -24,6 +24,9 @@ import * as functions from './functions';
 import * as security from './security';
 import * as seasons from './seasons';
 import { SEASONS } from '../data/seasons';
+import { GUIDE } from '../data/guide';
+import * as brands from './brands';
+import * as guide from './guide';
 
 export function freshState(w: World): IncidentState {
   return { nextT: w.t + EVENTS.FIRST_DAYS * DAY, mods: [], followUps: [], recent: [], crisisT: w.t + EMERGENCY.FIRST_DAYS * DAY, crises: [] };
@@ -74,7 +77,7 @@ export function closedNow(w: World, r: Room): boolean {
 }
 
 // ───────────────────────── picking an event ─────────────────────────
-const DINING = new Set(['restaurant', 'fineDining', 'foodCourt', 'bar', 'rooftopBar', 'noodleBar', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'curryHouse']);
+const DINING = new Set(['restaurant', 'fineDining', 'foodCourt', 'bar', 'rooftopBar', 'noodleBar', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'curryHouse', 'dimSum', 'thaiKitchen']);
 
 export function weighted<T>(w: World, items: { v: T; wt: number }[]): T | null {
   const total = items.reduce((t, i) => t + i.wt, 0);
@@ -137,6 +140,8 @@ function findSubject(w: World, s: Subject): { room?: Room; other?: Room } | null
       return {};
     case 'fnRoomFree': return pick(rooms.filter((r) => (r.kind === 'conferenceRoom' || r.kind === 'ballroom') && !r.closed && !r.noAccess && freeWeekdays(w, r, 3).length >= 3).map((r) => ({ v: r, wt: 1 })));
     case 'arenaFree': return pick(rooms.filter((r) => r.kind === 'skyArena' && !r.noAccess && freeDays(w, r, [4, 5], 1).length).map((r) => ({ v: r, wt: 1 })));
+    case 'guideVenue': { const r = guide.pick(w); return r ? { room: r } : null; }
+    case 'vacantFood': return pick(rooms.filter((r) => brands.isFood(r.kind) && r.status === 'vacant' && r.mode !== 'run' && !r.closed && !r.noAccess && r.w >= 5).map((r) => ({ v: r, wt: r.w })));
     case 'expoFree': return pick(rooms.filter((r) => r.kind === 'expoHall' && !r.noAccess && freeDays(w, r, [0, 1, 2, 3, 4, 5, 6], 2).length >= 2).map((r) => ({ v: r, wt: 1 })));
   }
 }
@@ -190,7 +195,7 @@ function who(r?: Room): string {
 export function place(r?: Room): string {
   if (!r) return 'the tower';
   if (r.kind === 'lobby') return 'the lobby';
-  return `the ${ROOMS[r.kind].name} on ${levelName(r.level)}`;
+  return brands.placeName(r);
 }
 function dirtWord(d: number): string {
   return d < 10 ? 'spotless' : d < 30 ? 'fairly clean' : d < 55 ? 'a bit grubby' : 'filthy';
@@ -201,7 +206,8 @@ function fill(text: string, w: World, subject?: Room, other?: Room): string {
     .replace(/\{Who\}/g, cap(who(subject))).replace(/\{who\}/g, who(subject))
     .replace(/\{Place\}/g, cap(place(subject))).replace(/\{place\}/g, place(subject))
     .replace(/\{Other\}/g, cap(place(other))).replace(/\{other\}/g, place(other))
-    .replace(/\{dirt\}/g, dirtWord(d));
+    .replace(/\{dirt\}/g, dirtWord(d))
+    .replace(/\{chef\}/g, guide.chefFor(w, subject)).replace(/\{guide\}/g, GUIDE.NAME);
 }
 
 // ───────────────────────── the flow ─────────────────────────
@@ -221,6 +227,8 @@ export function hourly(w: World) {
 /** Start an event now (or a particular one, for testing). Returns false if nothing fits the tower. */
 export function start(w: World, only?: string): boolean {
   const s = w.incidents;
+  // the food guide's inspector takes the next event slot when a visit is due
+  if (!only && guide.due(w) && start(w, 'guideVisit')) { guide.scheduled(w); return true; }
   const options: { v: { def: EventDef; room?: Room; other?: Room }; wt: number }[] = [];
   for (const def of EVENT_DEFS) {
     if (only ? def.id !== only : s.recent.includes(def.id)) continue;
@@ -229,7 +237,8 @@ export function start(w: World, only?: string): boolean {
     if (!meetsMin(w, def)) continue;
     if (def.crime && !progress.has(w, 'theft')) continue; // thefts from ★3
     const subj = findSubject(w, def.subject);
-    if (subj) options.push({ v: { def, ...subj }, wt: def.crime ? def.weight * security.crimeMul(w) : def.weight });
+    // a card asked for by name (the food guide's visit, a test) comes up even if it never comes up at random
+    if (subj) options.push({ v: { def, ...subj }, wt: only ? 1 : def.crime ? def.weight * security.crimeMul(w) : def.weight });
   }
   const got = weighted(w, options);
   if (!got) { s.nextT = w.t + DAY; return false; }
@@ -312,8 +321,9 @@ function followUp(w: World, f: { id: string; choice: number; outcome: number; su
   const subject = f.subject !== undefined ? w.rooms.get(f.subject) : undefined;
   const other = f.other !== undefined ? w.rooms.get(f.other) : undefined;
   const lines = apply(w, def, o, f.scale, subject, other);
-  const bad = o.effects.some((e) => ('money' in e && e.money < 0) || ('rep' in e && e.rep < 0) || ('sat' in e && e.sat < 0) || 'leave' in e || 'quit' in e);
-  const good = o.effects.some((e) => ('money' in e && e.money > 0) || ('rep' in e && e.rep > 0) || ('sat' in e && e.sat > 0));
+  const verdict = lastVerdict;
+  const bad = verdict < 0 || o.effects.some((e) => ('money' in e && e.money < 0) || ('rep' in e && e.rep < 0) || ('sat' in e && e.sat < 0) || 'leave' in e || 'quit' in e);
+  const good = verdict > 0 || o.effects.some((e) => ('money' in e && e.money > 0) || ('rep' in e && e.rep > 0) || ('sat' in e && e.sat > 0));
   w.notify(bad ? 'warn' : good ? 'good' : 'info', `${def.emoji} ${def.title}: ${fill(o.text, w, subject, other)}${lines.length ? ` (${lines.join(', ')})` : ''}`,
     subject ? { roomId: subject.id, focus: { level: subject.level, x: subject.x + subject.w / 2 } } : {});
 }
@@ -341,9 +351,13 @@ const signed = (v: number, unit = '') => `${v >= 0 ? '+' : '−'}${Math.abs(v)}$
 const pct = (v: number) => `${v >= 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100)}%`;
 const daysText = (d: number) => `${d} day${d === 1 ? '' : 's'}`;
 
+/** The last food-guide verdict an outcome gave (+ a spoon won, − one lost), so the follow-up message is coloured to match. */
+let lastVerdict = 0;
+
 /** Apply an outcome's effects; returns a short line for each, for the result card. */
 function apply(w: World, def: EventDef, o: Outcome, scale: number, subject?: Room, other?: Room): string[] {
   const lines: string[] = [];
+  lastVerdict = 0;
   const label = def.title;
   const mod = (m: Omit<Mod, 'label'>) => w.incidents.mods.push({ ...m, label });
   for (const e of o.effects as Effect[]) {
@@ -442,10 +456,33 @@ function apply(w: World, def: EventDef, o: Outcome, scale: number, subject?: Roo
       const f = def.festival ? SEASONS[def.festival].festival : seasons.season(w).festival;
       seasons.startFestival(w, e.festival);
       lines.push(`${f.name}: decorations up and festival crowds for ${daysText(e.festival)}`);
+    } else if ('inspect' in e) {
+      if (!subject) continue;
+      const v = guide.inspect(w, subject, e.inspect);
+      lastVerdict = v.delta;
+      lines.push(...v.lines);
+    } else if ('quality' in e) {
+      if (!subject) continue;
+      mod({ kind: 'quality', value: e.quality, until: w.t + e.days * DAY, roomId: subject.id });
+      lines.push(`Food quality ${signed(e.quality)} for ${daysText(e.days)} (${place(subject)})`);
+    } else if ('spoons' in e) {
+      if (!subject) continue;
+      const line = guide.loseSpoon(w, subject);
+      if (line) { lines.push(line); lastVerdict = -1; }
+    } else if ('chef' in e) {
+      if (!subject || subject.status !== 'vacant') continue;
+      const chef = guide.chefFor(w, subject);
+      subject.status = 'occupied'; subject.lowDays = 0; subject.tripScore = 80; subject.waitAvg = undefined; subject.travelOver = undefined;
+      subject.customersToday = 0; subject.customersYesterday = 0;
+      brands.onLease(w, subject, 4, chef, true);
+      subject.sat = economy.computeSat(w, subject).total;
+      w.stateVersion++; w.version++;
+      lines.push(`${chef} opened ${subject.brand?.name ?? 'a restaurant'} on ${levelName(subject.level)}`);
     } else if ('lease' in e) {
       if (!subject || subject.status !== 'vacant') continue;
       subject.status = 'occupied'; subject.lowDays = 0; subject.tripScore = 80; subject.waitAvg = undefined; subject.travelOver = undefined;
       subject.tenant = units.pickTenant(w, subject)?.id;
+      brands.onLease(w, subject, undefined, undefined, true);
       people.createOccupants(w, subject);
       subject.sat = economy.computeSat(w, subject).total;
       lines.push(`${cap(place(subject))} is let`);

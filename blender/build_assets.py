@@ -188,6 +188,17 @@ ASSETS = {
     "pet_shop":        A("rooms_pets.pet_shop", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "vet":             A("rooms_pets.vet", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "pet_groomer":     A("rooms_pets.pet_groomer", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    # Venues update 2: more restaurants and shops (rooms_venues2.py)
+    "dim_sum":          A("rooms_venues2.dim_sum", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "thai_kitchen":     A("rooms_venues2.thai_kitchen", "room", 15000, (10, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "taqueria":         A("rooms_venues2.taqueria", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "dessert_parlour":  A("rooms_venues2.dessert_parlour", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "sports_store":     A("rooms_venues2.sports_store", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "toy_store":        A("rooms_venues2.toy_store", "room", 15000, (10, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "jewellery":        A("rooms_venues2.jewellery", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "beauty_store":     A("rooms_venues2.beauty_store", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "department_store": A("rooms_venues2.department_store", "room", 18000, (32, 3.7, 8), thumb=True,
+                          cam=dict(XWIDE_CAM, az=18)),
     # tileable segments
     "lobby_segment":     A("rooms.lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                            cam=SEG_CAM),

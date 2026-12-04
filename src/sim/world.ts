@@ -30,6 +30,9 @@ import * as seasons from './seasons';
 import * as visitors from './visitors';
 import * as lobby from './lobby';
 import * as pets from './pets';
+import * as parking from './parking';
+import * as guide from './guide';
+import * as brands from './brands';
 import type { SeasonState } from './seasons';
 import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
@@ -145,6 +148,10 @@ export interface SaveData {
   lobby?: lobby.LobbyState;
   /** The Pet-Friendly Certificate and pet floors (absent: none yet). */
   pets?: pets.PetState;
+  /** The parking fee (absent = the fair fee, and on saves from before parking fees). */
+  parking?: Partial<parking.ParkingState>;
+  /** The food guide (absent on saves from before it). */
+  guide?: Partial<guide.GuideState>;
 }
 
 export class World {
@@ -262,6 +269,10 @@ export class World {
   lobby: lobby.LobbyState = lobby.fresh();
   /** The Pet-Friendly Certificate, pet floors, mess and complaints (sim/pets.ts). */
   pets: pets.PetState = pets.fresh();
+  /** The hourly parking fee and how it went today and yesterday (sim/parking.ts). */
+  parking: parking.ParkingState = parking.fresh();
+  /** The Brass Spoon Guide: when the next inspector is due, and past verdicts (sim/guide.ts). */
+  guide: guide.GuideState = guide.fresh();
   /** Guests in line at each Front Desk (runtime). */
   deskLines = new Map<number, hotels.DeskLine>();
   private listeners: Listener[] = [];
@@ -1079,7 +1090,7 @@ export class World {
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); seasons.hourly(this); visitors.hourly(this); pets.hourly(this); }
+      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); seasons.hourly(this); visitors.hourly(this); pets.hourly(this); guide.hourly(this); }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -1144,6 +1155,8 @@ export class World {
       ...(this.lot.x0 !== 0 || this.lot.x1 !== BALANCE.LOT_TILES ? { lot: [this.lot.x0, this.lot.x1] as [number, number] } : {}),
       ...(this.lobby.style !== 'standard' || this.lobby.features.length ? { lobby: { style: this.lobby.style, features: this.lobby.features.slice() } } : {}),
       ...(pets.isDefault(this.pets) ? {} : { pets: pets.fromSave(this.pets) }),
+      ...(parking.isDefault(this.parking) ? {} : { parking: parking.fromSave(this.parking) }),
+      ...(guide.isDefault(this.guide) ? {} : { guide: guide.fromSave(this.guide) }),
       ...(this.sandbox ? { sandbox: true } : {}),
     };
   }
@@ -1156,6 +1169,8 @@ export class World {
     if (d.lot) w.lot = { x0: d.lot[0], x1: d.lot[1] };
     w.lobby = lobby.fromSave(d.lobby);
     w.pets = pets.fromSave(d.pets);
+    w.parking = parking.fromSave(d.parking);
+    w.guide = guide.fromSave(d.guide);
     for (const [l, x0, x1, g0, g1] of d.strips) { w.strips.set(l, g0 !== undefined && g1 !== undefined ? { x0, x1, gap: [g0, g1] } : { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
     for (const r of d.rooms) {
       const room: Room = { ...r, inside: 0, parked: 0 };
@@ -1199,6 +1214,8 @@ export class World {
     } else progress.migrate(w);
     // towers from before seasons: goals for the season they're in (from ★2)
     if (!d.season) seasons.setGoals(w);
+    // shops and restaurants from before brands: their tenants get one
+    brands.migrate(w);
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
     w.resync();

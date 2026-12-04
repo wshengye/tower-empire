@@ -91,7 +91,17 @@ export type RoomKind =
   | 'dogRun'
   | 'petShop'
   | 'vet'
-  | 'groomer';
+  | 'groomer'
+  // the venue round: more kinds of food and shops (tenants bring their own brands: data/brands.ts)
+  | 'dimSum'
+  | 'thaiKitchen'
+  | 'taqueria'
+  | 'dessertParlour'
+  | 'sportsStore'
+  | 'toyStore'
+  | 'jewellery'
+  | 'beautyStore'
+  | 'departmentStore';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
 
@@ -135,7 +145,7 @@ export interface RoomDef {
   rentPerCustomer?: number;
   /** Workers (office), max residents (homes), max guests (hotel rooms), seats/customers (venues), bays (car park), cleaners (janitor's room). */
   capacity: number;
-  /** Car park and metro: what you earn per car or passenger. */
+  /** Metro: what you earn per passenger. (Car parks charge by the hour: see data/parking.ts.) */
   spend?: number;
   /** Venues: opening hours, and minutes a visit lasts. */
   hours?: [number, number];
@@ -318,6 +328,35 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     cost: 4_500, upkeep: 5, rent: 90, rentPerCustomer: 1.4, capacity: 11, hours: [16, 24], stayMinutes: 60,
     targetCustomers: 40, noise: 16, noiseSensitivity: 0, draw: 2.2, color: '#8c5e3c',
   },
+  // ── the venue round: more kinds of food ──
+  dimSum: {
+    kind: 'dimSum', name: 'Dim Sum House', group: 'Restaurants',
+    blurb: 'Steamer baskets on trolleys, round tables and endless tea. Busy from brunch to dinner, and families come in groups.',
+    category: 'food', asset: 'dim_sum', tiles: 6, unlockStar: 3, floorRule: 'commercial',
+    cost: 4_400, upkeep: 5, rent: 85, rentPerCustomer: 1.4, capacity: 14, hours: [8, 22], stayMinutes: 50,
+    targetCustomers: 45, noise: 11, noiseSensitivity: 0, draw: 2.2, color: '#c0392b',
+  },
+  thaiKitchen: {
+    kind: 'thaiKitchen', name: 'Thai Kitchen', group: 'Restaurants',
+    blurb: 'Curries, noodles and a wok station with real flames. Good value at lunch, lively at dinner.',
+    category: 'food', asset: 'thai_kitchen', tiles: 5, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_900, upkeep: 4, rent: 75, rentPerCustomer: 1.3, capacity: 12, hours: [11, 22.5], stayMinutes: 45,
+    targetCustomers: 42, noise: 9, noiseSensitivity: 0, draw: 1.9, color: '#2a9d8f',
+  },
+  taqueria: {
+    kind: 'taqueria', name: 'Taqueria', group: 'Quick bites',
+    blurb: 'Tacos and burritos from the counter, a salsa bar and window stools. Cheap, quick and open late.',
+    category: 'food', asset: 'taqueria', tiles: 4, unlockStar: 1, floorRule: 'commercial',
+    cost: 2_600, upkeep: 3, rent: 55, rentPerCustomer: 0.9, capacity: 9, hours: [11, 23], stayMinutes: 20,
+    targetCustomers: 50, noise: 9, noiseSensitivity: 0, draw: 1.6, color: '#f4a261',
+  },
+  dessertParlour: {
+    kind: 'dessertParlour', name: 'Dessert Parlour', group: 'Quick bites',
+    blurb: 'Gelato, cakes under glass domes and sundaes. Quiet at lunch, packed on warm evenings and weekends.',
+    category: 'food', asset: 'dessert_parlour', tiles: 3, unlockStar: 2, floorRule: 'commercial',
+    cost: 2_100, upkeep: 3, rent: 40, rentPerCustomer: 0.8, capacity: 6, hours: [12, 22.5], stayMinutes: 20,
+    targetCustomers: 38, noise: 5, noiseSensitivity: 0, draw: 1.7, color: '#f7a8c4',
+  },
   // ── more retail ──
   convenience: {
     kind: 'convenience', name: 'Convenience Store', blurb: 'Snacks, drinks and basics from 7am to 10pm. Residents pop in all day.',
@@ -354,6 +393,42 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'retail', asset: 'supermarket', tiles: 12, unlockStar: 3, floorRule: 'commercial',
     cost: 12_000, upkeep: 14, rent: 210, rentPerCustomer: 0.5, capacity: 24, hours: [7, 23], stayMinutes: 25,
     targetCustomers: 140, noise: 6, noiseSensitivity: 0, draw: 2, color: '#2f9e44',
+  },
+  // ── the venue round: more kinds of shops ──
+  sportsStore: {
+    kind: 'sportsStore', name: 'Sports Store',
+    blurb: 'Trainers, jerseys, bikes and a treadmill to try. Busy at weekends and when the season changes.',
+    category: 'retail', asset: 'sports_store', tiles: 6, unlockStar: 3, floorRule: 'commercial',
+    cost: 5_200, upkeep: 5, rent: 95, rentPerCustomer: 1.6, capacity: 10, hours: [10, 21], stayMinutes: 25,
+    targetCustomers: 32, noise: 4, noiseSensitivity: 0, draw: 1.8, color: '#ef476f',
+  },
+  toyStore: {
+    kind: 'toyStore', name: 'Toy Store',
+    blurb: 'Shelves of toys, a giant teddy and a train set to play with. Families can\'t walk past it.',
+    category: 'retail', asset: 'toy_store', tiles: 5, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_600, upkeep: 4, rent: 70, rentPerCustomer: 1.2, capacity: 10, hours: [10, 20], stayMinutes: 20,
+    targetCustomers: 32, noise: 6, noiseSensitivity: 0, draw: 1.6, color: '#ffd166',
+  },
+  jewellery: {
+    kind: 'jewellery', name: 'Jewellery Store',
+    blurb: 'Glass cases, velvet and a sparkle. A handful of customers a day, and each spends a fortune.',
+    category: 'retail', asset: 'jewellery', tiles: 3, unlockStar: 4, floorRule: 'commercial',
+    cost: 6_500, upkeep: 5, rent: 120, rentPerCustomer: 4, capacity: 5, hours: [10, 20], stayMinutes: 20,
+    targetCustomers: 14, noise: 1, noiseSensitivity: 0, draw: 1.6, color: '#c9a227',
+  },
+  beautyStore: {
+    kind: 'beautyStore', name: 'Beauty Store',
+    blurb: 'Make-up counters, lit mirrors and walls of skincare. People pop in on the way home.',
+    category: 'retail', asset: 'beauty_store', tiles: 4, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_400, upkeep: 4, rent: 70, rentPerCustomer: 1.4, capacity: 8, hours: [10, 21], stayMinutes: 20,
+    targetCustomers: 30, noise: 3, noiseSensitivity: 0, draw: 1.5, color: '#f28ab2',
+  },
+  departmentStore: {
+    kind: 'departmentStore', name: 'Department Store',
+    blurb: 'Fashion, perfume, homewares and a grand stair under one roof. A huge draw for visitors, but it needs crowds to pay its way.',
+    category: 'retail', asset: 'department_store', tiles: 16, unlockStar: 4, floorRule: 'commercial',
+    cost: 22_000, upkeep: 22, rent: 380, rentPerCustomer: 0.9, capacity: 40, hours: [10, 22], stayMinutes: 45,
+    targetCustomers: 160, noise: 8, noiseSensitivity: 0, draw: 5, color: '#5e548e',
   },
   // ── services for the people in the tower ──
   gym: {
@@ -418,9 +493,9 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     targetCustomers: 60, noise: 14, noiseSensitivity: 0, draw: 4, drawPerFloor: 0.05, color: '#f4a261',
   },
   carPark: {
-    kind: 'carPark', name: 'Car Park', blurb: '40 bays in the basement. Lets workers, residents and visitors drive in.',
+    kind: 'carPark', name: 'Car Park', blurb: '40 bays in the basement. Lets workers, residents and visitors drive in. You set the hourly fee (tap it once built).',
     category: 'transit', asset: 'car_park', tiles: 10, unlockStar: 2, floorRule: 'basement',
-    cost: 6_000, upkeep: 8, rent: 0, capacity: 40, spend: 6, noise: 4, noiseSensitivity: 0, draw: 1.5, color: '#6b7a8f',
+    cost: 6_000, upkeep: 8, rent: 0, capacity: 40, noise: 4, noiseSensitivity: 0, draw: 1.5, color: '#6b7a8f',
   },
   janitor: {
     kind: 'janitor', name: "Janitor's Room", blurb: 'Base for up to 4 in-house cleaners, cheaper than hiring contract cleaners by the hour. Hire them here and pick their shifts.',
@@ -663,9 +738,9 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
 export const ROOM_ORDER: RoomKind[] = [
   'lobby', 'officeSmall', 'office', 'officeExec', 'coworking', 'officeHq', 'aptStudio', 'apt1Bed', 'apartment', 'apt3Bed', 'penthouse',
   'frontDesk', 'hotelStandard', 'hotelTwin', 'hotelSuite', 'linenRoom', 'conferenceRoom', 'ballroom',
-  'cafe', 'bakery', 'bubbleTea', 'fastFood', 'noodleBar', 'foodCourt',
-  'curryHouse', 'restaurant', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'fineDining', 'bar',
-  'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
+  'cafe', 'bakery', 'bubbleTea', 'dessertParlour', 'taqueria', 'fastFood', 'noodleBar', 'foodCourt',
+  'curryHouse', 'thaiKitchen', 'restaurant', 'trattoria', 'dimSum', 'sushiBar', 'steakhouse', 'koreanBbq', 'fineDining', 'bar',
+  'florist', 'convenience', 'shop', 'beautyStore', 'toyStore', 'bookshop', 'pharmacy', 'sportsStore', 'electronics', 'jewellery', 'supermarket', 'departmentStore',
   'marketStalls', 'terraceCafe', 'petShop',
   'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'medicalBay', 'salon', 'gym', 'clinic', 'daycare', 'spa',
   'petRelief', 'vet', 'groomer',

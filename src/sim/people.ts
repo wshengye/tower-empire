@@ -30,6 +30,9 @@ import { DRONES } from '../data/drones';
 import * as seasons from './seasons';
 import * as visitors from './visitors';
 import * as triptime from './triptime';
+import * as parking from './parking';
+import * as brands from './brands';
+import * as guide from './guide';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -280,9 +283,7 @@ export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose
   if (p.mode === 'car') {
     const cp = freeCarPark(w);
     if (cp) {
-      cp.parked = (cp.parked ?? 0) + 1;
-      p.parkedAt = cp.id;
-      w.income('Parking', ROOMS.carPark.spend ?? 0);
+      parking.park(w, p, cp);
       sources = [{ level: cp.level, x: roomPoint(cp, p.id), cost: 0 }];
     }
   } else if (p.mode === 'metro') {
@@ -317,7 +318,7 @@ function recordTrip(w: World, p: Person, a: Agent): number {
   const tt = triptime.measure(a, w.t);
   const score = triptime.score(tt);
   if (p.critic) reviews.onTrip(w, p, a, score);
-  if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, Math.min(100, score + lobby.visitorTripBonus(w)) - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return score; }
+  if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, Math.min(100, score + lobby.visitorTripBonus(w) + brands.visitorScore(w)) - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return score; }
   if (p.kind === 'staff' || p.kind === 'cleaner' || p.kind === 'responder') return score;
   const base = baseRoom(w, p);
   if (base) { base.tripScore += (score - base.tripScore) * BALANCE.TRIP_EMA; if (isTenantRoom(base.kind)) triptime.remember(base, tt); }
@@ -416,6 +417,7 @@ export function finishExit(w: World, p: Person) {
     const cp = w.rooms.get(p.parkedAt);
     if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
     p.parkedAt = undefined;
+    parking.payOnExit(w, p); // drivers pay for their stay on the way out
   }
   // visitors, contract cleaners, crews and checked-out guests are gone for good; everyone else comes back later
   if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.kind === 'responder' || (p.kind === 'guest' && p.home === undefined)) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
@@ -569,7 +571,7 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
     if (free <= 0) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c > maxCost) continue;
-    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r) * seasons.venueMul(w, r.kind);
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r) * seasons.venueMul(w, r.kind) * guide.pull(w, r);
     cands.push({ room: r, weight, cost: c });
     total += weight;
   }
@@ -710,7 +712,7 @@ export function placeBySchedule(w: World, p: Person) {
     const [h0, h1] = tenantById(r?.tenant)?.hours ?? [8.5, 17.5];
     if (r && !r.noAccess && !weekend && h >= h0 + 0.1 && h < h1 - 0.2) {
       enterRoom(w, p, r);
-      if (p.mode === 'car') { const cp = freeCarPark(w); if (cp) { cp.parked = (cp.parked ?? 0) + 1; p.parkedAt = cp.id; } }
+      if (p.mode === 'car') { const cp = freeCarPark(w); if (cp) { cp.parked = (cp.parked ?? 0) + 1; p.parkedAt = cp.id; p.parkT = parking.parkedSince(w, h0); } }
     }
   } else if (p.kind === 'resident') {
     const r = p.home !== undefined ? w.rooms.get(p.home) : undefined;
@@ -845,10 +847,10 @@ function visitorTimeFactor(h: number): number {
 
 let drawCache = { minute: -1, draw: 0, access: 1 };
 
-/** How strongly a venue pulls visitors in (a Sky Bar pulls harder the higher it is). */
+/** How strongly a venue pulls visitors in (a Sky Bar pulls harder the higher it is; a posh tenant or Brass Spoons pull harder still). */
 export function drawOf(r: Room): number {
   const d = ROOMS[r.kind];
-  return d.draw * (d.drawPerFloor ? Math.min(3, 1 + d.drawPerFloor * Math.max(0, r.level)) : 1);
+  return d.draw * (d.drawPerFloor ? Math.min(3, 1 + d.drawPerFloor * Math.max(0, r.level)) : 1) * brands.drawMul(r);
 }
 
 export function spawnVisitors(w: World, dt: number) {
@@ -856,21 +858,27 @@ export function spawnVisitors(w: World, dt: number) {
   if (minute !== drawCache.minute) {
     const h = hourOf(w.t);
     let draw = 0, metro = false, car = false, pads = 0;
+    const seen = new Map<RoomKind, number>();
     for (const r of w.rooms.values()) {
       if (r.noAccess) continue;
-      if (venueOpen(w, r, h)) draw += drawOf(r) * seasons.outdoorMul(w, r.kind);
+      if (venueOpen(w, r, h)) {
+        // the third Burger Joint brings fewer new visitors than the first (data/brands.ts VARIETY)
+        const nth = (seen.get(r.kind) ?? 0) + 1;
+        seen.set(r.kind, nth);
+        draw += drawOf(r) * seasons.outdoorMul(w, r.kind) * brands.duplicateMul(nth);
+      }
       if (r.kind === 'metro') metro = true;
       if (r.kind === 'carPark') car = true;
       if (r.kind === 'dronePort') pads++;
     }
-    drawCache = { minute, draw, access: 1 + (metro ? 0.7 : 0) + (car ? 0.2 : 0) + Math.min(pads, DRONES.ACCESS_PORTS) * DRONES.ACCESS };
+    drawCache = { minute, draw, access: 1 + (metro ? 0.7 : 0) + (car ? parking.accessBonus(w) : 0) + Math.min(pads, DRONES.ACCESS_PORTS) * DRONES.ACCESS };
   }
   if (drawCache.draw <= 0) return;
   const h = hourOf(w.t);
   const today = visitors.todayMul(w); // the weekend, and a busy or quiet day in the city
   const rep = 0.3 + (w.reputation / 100) * 1.4;
   const buzz = 1 + w.reviews.buzz + incidents.visitorBoost(w); // a recent article or event brings more visitors (or fewer)
-  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * today * buzz * seasons.visitorMul(w) * lobby.visitorMul(w);
+  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * today * buzz * seasons.visitorMul(w) * lobby.visitorMul(w) * brands.visitorMul(w);
   w.visitorCarry += (perHour * dt) / HOUR;
   let guard = 0;
   while (w.visitorCarry >= 1 && guard++ < 20) {
@@ -885,7 +893,9 @@ function spawnVisitor(w: World) {
   const st = metroStation(w);
   const cp = freeCarPark(w);
   const roll = w.rng.next();
-  const mode: ArrivalMode = st && roll < BALANCE.METRO_SHARE ? 'metro' : cp && roll < BALANCE.METRO_SHARE + BALANCE.CAR_SHARE ? 'car' : 'walk';
+  let mode: ArrivalMode = st && roll < BALANCE.METRO_SHARE ? 'metro' : cp && roll < BALANCE.METRO_SHARE + BALANCE.CAR_SHARE ? 'car' : 'walk';
+  // the parking fee puts some drivers off: the metro, on foot, or they don't come at all
+  if (mode === 'car') { const m = parking.visitorMode(w, !!st); if (!m) return; mode = m; }
   if (mode === 'metro' && st) {
     const p = newPerson(w, 'visitor', { mode, plan: w.rng.chance(0.3) ? 1 : 0, pending: 'metroVisit' });
     w.trains.get(st.id)!.queue.push(p.id);
@@ -900,11 +910,7 @@ function spawnVisitor(w: World) {
   const v = chooseVenue(w, tree, VISITOR_VENUES(), 150 * lobby.visitorReach(w));
   if (!v) return;
   const p = newPerson(w, 'visitor', { mode, plan: w.rng.chance(0.3) ? 1 : 0 });
-  if (mode === 'car' && cp) {
-    cp.parked = (cp.parked ?? 0) + 1;
-    p.parkedAt = cp.id;
-    w.income('Parking', ROOMS.carPark.spend ?? 0);
-  }
+  if (mode === 'car' && cp) parking.park(w, p, cp);
   w.ledger.visitors++;
   if (lobby.has(w, 'media')) w.income('Media wall ads', LOBBY_FX.MEDIA_AD_PER_VISITOR);
   if (!startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue')) {

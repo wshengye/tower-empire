@@ -19,6 +19,20 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 28,
+    date: '4 Dec 2026',
+    title: 'Brands, food quality and parking fees',
+    items: [
+      'Every shop and restaurant now has its own name and sign: the tenant brings their brand when they move in. Rename the places you run yourself.',
+      'Tenants come in four levels, from Quick & cheap to Star chef (or Discount to Luxury flagship). Posher ones pay more rent and draw more visitors, but expect a higher star rank, cleaner floors and quicker lifts. Tap an empty unit to see who might move in.',
+      'Food quality: every café, restaurant and bar has a score out of 100. Better food brings more customers. For places you run, skilled staff raise it.',
+      'The Brass Spoon Guide (from ★2): an anonymous inspector eats at one of your places every week or so and awards up to three spoons. Spoons bring visitors from across the city, more customers and higher rent. See them in the Press tab.',
+      'Set your own parking fee: tap a Car Park. Drivers pay by the hour on the way out. Cheap parking draws more visitors; a high fee earns more per car but puts some drivers off.',
+      'Variety pays: more kinds of food and shops make visitors and tenants happier, and a third café nobody needs draws fewer customers.',
+      'Nine new places: Dim Sum House, Thai Kitchen, Taqueria, Dessert Parlour, Sports Store, Toy Store, Jewellery, Beauty Store and a Department Store.',
+    ],
+  },
+  {
     id: 27,
     date: '4 Dec 2026',
     title: 'Pets: get your tower certified',

@@ -23,6 +23,8 @@ import * as units from './units';
 import * as incidents from './incidents';
 import * as seasons from './seasons';
 import { CARGO } from '../data/cargo';
+import * as brands from './brands';
+import * as guide from './guide';
 
 export const emptyDay = (): BizDay => ({ revenue: 0, stock: 0, wages: 0, utilities: 0, served: 0, lost: 0, noSale: 0, sold: {} });
 
@@ -167,6 +169,8 @@ export function priceFactorParts(w: World, r: Room): { label: string; value: num
     }
   }
   for (const u of units.installed(r)) if (u.price) parts.push({ label: u.name, value: u.price });
+  const spoons = guide.pricePart(r);
+  if (spoons) parts.push(spoons);
   return parts;
 }
 
@@ -333,6 +337,8 @@ export function startRunning(w: World, r: Room): string | null {
   r.lowDays = 0;
   r.biz = emptyDay(); r.bizY = undefined;
   r.customersToday = 0; r.customersYesterday = 0;
+  brands.onRun(w, r); // your own house brand (rename it in the inspector)
+  w.version++;
   w.stateVersion++;
   w.emit('changed');
   return null;
@@ -353,6 +359,7 @@ export function takeOver(w: World, r: Room): string | null {
     w.charge(cost, 'Lease buyouts');
     people.evictRoom(w, r);
     r.status = 'vacant';
+    brands.onVacate(r);
   }
   return startRunning(w, r);
 }
@@ -363,6 +370,8 @@ export function stopRunning(w: World, r: Room) {
   r.mode = 'lease';
   r.status = 'vacant';
   r.biz = undefined; r.bizY = undefined; r.prices = undefined; r.serveTokens = 0;
+  brands.onVacate(r);
+  w.version++;
   w.stateVersion++;
   w.emit('changed');
 }
@@ -441,6 +450,8 @@ export function venueFairRent(w: World, r: Room, customers?: number): { total: n
   const sub = parts.reduce((t, p) => t + p.value, 0);
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower`, value: sub * PRICING.RENT_PRESTIGE_PER_STAR * (w.stars - 1) });
   for (const u of units.installed(r)) if (u.rent) parts.push({ label: u.name, value: sub * u.rent });
+  // the tenant's vendor level (a luxury flagship pays far more) and any Brass Spoons
+  if (r.status !== 'vacant') parts.push(...brands.rentParts(r, sub));
   return { total: parts.reduce((t, p) => t + p.value, 0), parts };
 }
 

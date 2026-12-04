@@ -19,6 +19,7 @@ import * as people from './people';
 import * as economy from './economy';
 import * as lobby from './lobby';
 import * as pets from './pets';
+import * as brands from './brands';
 import * as business from './business';
 import * as units from './units';
 import * as loans from './loans';
@@ -83,6 +84,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
       people.evictRoom(w, r);
       r.status = 'vacant'; r.occupants = []; r.lowDays = 0; r.tenant = undefined;
       pets.onVacate(r);
+      brands.onVacate(r);
       movedOut++;
     } else if (r.status === 'vacant') {
       const p = 1 - Math.pow(1 - BALANCE.LEASE_CHANCE_PER_HOUR * RENT_TIERS[r.tier].lease * (0.5 + w.reputation / 100), hours);
@@ -90,6 +92,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
         r.status = 'occupied'; r.tripScore = 80; r.waitAvg = undefined; r.travelOver = undefined; r.custMood = undefined; r.sat = 65; r.lowDays = 0;
         r.tenant = units.pickTenant(w, r)?.id;
         pets.onLease(w, r);
+        brands.onLease(w, r, undefined, undefined, true);
         people.createOccupants(w, r);
         fresh.add(r.id);
         movedIn++;

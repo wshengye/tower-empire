@@ -240,10 +240,10 @@ describe('dog walks', () => {
     const { w, on } = tower();
     w.pets.tier = 1; w.pets.nextCheck = w.t + 30 * DAY;
     const shop = [...w.rooms.values()].find((r) => r.kind === 'petShop')!;
-    /** Residents seen in the pet shop over two days. */
+    /** Residents seen in the pet shop over four days (visitors keep a small shop busy, so give it time). */
     const run = () => {
       const seen = new Set<number>();
-      for (let t = 0; t < 2 * DAY; t += 2) {
+      for (let t = 0; t < 4 * DAY; t += 2) {
         w.advance(2);
         for (const p of w.persons.values()) if (p.kind === 'resident' && p.roomId === shop.id) seen.add(p.id);
       }
