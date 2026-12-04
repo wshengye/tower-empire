@@ -76,14 +76,14 @@ export const LEVELS: LevelDef[] = [
   { level: 4, xp: 900, star: 1, unlocks: ['office', 'bakery', 'marketStalls'] },
   { level: 5, xp: 1350, star: 1, unlocks: ['apartment', 'fastFood', 'laundromat'] },
   // ★2 Rising Tower
-  { level: 6, xp: 1350, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark'] },
-  { level: 7, xp: 2400, star: 2, unlocks: ['restaurant', 'florist', 'shop', 'terraceCafe'] },
+  { level: 6, xp: 1350, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark', 'petRelief', 'dogRun'] },
+  { level: 7, xp: 2400, star: 2, unlocks: ['restaurant', 'florist', 'shop', 'terraceCafe', 'petShop'] },
   { level: 8, xp: 4000, star: 2, unlocks: ['apt3Bed', 'officeExec', 'liftService'] },
-  { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon', 'terraceGarden'] },
+  { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon', 'terraceGarden', 'vet'] },
   { level: 10, xp: 8500, star: 2, unlocks: ['substation', 'waterPumps', 'commsRoom', 'escalator'] },
   // ★3 City Landmark
   { level: 11, xp: 8500, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym'] },
-  { level: 12, xp: 12000, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom'] },
+  { level: 12, xp: 12000, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom', 'groomer'] },
   { level: 13, xp: 16000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar', 'rooftopPool'] },
   { level: 14, xp: 21000, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare'] },
   { level: 15, xp: 27000, star: 3, unlocks: ['securityHq', 'arcade', 'karaoke', 'foodCourt', 'openAirCinema'] },
@@ -141,6 +141,7 @@ export const STAR_CHANGES: Record<number, string[]> = {
     'The weather turns: rain and snow keep visitors away, storms ground air taxis and shut outdoor places for the day, heatwaves and cold snaps push power use up.',
     'Season goals begin: three goals each season, paid in cash and XP when it ends.',
     'Shops can open on the ground floor.',
+    'Pets: apply for a Pet-Friendly Certificate (Pets panel), then choose pet floors. Pet owners pay more, but not every tenant likes pets.',
   ],
   3: [
     'The city\'s power, water and data only reach 10 floors up. Higher floors need your own plant rooms.',

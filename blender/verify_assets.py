@@ -81,6 +81,15 @@ SPEC["terrace_cafe"] = (ROOM, (12, 3.7, 8), "corner")
 SPEC["terrace_garden"] = (ROOM, (12, 3.7, 8), "corner")
 SPEC["rooftop_pool"] = (18000, (28, 3.7, 8), "corner")
 SPEC["open_air_cinema"] = (18000, (32, 3.7, 8), "corner")
+# Pets update (rooms_pets.py)
+SPEC["pet_relief"] = (ROOM, (4, 3.7, 8), "corner")
+SPEC["dog_run"] = (ROOM, (16, 3.7, 8), "corner")
+SPEC["pet_shop"] = (ROOM, (8, 3.7, 8), "corner")
+SPEC["vet"] = (ROOM, (8, 3.7, 8), "corner")
+SPEC["pet_groomer"] = (ROOM, (6, 3.7, 8), "corner")
+SPEC["dog"] = (600, None, "bottom")
+SPEC["cat"] = (600, None, "bottom")
+SPEC["pet_sign"] = (600, None, "bottom")
 THUMBS = [n for n in SPEC if SPEC[n][2] in ("corner", "inside4", "cabin")
           and n not in ("facade_panel", "roof_crown")]
 # Minimum anchors per room. Keys: a type ("seat", "stand", "browse", "staff";
@@ -163,6 +172,12 @@ ROOM_ANCHORS = {
     "terrace_garden": _m(stand__stroll=4, seat__bench=2, seat__lounger=2),
     "rooftop_pool": _m(stand__swim=6, seat__lounger=8, stand__bar=2, staff__lifeguard=1, staff__bar=1),
     "open_air_cinema": _m(seat__cinema=30, stand__snacks=3, staff__snacks=1, staff__projector=1),
+    # --- Pets update ("dog" spots are tested with a full person's body) ---
+    "pet_relief": _m(stand__owner=3, stand__dog=3),
+    "dog_run": _m(stand__owner=5, seat__bench=4, stand__dog=8),
+    "pet_shop": _m(browse__shelf=5, staff__counter=1, stand__queue=2),
+    "vet": _m(seat__waiting=3, stand__PATIENT=1, staff__vet=1, staff__desk=1),
+    "pet_groomer": _m(stand__CLIENT=2, staff__groomer=2, seat__waiting=2),
 }
 KID_SCALE = 0.6      # the game draws kids as a 0.6-scale person (1.05 m; seated hips 0.28 m)
 LEGS_FREE = ("BIKE",)  # straddled seats: legs go either side of the frame, so only the

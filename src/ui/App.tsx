@@ -16,14 +16,16 @@ import { CrisisChips } from './EventView';
 import { GoalCard } from './GoalsView';
 import { LevelUpCard } from './LevelView';
 import { SeasonPanel } from './SeasonView';
+import { PetsPanel } from './PetsView';
+import * as pets from '../sim/pets';
 import * as tutorial from '../sim/tutorial';
 import { Icon } from './Icons';
 import { isMobile, useGame, useSwipeDown } from './hooks';
 
-type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'season' | 'press' | 'menu' | 'feed' | null;
+type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'season' | 'press' | 'pets' | 'menu' | 'feed' | null;
 
 const TITLES: Record<Exclude<PanelId, null>, string> = {
-  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', season: 'Season', press: 'Press', menu: 'Menu', feed: 'Advisor',
+  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', season: 'Season', press: 'Press', pets: 'Pets', menu: 'Menu', feed: 'Advisor',
 };
 
 function ToolLabel() {
@@ -179,6 +181,7 @@ export function App() {
         {!mobile && btn('cleaning', <Icon.clean />, 'Cleaning', () => toggle('cleaning'), panel === 'cleaning')}
         {!mobile && btn('ranks', <Icon.star />, 'Rank', () => toggle('ranks'), panel === 'ranks')}
         {!mobile && btn('press', <Icon.news />, 'Press', () => toggle('press'), panel === 'press')}
+        {!mobile && pets.isOpen(g.world) && btn('pets', <Icon.paw />, 'Pets', () => toggle('pets'), panel === 'pets')}
         {!mobile && btn('feed', <Icon.bell />, 'Advisor', () => toggle('feed'), panel === 'feed')}
         {btn('menu', <Icon.menu />, mobile ? 'More' : 'Menu', () => toggle('menu'), panel === 'menu')}
         {!mobile && (
@@ -197,6 +200,7 @@ export function App() {
                 <button onClick={() => setPanel('ranks')}>Rank</button>
                 <button onClick={() => setPanel('season')}>Season</button>
                 <button onClick={() => setPanel('press')}>Press</button>
+                {pets.isOpen(g.world) && <button onClick={() => setPanel('pets')}>Pets</button>}
                 <button onClick={() => setPanel('feed')}>Advisor</button>
               </div>
             )}
@@ -209,6 +213,7 @@ export function App() {
           {panel === 'ranks' && <RanksPanel />}
           {panel === 'season' && <SeasonPanel />}
           {panel === 'press' && <PressPanel />}
+          {panel === 'pets' && <PetsPanel />}
           {panel === 'menu' && <MenuPanel />}
           {panel === 'feed' && <Feed />}
         </section>

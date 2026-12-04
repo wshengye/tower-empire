@@ -79,6 +79,11 @@ const VENUE_LIFE: Partial<Record<RoomKind, { home: string[]; spill?: string[]; h
   marketStalls: { home: ['stall'], hop: true },
   rooftopPool: { home: ['swim', 'lounger'], spill: ['bar'], hop: true },
   openAirCinema: { home: ['cinema'], spill: ['snacks'] },
+  // pets: owners wait while their dogs are on the turf (the 'dog' spots are for the dogs); vet and groomer clients at the table
+  petRelief: { home: ['owner'], spill: ['owner'] },
+  dogRun: { home: ['owner', 'bench'], spill: ['owner'], hop: true },
+  vet: { home: ['PATIENT'], spill: ['waiting'] },
+  groomer: { home: ['CLIENT'], spill: ['waiting'] },
 };
 
 /** Residents are asleep (in bed, not drawn, lights dimmed) between these hours. */
@@ -143,6 +148,20 @@ const spots = (l: Lists, tags: string[]) => l.all.filter((a) => a.type !== 'staf
 export function kidSpots(kind: RoomKind): Anchor[] {
   const l = lists(kind);
   return l ? l.all.filter((a) => a.tag === 'KID') : [];
+}
+
+/** Where dogs stand in a Pet Relief Room or Dog Run (world metres); a row across the room if the model has no 'dog' spots. */
+export function dogSpots(r: Room): { x: number; y: number; z: number }[] {
+  const l = lists(r.kind);
+  const s = l ? l.all.filter((a) => a.tag === 'dog') : [];
+  if (s.length) return s.map((a) => ({ x: r.x * T + a.x, y: r.level * F + a.y, z: a.z }));
+  return [0.25, 0.5, 0.75].map((f) => ({ x: (r.x + r.w * f) * T, y: r.level * F, z: -3.5 }));
+}
+
+/** Where a household's pet hangs about at home: the open floor near the front of the flat. */
+export function petSpot(r: Room, cat: boolean): { x: number; z: number } {
+  const f = 0.2 + 0.6 * hash(r.id * 13 + (cat ? 5 : 0));
+  return { x: (r.x + r.w * f) * T, z: cat ? -1.9 : -2.4 };
 }
 
 /** Rooms where people are drawn inside. */

@@ -11,6 +11,8 @@ import type { World } from './world';
 import * as business from './business';
 import { segsOf } from './floors';
 import * as seasons from './seasons';
+import * as pets from './pets';
+import { PET_WANTS } from '../data/pets';
 
 const T = BALANCE.TILE_M;
 
@@ -24,8 +26,10 @@ export function tenantOf(r: Room): TenantType | undefined {
 export function pickTenant(w: World, r: Room): TenantType | undefined {
   const opts = tenantsFor(r.kind);
   if (!opts.length) return undefined;
-  let x = w.rng.next() * opts.reduce((t, o) => t + o.w, 0);
-  for (const o of opts) { x -= o.w; if (x <= 0) return o.t; }
+  // on a pet floor, tenants who dislike pets are less keen (data/pets.ts)
+  const wt = opts.map((o) => o.w * pets.pickFactor(w, r, o.t.id));
+  let x = w.rng.next() * wt.reduce((t, v) => t + v, 0);
+  for (let i = 0; i < opts.length; i++) { x -= wt[i]; if (x <= 0) return opts[i].t; }
   return opts[opts.length - 1].t;
 }
 
@@ -82,13 +86,20 @@ export function closeness(cost: number | undefined): number {
 
 export interface AmenityLine { amenity: Amenity; label: string; want: number; have: number; seconds: number; sat: number }
 
+/** What this unit's tenant wants nearby: their usual wants, plus their pet's (a dog needs walking). */
+export function wantsOf(r: Room): Partial<Record<Amenity, number>> {
+  const t = tenantOf(r);
+  if (!t) return {};
+  return r.pet ? { ...t.wants, ...PET_WANTS[r.pet] } : t.wants;
+}
+
 /** What this unit's tenant thinks of each amenity they care about. */
 export function amenityLines(w: World, r: Room): AmenityLine[] {
   const t = tenantOf(r);
   if (!t) return [];
   const costs = w.amenity.get(w.amenityKey(r.level, r.x)) ?? {};
   const out: AmenityLine[] = [];
-  for (const [a, want] of Object.entries(t.wants) as [Amenity, number][]) {
+  for (const [a, want] of Object.entries(wantsOf(r)) as [Amenity, number][]) {
     const sec = costs[a] ?? Infinity;
     const have = closeness(sec);
     out.push({ amenity: a, label: AMENITY_NAMES[a], want, have, seconds: sec, sat: want * (have * AMENITY.SAT_HAVE - (1 - have) * AMENITY.SAT_MISSING) });

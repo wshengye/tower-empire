@@ -32,6 +32,8 @@ export const RESIDENT_TRIPS: TripDef[] = [
   { amenity: 'health', weekday: 0.04, weekend: 0.02, window: [9, 17], maxCost: 140 },
   { amenity: 'services', weekday: 0.06, weekend: 0.12, window: [10, 18], afterWork: [18.6, 19.6], maxCost: 120 },
   { amenity: 'nightlife', weekday: 0.07, weekend: 0.25, window: [20, 22.5], afterWork: [20, 22.5], maxCost: 120 },
+  // pet owners only: pet food, a check-up, a trim (dog walks are separate: see data/pets.ts)
+  { amenity: 'petCare', weekday: 0.06, weekend: 0.12, window: [10, 18], afterWork: [18.6, 19.8], maxCost: 160 },
 ];
 
 export const TRIPS = {

@@ -23,6 +23,8 @@ import * as seasons from './seasons';
 import * as triptime from './triptime';
 import * as units from './units';
 import * as lobby from './lobby';
+import * as pets from './pets';
+import { PETS } from '../data/pets';
 
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const rand = (w: World, [a, b]: [number, number]) => w.rng.range(a, b);
@@ -125,6 +127,10 @@ export function begin(w: World, id?: string) {
   if (lobby.has(w, 'media')) note(w, 'vibe', 84, '📺 Media wall', say(w, 'mediaWall'), focus);
   if (lobby.has(w, 'robots')) note(w, 'clean', 92, '🤖 Robot cleaners', say(w, 'robots'), focus);
   if (lobby.has(w, 'walkways')) note(w, 'access', 88, '🛤️ Moving walkways', say(w, 'walkways'), focus);
+  // a pet-friendly tower (and whether the dog owners clean up)
+  const petTier = pets.tierDef(w.pets.tier);
+  if (petTier) note(w, 'vibe', 74 + 4 * petTier.tier, `🐾 ${petTier.name} pet-friendly`, PETS.CRITIC_TIER.replace('{tier}', petTier.name), focus);
+  if (pets.recentComplaints(w).filter((c) => c.kind === 'mess').length >= PETS.CRITIC_MESS_AT) note(w, 'clean', 55, '🐾 Pet mess', PETS.CRITIC_MESS, focus);
   w.notify('good', `🕵️ ${cr.name}, ${cr.beat} at ${cr.paper}, just walked in${ready ? ` to judge your ★${ready.rank} bid` : ''}. They care most about ${cr.cares}. Tap to follow them.`, { follow: p.id });
   w.emit('critic', p.id);
 }

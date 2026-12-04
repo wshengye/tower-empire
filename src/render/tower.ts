@@ -19,10 +19,10 @@ import { cityGlow, tintLeaves } from './environment';
 import type { SeasonId } from '../data/seasons';
 import { InstancedModel } from './instanced';
 import { HOUR, hourOf } from '../sim/time';
-import { cleanerPose, eventStaffTags, homePool, kidPose, kidSpots, KID_SCALE, personPose, restPose, setAnchors, spillPool, staffPoses, hasLife, waitPose, type Anchor, type Pose } from './roomlife';
+import { cleanerPose, dogSpots, eventStaffTags, homePool, kidPose, kidSpots, KID_SCALE, personPose, petSpot, restPose, setAnchors, spillPool, staffPoses, hasLife, waitPose, type Anchor, type Pose } from './roomlife';
 import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
-import { RoomFx, roomMood, type RoomMood } from './roomfx';
+import { RoomFx, isAsleepHour, roomMood, type RoomMood } from './roomfx';
 import { BuildFx } from './buildfx';
 import { CrisisFx } from './crisisfx';
 import * as emergencies from '../sim/emergencies';
@@ -75,6 +75,8 @@ const tmpQ = new THREE.Quaternion();
 const tmpV = new THREE.Vector3();
 const tmpS = new THREE.Vector3(1, 1, 1);
 const UP = new THREE.Vector3(0, 1, 0);
+/** Dog and cat coats (the models' TINT_ parts). */
+const COATS = ['#c8a165', '#3b2f2a', '#efe4cf', '#8a5a3b', '#d6d1c8', '#2b2b2b', '#b5762f', '#e0b878'];
 const FWD = new THREE.Vector3(0, 0, 1);
 
 function heat(v: number, out: THREE.Color) {
@@ -120,6 +122,9 @@ export class TowerView {
   /** Lobby feature props (concierge desk, kiosks, walkways, media wall) and the robot cleaners. */
   private lobbyProps = new Map<string, InstancedModel>();
   private robot?: InstancedModel;
+  /** Pets: dogs (walking with their owners, in the relief rooms and runs, at home) and cats (at home). */
+  private dog?: InstancedModel;
+  private cat?: InstancedModel;
   private conciergeAt: THREE.Vector3 | null = null;
   private robotLanes: { level: number; xa: number; xb: number; n: number }[] = [];
   private truck?: InstancedModel;
@@ -296,6 +301,7 @@ export class TowerView {
     const props: [string, [number, number, number], string, number][] = [
       ['lobby_concierge', [3.2, 1.1, 1.2], '#5e3d27', 2], ['lobby_kiosk', [0.4, 1.3, 0.3], '#e8ecef', 16],
       ['lobby_walkway', [2, 0.1, 1.4], '#2b2f36', 160], ['lobby_media_wall', [7.6, 3.05, 0.17], '#1e1f22', 2],
+      ['pet_sign', [0.5, 0.85, 0.35], '#3d7a5a', 24],
     ];
     const propModels = await Promise.all(props.map(([n, sz, c]) => loadModel(n, { size: sz, color: c })));
     propModels.forEach((m, i) => {
@@ -305,6 +311,10 @@ export class TowerView {
     const robot = await loadModel('lobby_robot', { size: [0.58, 0.31, 0.58], color: '#f2f4f6' });
     if (robot.placeholder) for (const p of robot.parts) p.geometry.translate(-robot.size.x / 2, 0, robot.size.z / 2);
     this.robot = new InstancedModel(robot, this.group, 8, { castShadow: true });
+    const [dog, cat] = await Promise.all([loadModel('dog', { size: [0.75, 0.5, 0.25], color: '#c8a165' }), loadModel('cat', { size: [0.5, 0.35, 0.2], color: '#8a8a8a' })]);
+    for (const m of [dog, cat]) if (m.placeholder) for (const p of m.parts) p.geometry.translate(-m.size.x / 2, 0, m.size.z / 2);
+    this.dog = new InstancedModel(dog, this.group, 160, { castShadow: true });
+    this.cat = new InstancedModel(cat, this.group, 120, { castShadow: true });
     this.version = -1;
   }
 
@@ -742,11 +752,15 @@ export class TowerView {
   private updatePeople(w: World, view: View) {
     const im = this.person!;
     const cart = this.cart!;
-    im.begin(); cart.begin();
+    // pets load after the people; until then they're simply not drawn
+    const dog = this.dog, cat = this.cat;
+    im.begin(); cart.begin(); dog?.begin(); cat?.begin();
     const show = view.dist < 340;
     im.visible = show; cart.visible = show;
+    if (dog) dog.visible = show;
+    if (cat) cat.visible = show;
     if (this.robot) this.robot.visible = show;
-    if (!show) { im.end(); cart.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
+    if (!show) { im.end(); cart.end(); dog?.end(); cat?.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
     this.workKind.clear();
     for (const r of w.rooms.values()) if (business.isRun(r) || r.kind === 'frontDesk' || isFunctionRoom(r.kind)) this.workKind.set(r.id, r.kind);
     /** A cleaner's trolley, beside or ahead of them. */
@@ -757,6 +771,14 @@ export class TowerView {
       cart.add(tmpM, (p, out) => { if (p.role === 'tint' || p.name === 'placeholder') out.set('#3a8fb7'); else out.setRGB(1, 1, 1); });
     };
     const t = this.personAnim.getElapsed();
+    /** A pet (yaw 0 = facing +x); `seed` keeps each pet's coat the same wherever it's drawn (its home's id). */
+    const putPet = (m: InstancedModel | undefined, x: number, y: number, z: number, yaw: number, seed: number) => {
+      if (!m || !visible(x, y)) return;
+      tmpQ.setFromAxisAngle(UP, yaw);
+      tmpM.compose(tmpV.set(x, y, z), tmpQ, tmpS.set(1, 1, 1));
+      const coat = COATS[Math.floor(hash(seed * 31 + 7) * COATS.length) % COATS.length];
+      m.add(tmpM, (p, out) => { if (p.role === 'tint' || p.name === 'placeholder') out.set(coat); else out.setRGB(1, 1, 1); });
+    };
     const x0 = view.cx - view.halfW - 4, x1 = view.cx + view.halfW + 4;
     const y0 = view.cy - view.halfH - 6, y1 = view.cy + view.halfH + 6;
     const visible = (x: number, y: number) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
@@ -779,6 +801,7 @@ export class TowerView {
             placed.add(pid);
             const col = k % 6, row = Math.floor(k / 6);
             place(p, b.centerX + (col - 2.5) * 0.55 + dirSign * 0.2, level * F, 0.5 + row * 0.42, 0, false);
+            if (p.walking) putPet(dog, b.centerX + (col - 2.5) * 0.55 + dirSign * 0.2 + 0.28, level * F, 0.75 + row * 0.42, -Math.PI / 2, p.home ?? p.id);
           });
         }
       }
@@ -788,6 +811,7 @@ export class TowerView {
           if (!p) return;
           placed.add(pid);
           place(p, b.carX(c.idx) + ((k % 4) - 1.5) * 0.62, c.pos * F, -1.6 - Math.floor(k / 4) * 0.6, 0, false);
+          if (p.walking) putPet(dog, b.carX(c.idx) + ((k % 4) - 1.5) * 0.62 + 0.25, c.pos * F, -1.25 - Math.floor(k / 4) * 0.6, -Math.PI / 2, p.home ?? p.id);
         });
       }
     }
@@ -799,6 +823,8 @@ export class TowerView {
       if (a.phase === 'walk') {
         place(p, a.x, a.level * F, 1 + a.lane * 0.45, a.facing, true);
         if (p.kind === 'cleaner') putCart(a.x + a.facing * 0.85, a.level * F, 1 + a.lane * 0.45, a.facing);
+        // out walking the dog: it trots a step ahead, on the lead
+        if (p.walking) putPet(dog, a.x + (a.facing >= 0 ? 0.8 : -0.8), a.level * F, 1.25 + a.lane * 0.45, a.facing >= 0 ? 0 : Math.PI, p.home ?? p.id);
       } else if (a.phase === 'stairs') {
         const f = Math.min(1, (a.sT ?? 0) / (a.sDur ?? 1));
         const x = (a.sFromX ?? a.x) + ((a.sToX ?? a.x) - (a.sFromX ?? a.x)) * f;
@@ -871,6 +897,25 @@ export class TowerView {
             v.set(pose.x, pose.y + (pose.sit ? 0.25 : 1), pose.z);
             seen.add(pid);
           });
+        }
+        // pets: dogs out on the turf with their walkers; at home, the household's dog or cat while someone's in and awake
+        if (r.kind === 'petRelief' || r.kind === 'dogRun') {
+          const walkers = (pids ?? []).map((id) => w.persons.get(id)!).filter((p) => p.walking);
+          const sp = dogSpots(r);
+          walkers.forEach((p, k) => {
+            const s = sp[k % sp.length];
+            const ph = hash(p.id * 3) * 6.28;
+            // dogs in the run chase about; in the relief room they potter on the spot
+            const run = r.kind === 'dogRun' ? 1.1 : 0.15;
+            const dx = Math.sin(t * 0.9 + ph) * run;
+            putPet(dog, s.x + dx, s.y, s.z, Math.cos(t * 0.9 + ph) >= 0 ? 0 : Math.PI, p.home ?? p.id);
+          });
+        } else if (r.pet && isHome(r.kind) && (r.inside ?? 0) > 0 && !isAsleepHour(hourOf(w.t))) {
+          const walker = r.pet === 'dog' ? w.persons.get(r.occupants[0]) : undefined;
+          if (!walker?.walking) {
+            const s = petSpot(r, r.pet === 'cat');
+            putPet(r.pet === 'cat' ? cat : dog, s.x, r.level * F, s.z, -Math.PI / 2 + (hash(r.id) - 0.5) * 1.2, r.id);
+          }
         }
         if (burning.has(r.id)) continue; // everyone's out of a burning room
         if (business.isRun(r)) {
@@ -983,7 +1028,7 @@ export class TowerView {
     }
     for (const pid of this.roomPos.keys()) if (!seen.has(pid)) this.roomPos.delete(pid);
     this.visiblePeople = im.size;
-    im.end(); cart.end();
+    im.end(); cart.end(); dog?.end(); cat?.end();
   }
 
   /** Lobby features: the concierge desk, kiosks by the lifts, walkways along the corridor, the media wall; and where robots roam. */
@@ -1037,6 +1082,11 @@ export class TowerView {
     }
     if (lobby.has(w, 'robots')) {
       for (const l of levels) { const s = w.strips.get(l)!; this.robotLanes.push({ level: l, xa: (s.x0 + 1) * T, xb: (s.x1 - 1) * T, n: l === 0 ? 2 : 1 }); }
+    }
+    // a "pets welcome" board at the left end of each pet floor's corridor
+    for (const l of w.pets.floors) {
+      const s = w.strips.get(l);
+      if (s) put('pet_sign', s.x0 * T + 0.6, l * F, 0.35);
     }
     for (const im of this.lobbyProps.values()) im.end();
   }

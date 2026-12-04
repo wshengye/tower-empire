@@ -26,6 +26,7 @@ import * as waste from './waste';
 import * as seasons from './seasons';
 import * as triptime from './triptime';
 import * as lobby from './lobby';
+import * as pets from './pets';
 
 const T = BALANCE.TILE_M;
 
@@ -100,6 +101,8 @@ export function fairRent(w: World, r: Room, customers?: number): RentResult {
   if (noise) parts.push({ label: 'Noisy neighbours', value: -base * noise * L.NOISE_PER_POINT });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: base * L.PER_STAR * (w.stars - 1) });
   if (lobby.rentShare(w)) parts.push({ label: `${lobby.style(w).name} lobby`, value: base * lobby.rentShare(w) });
+  const petRent = pets.rentPart(r, base);
+  if (petRent) parts.push(petRent);
   // events: a discount you agreed to, a celebrity paying double…
   const sub = parts.reduce((t, p) => t + p.value, 0);
   for (const m of incidents.rentParts(w, r)) parts.push({ label: m.label, value: sub * m.value });
@@ -142,6 +145,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     if (grubby) parts.push({ label: 'Grubby lobby', value: -grubby });
     const grand = lobby.satLine(w);
     if (grand) parts.push(grand);
+    parts.push(...pets.satParts(w, r));
     if (isHome(r.kind)) parts.push({ label: 'Height & view', value: Math.round(Math.min(15, Math.max(0, r.level) * 0.5)) });
     else parts.push({ label: 'Prestige address', value: Math.round(Math.min(8, Math.max(0, r.level) * 0.25)) });
     // amenities this tenant cares about (the three that matter most are listed; the rest are summed)
@@ -182,7 +186,7 @@ export function hourly(w: World) {
       p = BALANCE.LEASE_CHANCE_PER_HOUR * 1.5 * tier.lease * repF * Math.min(1.5, 0.35 + pop / 60);
     } else {
       const d = computeSat(w, r, 80).total;
-      p = BALANCE.LEASE_CHANCE_PER_HOUR * Math.max(0.05, Math.min(2, (d / 60) ** 2)) * tier.lease * repF;
+      p = BALANCE.LEASE_CHANCE_PER_HOUR * Math.max(0.05, Math.min(2, (d / 60) ** 2)) * tier.lease * repF * pets.leaseMul(w, r);
     }
     if (w.rng.chance(p)) {
       r.status = 'occupied';
@@ -190,6 +194,7 @@ export function hourly(w: World) {
       r.tripScore = 80; r.waitAvg = undefined; r.travelOver = undefined; r.custMood = undefined;
       r.customersToday = 0; r.customersYesterday = 0;
       r.tenant = units.pickTenant(w, r)?.id;
+      pets.onLease(w, r);
       r.sat = computeSat(w, r).total;
       people.createOccupants(w, r);
       movedIn++;
@@ -217,6 +222,7 @@ export function vacate(w: World, r: Room, why: string) {
   r.lowDays = 0;
   r.occupants = [];
   r.tenant = undefined;
+  pets.onVacate(r);
   w.stateVersion++;
   w.notify('bad', `${def.name} on ${levelName(r.level)} ${why}`, { roomId: r.id, focus: { level: r.level, x: r.x + r.w / 2 } });
 }
@@ -276,6 +282,7 @@ export function endOfDay(w: World, day: number) {
     }
     r.customersToday = 0; r.salesToday = 0;
   }
+  pets.nightly(w);
   const avgSat = satN ? satSum / satN : 0;
   const visitorAvg = L.visitorN ? L.visitorScore / L.visitorN : avgSat || 60;
   w.reputation = Math.max(0, Math.min(100, w.reputation * 0.75 + 0.25 * (0.6 * (avgSat || 60) + 0.4 * visitorAvg)));

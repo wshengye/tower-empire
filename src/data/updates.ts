@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 27,
+    date: '4 Dec 2026',
+    title: 'Pets: get your tower certified',
+    items: [
+      'A Pet-Friendly Certificate (from ★2): open the new Pets panel, apply, and the city\'s inspector checks your tower two days later. Bronze, Silver and Gold each need more: places for dogs to go, a pet shop or vet, cleaners, few complaints and happy pet floors.',
+      'Pet floors: each tier lets you choose more floors (Bronze 2, Silver 5, Gold 12). Households there may keep a dog or a cat, pay 15% pet rent and are happier, and empty homes fill faster.',
+      'Not everyone likes pets: retirees, law firms and wealthy households lose happiness on a pet floor (and a little next door), and may complain about the barking. Mess in the corridors brings complaints too, so keep cleaners on shift.',
+      'New rooms: Pet Relief Room and Dog Run (dogs are walked there morning and evening, and you can see them trotting along), Pet Shop, Vet Clinic and Pet Groomer.',
+      'The inspector comes back every two weeks: fail and you drop a tier, and pet floors over the new limit have to rehome their pets.',
+    ],
+  },
+  {
     id: 26,
     date: '4 Dec 2026',
     title: 'Time well spent, critics with character, grand lobbies',

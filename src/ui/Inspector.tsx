@@ -32,6 +32,8 @@ import { FrontDeskSection, HotelRoomSection, hotelPill } from './HotelView';
 import { FunctionRoomSection, attendeeLabel, functionPill } from './FunctionsView';
 import * as functions from '../sim/functions';
 import { LobbySection } from './LobbyView';
+import { PetFloorSection } from './PetsView';
+import { isPetSpot } from '../data/rooms';
 
 const fmtH = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -105,6 +107,14 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         <section>
           <h4>Green space</h4>
           <p class="small muted">Free for everyone. Homes and offices that can reach it within a few minutes count it as green space (families, retirees and big companies care most), and visitors who come for it spend money in your shops and restaurants.</p>
+        </section>
+      )}
+      {isHome(r.kind) && r.pet && <p class="small">{r.pet === 'dog' ? '🐕 They have a dog' : '🐈 They have a cat'}: it lives on a pet floor, and they pay pet rent.</p>}
+      {isHome(r.kind) && r.level >= 1 && <PetFloorSection w={w} level={r.level} />}
+      {isPetSpot(r.kind) && (
+        <section>
+          <h4>For dogs</h4>
+          <p class="small muted">Free for dog owners. Dog walkers come here morning and evening if it's within a short trip of their floor; without one in reach, dogs have accidents in the corridors. Counts toward a Pet-Friendly Certificate (Pets panel).</p>
         </section>
       )}
       {(r.kind === 'janitor' || r.kind === 'linenRoom') && <JanitorSection w={w} r={r} />}
@@ -191,6 +201,7 @@ function StripView({ w, level }: { w: World; level: number }) {
         <div><span>New floor</span><b>{money(tileCost)}/tile{level === 0 ? ` + ${money(ROOMS.lobby.cost)} lobby` : ''}</b></div>
       </section>
       {level === 0 && halls > 0 && <LobbySection w={w} />}
+      {level > 0 && <PetFloorSection w={w} level={level} />}
       {level > 0 && halls > 0 && halls === tiles && (
         <p class="small muted">Sky lobbies share the ground-floor lobby's look and features. <button class="link" onClick={() => game.select({ kind: 'strip', level: 0 })}>Open the lobby</button></p>
       )}

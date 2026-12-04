@@ -182,6 +182,12 @@ ASSETS = {
     "terrace_garden":  A("rooms_outdoor.terrace_garden", "room", 15000, (12, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "rooftop_pool":    A("rooms_outdoor.rooftop_pool", "room", 18000, (28, 3.7, 8), thumb=True, cam=XWIDE_CAM),
     "open_air_cinema": A("rooms_outdoor.open_air_cinema", "room", 18000, (32, 3.7, 8), thumb=True, cam=XWIDE_CAM),
+    # Pets update (rooms_pets.py); dog_run is open-air like the Milestone 8 rooms
+    "pet_relief":      A("rooms_pets.pet_relief", "room", 15000, (4, 3.7, 8), thumb=True, cam=NARROW_CAM),
+    "dog_run":         A("rooms_pets.dog_run", "room", 15000, (16, 3.7, 8), thumb=True, cam=dict(ROOM_CAM, el=12)),
+    "pet_shop":        A("rooms_pets.pet_shop", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "vet":             A("rooms_pets.vet", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    "pet_groomer":     A("rooms_pets.pet_groomer", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),
     # tileable segments
     "lobby_segment":     A("rooms.lobby_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                            cam=SEG_CAM),
@@ -251,6 +257,13 @@ ASSETS = {
     "roof_crown":   A("environment.roof_crown", "prop", 800, None, origin=CORNER),
     "cleaning_cart": A("rooms_homes.cleaning_cart", "prop", 800, None, origin=BOTTOM_CENTRE, thumb=True,
                        cam=dict(az=30, el=14, lens=50, margin=0.08)),
+    # pets (rooms_pets.py): dog and cat face +X like the cart; coats are TINT_coat
+    "dog":           A("rooms_pets.dog", "prop", 600, None, origin=BOTTOM_CENTRE, thumb=True,
+                       cam=dict(az=50, el=12, lens=50, margin=0.08)),
+    "cat":           A("rooms_pets.cat", "prop", 600, None, origin=BOTTOM_CENTRE, thumb=True,
+                       cam=dict(az=50, el=12, lens=50, margin=0.08)),
+    "pet_sign":      A("rooms_pets.pet_sign", "prop", 600, None, origin=BOTTOM_CENTRE, thumb=True,
+                       cam=dict(az=24, el=10, lens=50, margin=0.08)),
 }
 
 

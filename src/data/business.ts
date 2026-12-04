@@ -360,6 +360,42 @@ export const BUSINESS: Partial<Record<RoomKind, BusinessDef>> = {
     ],
     utilities: 50, supplies: 0.02,
   },
+  // Milestone 9: pets
+  petShop: {
+    menu: [
+      { id: 'food', name: 'Bag of pet food', cost: 14, price: 32, pop: 0.55 },
+      { id: 'treats', name: 'Treats', cost: 1.5, price: 6, pop: 0.45 },
+      { id: 'toy', name: 'Squeaky toy', cost: 3, price: 12, pop: 0.25 },
+      { id: 'bed', name: 'Pet bed', cost: 22, price: 55, pop: 0.06 },
+    ],
+    roles: [
+      { id: 'assistant', name: 'Shop assistant', wage: 15, rate: 10, min: 1, max: 2 },
+    ],
+    utilities: 10, supplies: 0.04,
+  },
+  vet: {
+    menu: [
+      { id: 'checkup', name: 'Check-up', cost: 5, price: 55, pop: 0.8 },
+      { id: 'jabs', name: 'Vaccinations', cost: 14, price: 45, pop: 0.25 },
+      { id: 'nails', name: 'Nail clip', cost: 0.5, price: 15, pop: 0.2 },
+    ],
+    roles: [
+      { id: 'vet', name: 'Vet', wage: 55, rate: 2.2, min: 1, max: 2 },
+      { id: 'nurse', name: 'Vet nurse', wage: 22, rate: 0, min: 0, max: 1, speedBonus: 0.3 },
+    ],
+    utilities: 35, supplies: 0.03,
+  },
+  groomer: {
+    menu: [
+      { id: 'wash', name: 'Bath & dry', cost: 2, price: 35, pop: 0.6 },
+      { id: 'trim', name: 'Full groom', cost: 3, price: 60, pop: 0.35 },
+      { id: 'bow', name: 'Bow & bandana', cost: 0.6, price: 5, pop: 0.3 },
+    ],
+    roles: [
+      { id: 'groomer', name: 'Groomer', wage: 18, rate: 1.5, min: 1, max: 2 },
+    ],
+    utilities: 20, supplies: 0.03,
+  },
   laundromat: {
     menu: [
       { id: 'wash', name: 'Wash', cost: 0.8, price: 5, pop: 0.85 },

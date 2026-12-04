@@ -14,6 +14,8 @@ import { randomName } from './names';
 import * as business from './business';
 import { tenantById, venuesFor, type Amenity } from '../data/tenants';
 import { RESIDENT_TRIPS, TRIPS } from '../data/trips';
+import { PETS, PET_WANTS, type PetKind } from '../data/pets';
+import * as pets from './pets';
 import * as cleaning from './cleaning';
 import * as units from './units';
 import * as reviews from './reviews';
@@ -38,9 +40,9 @@ let visitorKinds: RoomKind[] | null = null;
 const VISITOR_VENUES = () => (visitorKinds ??= (Object.keys(ROOMS) as RoomKind[]).filter((k) => isVenue(k) && ROOMS[k].draw > 0));
 const TRIP_COST = new Map(RESIDENT_TRIPS.map((t) => [t.amenity, t.maxCost]));
 
-/** How keen this tenant is on an amenity: scales how often they go out for it. */
-function interest(tenantId: string | undefined, a: Amenity): number {
-  const want = tenantById(tenantId)?.wants[a] ?? 0;
+/** How keen this tenant is on an amenity: scales how often they go out for it (a pet owner also wants pet care). */
+function interest(tenantId: string | undefined, a: Amenity, pet?: PetKind): number {
+  const want = tenantById(tenantId)?.wants[a] ?? (pet ? PET_WANTS[pet][a] : undefined) ?? 0;
   return TRIPS.INTEREST_BASE + TRIPS.INTEREST_PER_WANT * want;
 }
 
@@ -207,6 +209,7 @@ function baseRoom(w: World, p: Person): Room | undefined {
 export function enterRoom(w: World, p: Person, r: Room) {
   p.where = 'room';
   p.roomId = r.id;
+  if (p.walking && r.id === p.home) p.walking = false; // home from the dog walk
   r.inside = (r.inside ?? 0) + 1;
 }
 
@@ -673,12 +676,19 @@ export function planPerson(w: World, p: Person, day: number, fromT: number, newc
       push(w, Math.max(at(day, r.normal(7.9, 0.35)), dropT + 0.4 * HOUR), p.id, 'out', fromT);
       push(w, at(day, r.normal(18.4, 0.6)), p.id, 'back', fromT);
     }
+    // the dog gets walked morning and evening, by the first person in the household (see data/pets.ts)
+    if (home?.pet === 'dog' && home.occupants[0] === p.id) {
+      const [m0, m1] = weekend ? PETS.WALK_WEEKEND_MORNING : PETS.WALK_MORNING;
+      push(w, at(day, r.range(m0, m1)), p.id, 'walk', fromT);
+      push(w, at(day, r.range(PETS.WALK_EVENING[0], PETS.WALK_EVENING[1])), p.id, 'walk', fromT);
+    }
     // errands to the tower's shops, cafés, gyms and bars (see data/trips.ts)
     const working = p.commuter && !weekend;
     for (const tr of RESIDENT_TRIPS) {
       const win = working ? tr.afterWork : tr.window;
       if (!win) continue;
-      const chance = Math.min(0.95, (weekend ? tr.weekend : tr.weekday) * interest(home?.tenant, tr.amenity));
+      if (tr.amenity === 'petCare' && !home?.pet) continue; // pet owners only
+      const chance = Math.min(0.95, (weekend ? tr.weekend : tr.weekday) * interest(home?.tenant, tr.amenity, home?.pet));
       if (r.chance(chance)) push(w, at(day, r.range(win[0], win[1])), p.id, `trip:${tr.amenity}`, fromT);
     }
   } else if (p.kind === 'guest') {
@@ -778,6 +788,14 @@ export function handleEvent(w: World, ev: SimEvent) {
       if (p.kind === 'guest') { if (p.where === 'outside' && !p.pending) hotel.arrive(w, p); break; }
       const r = p.home !== undefined ? w.rooms.get(p.home) : undefined;
       if (p.where === 'outside' && r && !p.pending) arriveFromOutside(w, p, r, 'home');
+      break;
+    }
+    case 'walk': {
+      // walk the dog to a Pet Relief Room or Dog Run; with nowhere in reach, there's an accident on the floor
+      const home = p.home !== undefined ? w.rooms.get(p.home) : undefined;
+      if (p.where !== 'room' || !home || p.roomId !== home.id || home.pet !== 'dog') break;
+      if (goVenue(w, p, venueKinds('dogWalk'), PETS.WALK_MAX_COST)) p.walking = true;
+      else pets.accident(w, home.level);
       break;
     }
     case 'venueDone':

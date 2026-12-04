@@ -24,6 +24,8 @@ export const CLEANING = {
     observationDeck: 0.4, skyGarden: 0.6, expoHall: 0.35, skyArena: 0.3, skyPavilion: 0.4,
     // outdoors: leaves, crumbs and wet footprints
     pocketPark: 0.5, marketStalls: 0.6, terraceCafe: 0.8, terraceGarden: 0.5, rooftopPool: 0.5, openAirCinema: 0.4,
+    // pets: muddy paws, fur and the odd accident (a Pet Relief Room needs hosing down often)
+    petRelief: 3, dogRun: 1, petShop: 0.7, vet: 1.5, groomer: 2.5,
   } as Partial<Record<RoomKind, number>>,
   /** Offices: dirt per worker for each hour they're at their desk (6 workers × 9 h ≈ 50 a day). */
   PER_WORKER_HOUR: 0.9,

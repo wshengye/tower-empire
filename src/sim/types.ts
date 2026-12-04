@@ -1,3 +1,4 @@
+import type { PetKind } from '../data/pets';
 import type { Crew, CrisisKind } from '../data/emergencies';
 import type { RoomKind } from '../data/rooms';
 import type { TransportKind } from '../data/transport';
@@ -103,6 +104,10 @@ export interface Room {
   /** Add-on upgrades installed (ids from data/upgrades.ts), and what they cost in total. */
   upgrades?: string[];
   upgradeCost?: number;
+  /** Homes on a pet floor: the household's pet (data/pets.ts). */
+  pet?: PetKind;
+  /** The household had to rehome its pet (the floor lost its pet status): unhappy until this time. */
+  rehomedT?: number;
   /** Businesses you run: your price for each menu item (missing = the fair price). */
   prices?: Record<string, number>;
   biz?: BizDay;
@@ -268,6 +273,8 @@ export interface Person {
   task?: number;
   /** The mystery shopper (a visitor; not saved). */
   critic?: boolean;
+  /** Out walking the dog (drawn with a dog beside them; not saved). */
+  walking?: boolean;
   /** Responders: which crew they're with (not saved; they come and go with the emergency). */
   crew?: Crew;
   /** Security HQ guards out on patrol (responders that stay; not saved, sent out again on load). */

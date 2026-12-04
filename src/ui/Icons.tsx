@@ -19,5 +19,6 @@ export const Icon = {
   move: () => <svg viewBox="0 0 24 24" {...P}><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" /></svg>,
   clean: () => <svg viewBox="0 0 24 24" {...P}><path d="M14 3l-4 9M7 12h8l2 9H5zM9 16v5M13 16v5" /></svg>,
   news: () => <svg viewBox="0 0 24 24" {...P}><path d="M4 5h13v14H6a2 2 0 01-2-2zM17 9h3v8a2 2 0 01-2 2M7 9h7M7 12h7M7 15h4" /></svg>,
+  paw: () => <svg viewBox="0 0 24 24" {...P}><ellipse cx="12" cy="16" rx="4.2" ry="3.4" /><circle cx="6" cy="10.5" r="1.8" /><circle cx="9.6" cy="6.6" r="1.8" /><circle cx="14.4" cy="6.6" r="1.8" /><circle cx="18" cy="10.5" r="1.8" /></svg>,
   follow: () => <svg viewBox="0 0 24 24" {...P}><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>,
 };

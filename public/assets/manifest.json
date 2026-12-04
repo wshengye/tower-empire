@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-04T07:20:03+00:00",
+  "generated": "2026-12-04T08:11:47+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -3820,6 +3820,212 @@
         {"type": "stand", "x": 18.7, "y": 0.02, "z": -2.75, "yaw": 90.0, "tag": "snacks"}
       ]
     },
+    "pet_relief": {
+      "file": "models/pet_relief.glb",
+      "tris": 4584,
+      "size": [
+        4.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "grout",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "oak",
+        "od_lawn",
+        "od_turf",
+        "paint_white",
+        "pet_green",
+        "pet_paw",
+        "pet_red",
+        "pet_sunny",
+        "pet_tile",
+        "pet_tile_wall",
+        "prod_blue",
+        "prod_white",
+        "prod_yellow",
+        "screen_bezel"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 1.0, "y": 0.01, "z": -1.0, "yaw": 155.0, "tag": "owner"},
+        {"type": "stand", "x": 2.05, "y": 0.01, "z": -0.85, "yaw": 180.0, "tag": "owner"},
+        {"type": "stand", "x": 3.15, "y": 0.01, "z": -1.05, "yaw": -155.0, "tag": "owner"},
+        {"type": "stand", "x": 1.35, "y": 0.032, "z": -3.1, "yaw": 60.0, "tag": "dog"},
+        {"type": "stand", "x": 2.55, "y": 0.03, "z": -4.45, "yaw": -120.0, "tag": "dog"},
+        {"type": "stand", "x": 1.95, "y": 0.032, "z": -6.05, "yaw": 100.0, "tag": "dog"}
+      ]
+    },
+    "dog_run": {
+      "file": "models/dog_run.glb",
+      "tris": 10390,
+      "size": [
+        16.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_lamp",
+        "EMIT_warm",
+        "bark",
+        "leaves",
+        "leaves_dark",
+        "metal_black",
+        "metal_brushed",
+        "oak",
+        "od_aqua",
+        "od_blue",
+        "od_lawn",
+        "od_paving",
+        "od_red",
+        "od_turf",
+        "paint_white",
+        "pet_bark",
+        "pet_bark_light",
+        "pet_green",
+        "prod_yellow",
+        "stone_warm"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 2.58, "y": 0.495, "z": -6.99, "yaw": 0.0, "tag": "bench"},
+        {"type": "seat", "x": 3.42, "y": 0.495, "z": -6.99, "yaw": 0.0, "tag": "bench"},
+        {"type": "seat", "x": 13.18, "y": 0.48, "z": -6.99, "yaw": 0.0, "tag": "bench"},
+        {"type": "seat", "x": 14.02, "y": 0.48, "z": -6.99, "yaw": 0.0, "tag": "bench"},
+        {"type": "stand", "x": 4.0, "y": 0.03, "z": -2.1, "yaw": 60.0, "tag": "owner"},
+        {"type": "stand", "x": 9.3, "y": 0.031, "z": -1.9, "yaw": 120.0, "tag": "owner"},
+        {"type": "stand", "x": 12.4, "y": 0.03, "z": -3.4, "yaw": -100.0, "tag": "owner"},
+        {"type": "stand", "x": 13.7, "y": 0.032, "z": -2.4, "yaw": 140.0, "tag": "owner"},
+        {"type": "stand", "x": 5.5, "y": 0.032, "z": -4.2, "yaw": 100.0, "tag": "owner"},
+        {"type": "stand", "x": 4.9, "y": 0.03, "z": -3.0, "yaw": 90.0, "tag": "dog"},
+        {"type": "stand", "x": 7.0, "y": 0.031, "z": -3.45, "yaw": -90.0, "tag": "dog"},
+        {"type": "stand", "x": 5.5, "y": 0.032, "z": -5.65, "yaw": 90.0, "tag": "dog"},
+        {"type": "stand", "x": 11.6, "y": 0.032, "z": -5.7, "yaw": 90.0, "tag": "dog"},
+        {"type": "stand", "x": 2.1, "y": 0.045, "z": -5.3, "yaw": 20.0, "tag": "dog"},
+        {"type": "stand", "x": 13.75, "y": 0.032, "z": -1.25, "yaw": 60.0, "tag": "dog"},
+        {"type": "stand", "x": 10.65, "y": 0.03, "z": -3.55, "yaw": 180.0, "tag": "dog"},
+        {"type": "stand", "x": 12.6, "y": 0.03, "z": -5.3, "yaw": -45.0, "tag": "dog"}
+      ]
+    },
+    "pet_shop": {
+      "file": "models/pet_shop.glb",
+      "tris": 11606,
+      "size": [
+        8.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_aquarium",
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "GLASS_case",
+        "fabric_cream",
+        "metal_black",
+        "metal_brushed",
+        "oak",
+        "paint_white",
+        "pet_bone",
+        "pet_shop_teal",
+        "pet_sisal",
+        "plant",
+        "plastic_white",
+        "prod_blue",
+        "prod_green",
+        "prod_red",
+        "prod_white",
+        "prod_yellow",
+        "screen_bezel",
+        "wood_floor"
+      ],
+      "anchors": [
+        {"type": "staff", "x": 7.3, "y": 0.01, "z": -2.4, "yaw": -90.0, "tag": "counter"},
+        {"type": "stand", "x": 5.7, "y": 0.01, "z": -2.55, "yaw": 90.0, "tag": "queue"},
+        {"type": "stand", "x": 5.7, "y": 0.01, "z": -1.85, "yaw": 90.0, "tag": "queue"},
+        {"type": "browse", "x": 2.1, "y": 0.01, "z": -6.8, "yaw": 180.0, "tag": "shelf"},
+        {"type": "browse", "x": 5.0, "y": 0.01, "z": -6.85, "yaw": 180.0, "tag": "shelf"},
+        {"type": "browse", "x": 6.85, "y": 0.01, "z": -6.85, "yaw": 180.0, "tag": "shelf"},
+        {"type": "browse", "x": 0.88, "y": 0.01, "z": -2.9, "yaw": -90.0, "tag": "shelf"},
+        {"type": "browse", "x": 0.88, "y": 0.01, "z": -4.7, "yaw": -90.0, "tag": "shelf"}
+      ]
+    },
+    "vet": {
+      "file": "models/vet.glb",
+      "tris": 4876,
+      "size": [
+        8.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "EMIT_xray",
+        "GLASS_case",
+        "GLASS_partition",
+        "clinic_floor",
+        "metal_black",
+        "metal_brushed",
+        "oak",
+        "od_aqua",
+        "paint_white",
+        "pet_bone",
+        "plant",
+        "plastic_white",
+        "prod_white",
+        "screen_bezel",
+        "vet_film",
+        "vet_mint",
+        "vet_teal"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 0.85, "y": 0.46, "z": -3.985, "yaw": 0.0, "tag": "waiting"},
+        {"type": "seat", "x": 1.45, "y": 0.46, "z": -3.985, "yaw": 0.0, "tag": "waiting"},
+        {"type": "seat", "x": 2.05, "y": 0.46, "z": -3.985, "yaw": 0.0, "tag": "waiting"},
+        {"type": "stand", "x": 3.0, "y": 0.01, "z": -5.05, "yaw": 180.0, "tag": "PATIENT"},
+        {"type": "staff", "x": 3.0, "y": 0.01, "z": -6.7, "yaw": 0.0, "tag": "vet"},
+        {"type": "staff", "x": 6.35, "y": 0.01, "z": -3.25, "yaw": 0.0, "tag": "desk"}
+      ]
+    },
+    "pet_groomer": {
+      "file": "models/pet_groomer.glb",
+      "tris": 7164,
+      "size": [
+        6.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "brass",
+        "groom_pink",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "oak",
+        "paint_white",
+        "pet_bone",
+        "pet_paw",
+        "pet_red",
+        "pet_tile",
+        "pet_tile_wall",
+        "plastic_white",
+        "prod_blue",
+        "prod_pink",
+        "prod_white",
+        "prod_yellow",
+        "screen_bezel"
+      ],
+      "anchors": [
+        {"type": "seat", "x": 0.38, "y": 0.46, "z": -2.23, "yaw": 90.0, "tag": "waiting"},
+        {"type": "seat", "x": 0.38, "y": 0.46, "z": -2.87, "yaw": 90.0, "tag": "waiting"},
+        {"type": "stand", "x": 0.45, "y": 0.01, "z": -5.15, "yaw": 90.0, "tag": "CLIENT"},
+        {"type": "staff", "x": 1.3, "y": 0.01, "z": -5.95, "yaw": 0.0, "tag": "groomer"},
+        {"type": "stand", "x": 2.25, "y": 0.01, "z": -5.15, "yaw": 90.0, "tag": "CLIENT"},
+        {"type": "staff", "x": 3.1, "y": 0.01, "z": -5.95, "yaw": 0.0, "tag": "groomer"}
+      ]
+    },
     "lobby_segment": {
       "file": "models/lobby_segment.glb",
       "tris": 812,
@@ -4618,6 +4824,53 @@
         "prod_green",
         "prod_yellow",
         "rubber"
+      ]
+    },
+    "dog": {
+      "file": "models/dog.glb",
+      "tris": 588,
+      "size": [
+        0.777,
+        0.516,
+        0.22
+      ],
+      "materials": [
+        "TINT_coat",
+        "brass",
+        "pet_eye",
+        "pet_pink",
+        "pet_red"
+      ]
+    },
+    "cat": {
+      "file": "models/cat.glb",
+      "tris": 580,
+      "size": [
+        0.472,
+        0.421,
+        0.124
+      ],
+      "materials": [
+        "TINT_coat",
+        "pet_cat_eye",
+        "pet_eye",
+        "pet_pink"
+      ]
+    },
+    "pet_sign": {
+      "file": "models/pet_sign.glb",
+      "tris": 308,
+      "size": [
+        0.5,
+        0.852,
+        0.348
+      ],
+      "materials": [
+        "metal_black",
+        "oak",
+        "pet_board",
+        "pet_bone",
+        "pet_paw"
       ]
     }
   }

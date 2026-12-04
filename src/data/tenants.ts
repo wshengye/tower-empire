@@ -9,11 +9,14 @@
 import type { RoomKind } from './rooms';
 
 /** What a tower can offer its tenants. Each shop, café or restaurant counts toward one or more (see AMENITY_OF). */
-export type Amenity = 'coffee' | 'food' | 'shops' | 'groceries' | 'fitness' | 'health' | 'childcare' | 'nightlife' | 'services' | 'green';
+export type Amenity = 'coffee' | 'food' | 'shops' | 'groceries' | 'fitness' | 'health' | 'childcare' | 'nightlife' | 'services' | 'green'
+  // pet owners only (see data/pets.ts)
+  | 'petCare' | 'dogWalk';
 
 export const AMENITY_NAMES: Record<Amenity, string> = {
   coffee: 'Coffee', food: 'Places to eat', shops: 'Shops', groceries: 'Groceries', fitness: 'Gym',
   health: 'Clinic or pharmacy', childcare: 'Childcare', nightlife: 'Nightlife', services: 'Salon, spa or laundry', green: 'Green space',
+  petCare: 'Pet shop or vet', dogWalk: 'Somewhere to walk the dog',
 };
 
 /**
@@ -62,6 +65,12 @@ export const AMENITY_OF: Partial<Record<RoomKind, Amenity[]>> = {
   terraceCafe: ['coffee', 'food'],
   rooftopPool: ['fitness'],
   openAirCinema: ['nightlife'],
+  // Milestone 9: pets (only pet owners want these)
+  petShop: ['petCare'],
+  vet: ['petCare'],
+  groomer: ['petCare'],
+  petRelief: ['dogWalk'],
+  dogRun: ['dogWalk'],
 };
 
 /** Business kinds that count as this amenity. */

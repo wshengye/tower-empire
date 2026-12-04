@@ -384,6 +384,14 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 .critic-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); }
 .critic-list .press-stars { align-items: flex-end; min-width: 48px; }
 .press-text { display: flex; flex-direction: column; gap: 2px; }
+/* pets panel */
+.pet-badge { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.pet-tier { font-size: 18px; font-weight: 700; }
+.pet-floors { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.pet-floor { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; }
+.pet-floor.on { border-color: var(--accent); background: rgba(255, 255, 255, 0.04); }
+.pet-floor .link { text-align: left; }
+.pet-complaints, .pet-tiers { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 3px; }
 @media (max-width: 760px) { .pros-cons { grid-template-columns: 1fr; } }
 
 /* event cards */

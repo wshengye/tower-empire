@@ -85,7 +85,13 @@ export type RoomKind =
   | 'terraceCafe'
   | 'terraceGarden'
   | 'rooftopPool'
-  | 'openAirCinema';
+  | 'openAirCinema'
+  // Milestone 9: pets (see data/pets.ts)
+  | 'petRelief'
+  | 'dogRun'
+  | 'petShop'
+  | 'vet'
+  | 'groomer';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
 
@@ -100,6 +106,7 @@ export type FloorRule =
   | 'street' // the ground floor or a basement (the rubbish truck has to reach it)
   | 'roof' // floor 1 and up, with open sky above: nothing may be built over it (a landing pad, a terrace)
   | 'plaza' // the street plaza: the ground floor beside the tower, with open sky above (from ★1)
+  | 'open' // either of the two above: the street plaza or any roof (a Dog Run)
   | 'bridge'; // only across the open air between twin towers (data/twin.ts)
 
 export interface RoomDef {
@@ -614,6 +621,43 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     cost: 16_000, upkeep: 12, rent: 150, rentPerCustomer: 0.9, capacity: 36, hours: [19, 24], stayMinutes: 120,
     targetCustomers: 80, noise: 12, noiseSensitivity: 0, draw: 3, drawPerFloor: 0.03, color: '#6a5acd',
   },
+  // Milestone 9: pets. Places for dogs to go (the tower runs them, free to use), and pet businesses.
+  // Only pet owners use them; you need them for a Pet-Friendly Certificate (data/pets.ts).
+  petRelief: {
+    kind: 'petRelief', name: 'Pet Relief Room', group: 'Pets',
+    blurb: 'A little turfed room with a hydrant, bags and a wash-down hose, so dogs don\'t have to go all the way down to the street. Dog owners walk their dogs here morning and evening; without somewhere in reach, there are accidents in the corridors. Counts toward a Pet-Friendly Certificate. You pay for the cleaning.',
+    category: 'services', asset: 'pet_relief', tiles: 2, unlockStar: 2, floorRule: 'commercial',
+    cost: 1_800, upkeep: 6, rent: 0, capacity: 3, hours: [5, 24], stayMinutes: 8,
+    noise: 3, noiseSensitivity: 0, draw: 0, color: '#9ccf6a',
+  },
+  dogRun: {
+    kind: 'dogRun', name: 'Dog Run', group: 'Pets', outdoor: true,
+    blurb: 'A fenced run with turf, agility jumps, a tunnel and a water fountain, free to all dog owners. Dogs walked here are happy dogs. Build it on the street plaza or any roof: it needs open sky. Counts toward a Pet-Friendly Certificate (Gold needs one). Busier in summer, shut in storms.',
+    category: 'leisure', asset: 'dog_run', tiles: 8, unlockStar: 2, floorRule: 'open',
+    cost: 4_000, upkeep: 12, rent: 0, capacity: 10, hours: [6, 22], stayMinutes: 20,
+    noise: 8, noiseSensitivity: 0, draw: 0, color: '#a3c45a',
+  },
+  petShop: {
+    kind: 'petShop', name: 'Pet Shop', group: 'Pets',
+    blurb: 'Pet food, toys, beds and a fish-tank wall. Pet owners in the tower shop here, and so do pet owners from the neighbourhood. Counts toward a Pet-Friendly Certificate.',
+    category: 'retail', asset: 'pet_shop', tiles: 4, unlockStar: 2, floorRule: 'commercial',
+    cost: 3_000, upkeep: 4, rent: 60, rentPerCustomer: 1.1, capacity: 6, hours: [9, 20], stayMinutes: 12,
+    targetCustomers: 25, noise: 3, noiseSensitivity: 0, draw: 0.5, color: '#f2a541',
+  },
+  vet: {
+    kind: 'vet', name: 'Vet Clinic', group: 'Pets',
+    blurb: 'Check-ups, jabs and the odd swallowed sock. Few customers, but each pays well. Pet owners want one nearby. Counts toward a Pet-Friendly Certificate.',
+    category: 'services', asset: 'vet', tiles: 4, unlockStar: 2, floorRule: 'commercial',
+    cost: 5_500, upkeep: 6, rent: 95, rentPerCustomer: 2.2, capacity: 5, hours: [8, 19], stayMinutes: 30,
+    targetCustomers: 16, noise: 4, noiseSensitivity: 0, draw: 0.2, color: '#4fb0a5',
+  },
+  groomer: {
+    kind: 'groomer', name: 'Pet Groomer', group: 'Pets',
+    blurb: 'Baths, trims and bows. A treat for pampered pets, and a Gold certificate needs one.',
+    category: 'services', asset: 'pet_groomer', tiles: 3, unlockStar: 3, floorRule: 'commercial',
+    cost: 3_800, upkeep: 4, rent: 70, rentPerCustomer: 1.8, capacity: 4, hours: [9, 19], stayMinutes: 40,
+    targetCustomers: 14, noise: 5, noiseSensitivity: 0, draw: 0.4, color: '#e48fb5',
+  },
 };
 
 export const ROOM_ORDER: RoomKind[] = [
@@ -622,10 +666,11 @@ export const ROOM_ORDER: RoomKind[] = [
   'cafe', 'bakery', 'bubbleTea', 'fastFood', 'noodleBar', 'foodCourt',
   'curryHouse', 'restaurant', 'trattoria', 'sushiBar', 'steakhouse', 'koreanBbq', 'fineDining', 'bar',
   'florist', 'convenience', 'shop', 'bookshop', 'pharmacy', 'electronics', 'supermarket',
-  'marketStalls', 'terraceCafe',
+  'marketStalls', 'terraceCafe', 'petShop',
   'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'medicalBay', 'salon', 'gym', 'clinic', 'daycare', 'spa',
+  'petRelief', 'vet', 'groomer',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
-  'pocketPark', 'terraceGarden', 'rooftopPool', 'openAirCinema',
+  'pocketPark', 'terraceGarden', 'rooftopPool', 'openAirCinema', 'dogRun',
   'observationDeck', 'skyGarden', 'expoHall', 'skyArena', 'skyPavilion',
   'skyLobby', 'skyBridge', 'carPark', 'metro', 'dronePort',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore', 'cargoHub',
@@ -645,11 +690,13 @@ export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === '
 /** The big event venues (Milestone 4): one of them is needed for ★5. */
 export const isEventVenue = (k: RoomKind) => k === 'expoHall' || k === 'skyArena';
 /** Needs open sky: nothing may be built above it (a landing pad, the glass crown, terraces, the plaza). */
-export const needsSky = (k: RoomKind) => ROOMS[k].floorRule === 'roof' || ROOMS[k].floorRule === 'plaza';
+export const needsSky = (k: RoomKind) => ROOMS[k].floorRule === 'roof' || ROOMS[k].floorRule === 'plaza' || ROOMS[k].floorRule === 'open';
 /** Open to the weather (terraces, the plaza, rooftop rooms). */
 export const isOutdoor = (k: RoomKind) => !!ROOMS[k].outdoor;
 /** Free green space the tower runs itself (Sky Garden, Pocket Park, Terrace Garden). */
 export const isGreenSpace = (k: RoomKind) => k === 'skyGarden' || k === 'pocketPark' || k === 'terraceGarden';
+/** Places for dogs to go (the tower runs them, free to use): see data/pets.ts. */
+export const isPetSpot = (k: RoomKind) => k === 'petRelief' || k === 'dogRun';
 /** Attractions: free-standing draws for visitors. */
 export const isAttraction = (k: RoomKind) => k === 'observationDeck' || k === 'skyGarden' || k === 'skyPavilion';
 /** Back-of-house rooms: only staff need to get there, so a Service Lift alone is enough to reach them. */
@@ -657,4 +704,4 @@ export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoo
 /** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
 /** Rooms the tower runs itself (no tenants, never for lease). */
-export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || k === 'skyBridge' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'skyBridge' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

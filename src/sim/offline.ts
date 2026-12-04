@@ -18,6 +18,7 @@ import { XP } from '../data/levels';
 import * as people from './people';
 import * as economy from './economy';
 import * as lobby from './lobby';
+import * as pets from './pets';
 import * as business from './business';
 import * as units from './units';
 import * as loans from './loans';
@@ -81,12 +82,14 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
     if (r.status === 'occupied' && r.sat < BALANCE.MOVE_OUT_BELOW && w.rng.chance(Math.min(0.9, days * 0.35))) {
       people.evictRoom(w, r);
       r.status = 'vacant'; r.occupants = []; r.lowDays = 0; r.tenant = undefined;
+      pets.onVacate(r);
       movedOut++;
     } else if (r.status === 'vacant') {
       const p = 1 - Math.pow(1 - BALANCE.LEASE_CHANCE_PER_HOUR * RENT_TIERS[r.tier].lease * (0.5 + w.reputation / 100), hours);
       if (w.rng.chance(p * 0.8)) {
         r.status = 'occupied'; r.tripScore = 80; r.waitAvg = undefined; r.travelOver = undefined; r.custMood = undefined; r.sat = 65; r.lowDays = 0;
         r.tenant = units.pickTenant(w, r)?.id;
+        pets.onLease(w, r);
         people.createOccupants(w, r);
         fresh.add(r.id);
         movedIn++;
@@ -102,6 +105,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   // a tenant who opened while you were away: satisfaction from that first estimate, not a blank day
   for (const id of fresh) { const r = w.rooms.get(id); if (r && isVenue(r.kind)) r.sat = economy.computeSat(w, r).total; }
   waste.afterAway(w);
+  pets.afterAway(w);
   liftService.afterAway(w, days);
   // XP: the tenants who moved in, and each day's profit (visitors aren't counted while you're away)
   const perDay = Math.min(XP.PROFIT_MAX, Math.max(0, Math.floor((income - expenses) / days / XP.PROFIT_PER)));

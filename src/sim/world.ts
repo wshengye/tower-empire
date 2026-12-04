@@ -29,6 +29,7 @@ import * as liftService from './liftService';
 import * as seasons from './seasons';
 import * as visitors from './visitors';
 import * as lobby from './lobby';
+import * as pets from './pets';
 import type { SeasonState } from './seasons';
 import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
@@ -142,6 +143,8 @@ export interface SaveData {
   lot?: [number, number];
   /** The lobby's look and features (absent: standard, none). */
   lobby?: lobby.LobbyState;
+  /** The Pet-Friendly Certificate and pet floors (absent: none yet). */
+  pets?: pets.PetState;
 }
 
 export class World {
@@ -257,6 +260,8 @@ export class World {
   critic: CriticVisit | null = null;
   /** The lobby's look and add-on features (sim/lobby.ts). */
   lobby: lobby.LobbyState = lobby.fresh();
+  /** The Pet-Friendly Certificate, pet floors, mess and complaints (sim/pets.ts). */
+  pets: pets.PetState = pets.fresh();
   /** Guests in line at each Front Desk (runtime). */
   deskLines = new Map<number, hotels.DeskLine>();
   private listeners: Listener[] = [];
@@ -483,7 +488,7 @@ export class World {
     const def = ROOMS[kind];
     const locked = progress.lockReason(this, kind);
     if (locked) return { ok: false, reason: locked, cost: 0 };
-    const la = this.levelAllowed(level, def.floorRule === 'roof');
+    const la = this.levelAllowed(level, def.floorRule === 'roof' || (def.floorRule === 'open' && level >= 1));
     if (la) return { ok: false, reason: la, cost: 0 };
     switch (def.floorRule) {
       case 'ground': if (level !== 0) return { ok: false, reason: 'Ground floor only', cost: 0 }; break;
@@ -510,8 +515,12 @@ export class World {
         if (level !== 0) return { ok: false, reason: 'Street level only: the ground floor beside the tower', cost: 0 };
         for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(1, i)) return { ok: false, reason: 'Needs open sky: build it beside the tower, where nothing is above', cost: 0 };
         break;
+      case 'open':
+        if (level < 0) return { ok: false, reason: 'The street plaza or a roof: it needs open sky', cost: 0 };
+        for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(level + 1, i)) return { ok: false, reason: level === 0 ? 'Needs open sky: build it beside the tower, where nothing is above' : 'Needs open sky: nothing can be built above it', cost: 0 };
+        break;
     }
-    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street' && def.floorRule !== 'plaza') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
+    if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street' && def.floorRule !== 'plaza' && def.floorRule !== 'open') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
     const w = def.tiles;
     if (!this.onLot(x, x + w)) return { ok: false, reason: OUTSIDE, cost: 0 };
     const g = this.grid.get(level), tg = this.tgrid.get(level);
@@ -1070,7 +1079,7 @@ export class World {
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); seasons.hourly(this); visitors.hourly(this); }
+      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); seasons.hourly(this); visitors.hourly(this); pets.hourly(this); }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -1112,8 +1121,8 @@ export class World {
     const persons: Person[] = [];
     for (const p of this.persons.values()) {
       if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.kind === 'responder') continue;
-      const { ag, stayUntil, pending, plan, fails, task, ...rest } = p;
-      void ag; void stayUntil; void pending; void plan; void fails; void task;
+      const { ag, stayUntil, pending, plan, fails, task, walking, ...rest } = p;
+      void ag; void stayUntil; void pending; void plan; void fails; void task; void walking;
       persons.push(rest as Person);
     }
     return {
@@ -1134,6 +1143,7 @@ export class World {
       season: JSON.parse(JSON.stringify(this.season)),
       ...(this.lot.x0 !== 0 || this.lot.x1 !== BALANCE.LOT_TILES ? { lot: [this.lot.x0, this.lot.x1] as [number, number] } : {}),
       ...(this.lobby.style !== 'standard' || this.lobby.features.length ? { lobby: { style: this.lobby.style, features: this.lobby.features.slice() } } : {}),
+      ...(pets.isDefault(this.pets) ? {} : { pets: pets.fromSave(this.pets) }),
       ...(this.sandbox ? { sandbox: true } : {}),
     };
   }
@@ -1145,6 +1155,7 @@ export class World {
     w.season = seasons.fromSave(w, d.season);
     if (d.lot) w.lot = { x0: d.lot[0], x1: d.lot[1] };
     w.lobby = lobby.fromSave(d.lobby);
+    w.pets = pets.fromSave(d.pets);
     for (const [l, x0, x1, g0, g1] of d.strips) { w.strips.set(l, g0 !== undefined && g1 !== undefined ? { x0, x1, gap: [g0, g1] } : { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
     for (const r of d.rooms) {
       const room: Room = { ...r, inside: 0, parked: 0 };
