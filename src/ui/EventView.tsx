@@ -71,7 +71,7 @@ export function CrisisChips() {
         const def = emergencies.defOf(c.kind);
         const f = emergencies.focusOf(c, w);
         return (
-          <button class="crisis-chip" onClick={() => game.focusOn(f.focus.level, f.focus.x, f.roomId)}>
+          <button class="crisis-chip" data-coach="crisis" onClick={() => game.focusOn(f.focus.level, f.focus.x, f.roomId)}>
             <span class="cc-emoji" aria-hidden="true">{def.emoji}</span>
             <span class="cc-text"><b>{def.title.replace(/!$/, '')} · {emergencies.whereText(w, c)}</b><small>{emergencies.statusText(w, c)}</small></span>
           </button>

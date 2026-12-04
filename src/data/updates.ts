@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 32,
+    date: '4 Dec 2026',
+    title: 'The tutorial coach and your grand opening',
+    items: [
+      'New players get a coach: a glowing ring shows what to press next, and a gold outline on the tower shows where to build. Drop a room anywhere on the outline and it snaps into place.',
+      'Eight first steps, from your lobby to your first day in profit. On your first tower the lobby, office and lift come first, then you can skip. The clock waits until your floors are connected.',
+      'Finish the steps for your tower\'s grand opening: cut the ribbon, enjoy the confetti, and the city sends a $15,000 gift and a crowd of first-day visitors.',
+      'After that, one short tip the first time something new turns up: a queue at the lift, a dirty lobby, an emergency, your first season goals and more. Switch them on or off in the Menu.',
+    ],
+  },
+  {
     id: 31,
     date: '4 Dec 2026',
     title: 'Load your towers on a new device',

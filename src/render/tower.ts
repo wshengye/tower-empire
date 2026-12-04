@@ -25,6 +25,7 @@ import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
 import { RoomFx, isAsleepHour, roomMood, type RoomMood } from './roomfx';
 import { BuildFx } from './buildfx';
+import { CoachFx } from './coachfx';
 import { CrisisFx } from './crisisfx';
 import * as emergencies from '../sim/emergencies';
 import * as utilities from '../sim/utilities';
@@ -159,6 +160,8 @@ export class TowerView {
   followPerson: number | null = null;
   private fx: RoomFx;
   private build: BuildFx;
+  /** The tutorial coach's outline, and the grand opening's ribbon and confetti. */
+  readonly coach: CoachFx;
   private crisis: CrisisFx;
   /** Where people inside rooms were drawn this frame (for picking and follow-cam). */
   private roomPos = new Map<number, THREE.Vector3>();
@@ -180,6 +183,7 @@ export class TowerView {
     this.fx = new RoomFx(this.group);
     this.dirt = new DirtFx(this.group);
     this.build = new BuildFx(this.group);
+    this.coach = new CoachFx(this.group);
     this.crisis = new CrisisFx(this.group);
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#0d1b24', emissive: '#6fb9d8', emissiveIntensity: 0.4, roughness: 0.3 });
     patchEmissive(this.trimMat);
@@ -610,6 +614,7 @@ export class TowerView {
     this.fx.update(dt, this.personAnim.getElapsed(), view.dist < 200);
     this.crisis.update(w, this.personAnim.getElapsed(), view.dist);
     this.build.updateGuide(w, this.buildMode);
+    this.coach.update(dt, this.personAnim.getElapsed());
     const ss = this.selectedStrip !== null ? (this.stripPreview ?? w.strips.get(this.selectedStrip)) : undefined;
     this.build.setHandles(ss ? this.selectedStrip : null, ss?.x0, ss?.x1);
   }

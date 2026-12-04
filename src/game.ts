@@ -16,6 +16,7 @@ import * as updates from './updates';
 import type { Update } from './data/updates';
 import type { SeasonId } from './data/seasons';
 import * as business from './sim/business';
+import * as tutorial from './sim/tutorial';
 import { Renderer, type Quality } from './render/renderer';
 import type { Overlay } from './render/tower';
 import { cloud } from './save/cloud';
@@ -322,10 +323,84 @@ export class Game {
     this.emit('world');
   }
 
-  /** New towers start with the "Getting started" goals until the player has finished or skipped them once. */
+  /** New towers start with the tutorial coach until the player has finished or skipped it once. */
   guidedDefault(): boolean { return localStorage.getItem('tower-empire:goalsDone') !== '1'; }
-  /** Remember that this player has been through (or skipped) the goals. */
+  /** This player's first tower: the coach's first steps must be done before Skip appears. */
+  firstTower(): boolean { return this.guidedDefault(); }
+  /** Remember that this player has been through (or skipped) the coach. */
   goalsDone() { localStorage.setItem('tower-empire:goalsDone', '1'); }
+
+  // ───────────────────────── tutorial coach ─────────────────────────
+  /**
+   * Coach tips for new things (data/tutorial.ts TIPS): on for new players, off for players who'd
+   * been through the getting-started goals before the coach existed (they can switch them on).
+   */
+  tipsOn = (() => {
+    const v = localStorage.getItem('tower-empire:coachTips');
+    if (v === 'on' || v === 'off') return v === 'on';
+    const on = localStorage.getItem('tower-empire:goalsDone') !== '1';
+    localStorage.setItem('tower-empire:coachTips', on ? 'on' : 'off');
+    return on;
+  })();
+  /** Tips this player has seen (each shows once). */
+  tipsSeen: string[] = (() => { try { const a = JSON.parse(localStorage.getItem('tower-empire:tipsSeen') ?? '[]'); return Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []; } catch { return []; } })();
+  setTipsOn(on: boolean) { this.tipsOn = on; localStorage.setItem('tower-empire:coachTips', on ? 'on' : 'off'); this.emit(); }
+  markTipSeen(id: string) {
+    if (this.tipsSeen.includes(id)) return;
+    this.tipsSeen = [...this.tipsSeen, id];
+    localStorage.setItem('tower-empire:tipsSeen', JSON.stringify(this.tipsSeen));
+    this.emit();
+  }
+  /** Skip the coach's steps (no grand opening). */
+  skipCoach() { tutorial.close(this.world); this.goalsDone(); this.renderer.tower.coach.setOutline(null); this.emit(); }
+
+  /** The outline where the coach suggests building, and the grand opening's ribbon (worked out when the tower changes). */
+  private coachKey = '';
+  private coachBox: { x: number; y: number; w: number; h: number } | null = null;
+  /** The same outline in tiles, and what it's for (a room or transport kind): the build preview snaps to it. */
+  private coachTiles: { kind: string; o: tutorial.Outline } | null = null;
+  private coachMarks(w: World) {
+    const fx = this.renderer.tower.coach;
+    const cur = tutorial.active(w) && !this.welcoming(w) ? tutorial.current(w) : null;
+    const build = !!cur && ('room' in cur.show || 'transport' in cur.show);
+    const key = build ? `${w.version}|${cur!.id}|${w.funds >= 0}` : '';
+    if (key !== this.coachKey) {
+      this.coachKey = key;
+      const o = build ? tutorial.outline(w, cur!) : null;
+      this.coachBox = o ? { x: o.x0 * T, y: o.level * F, w: (o.x1 - o.x0) * T, h: (o.level2 - o.level) * F + ROOM_H } : null;
+      const s = cur?.show;
+      this.coachTiles = o && s ? { kind: 'room' in s ? s.room : 'transport' in s ? s.transport : '', o } : null;
+    }
+    fx.setOutline(this.coachHighlight ?? this.coachBox);
+    const spot = tutorial.openingSoon(w) ? tutorial.ribbonSpot(w) : null;
+    fx.setRibbon(spot ? { x: spot.x * T, y: spot.level * F } : null);
+    // the grand opening's pop-up comes up as soon as it's due
+    const due = tutorial.openingDue(w);
+    if (due !== this.openingWasDue) { this.openingWasDue = due; this.emit('ui'); }
+  }
+  private openingWasDue = false;
+  /** Where the coach's outline is (metres), for the tip beside it. */
+  coachOutline() { return this.coachBox; }
+  /** A coach tip marking something on the tower (the lift with a queue), in metres; null when none. */
+  coachHighlight: { x: number; y: number; w: number; h: number } | null = null;
+
+  /** The grand opening: cut the ribbon (the gift, the crowd, confetti) and look at the lobby. */
+  cutRibbon() {
+    const w = this.world;
+    const spot = tutorial.ribbonSpot(w);
+    if (!tutorial.cutRibbon(w)) return;
+    this.goalsDone();
+    if (spot) {
+      // the lobby a little below the middle of the screen, clear of the notices under the top bar
+      this.renderer.target.set(spot.x * T, spot.level * F + 6, 0);
+      this.renderer.dist = Math.min(this.renderer.dist, 42);
+      this.renderer.clampCamera(w);
+      this.renderer.tower.coach.cut({ x: spot.x * T, y: spot.level * F });
+    }
+    audio.play('starUp');
+    this.saveState = 'dirty';
+    this.emit('world');
+  }
 
   newTower(name: string, slot: number, guided = this.guidedDefault()) {
     this.slot = slot;
@@ -421,9 +496,9 @@ export class Game {
 
   follow(pid: number | null) { this.following = pid; this.emit(); }
 
-  /** A side panel something outside the toolbar asked to open (the goal list's "Open Finances"); App picks it up. */
-  panelReq: 'finance' | 'ranks' | null = null;
-  openPanel(p: 'finance' | 'ranks') { this.panelReq = p; this.emit('ui'); }
+  /** A side panel something outside the toolbar asked to open (a coach tip's "Show me"); App picks it up. */
+  panelReq: 'finance' | 'ranks' | 'cleaning' | 'pets' | 'season' | 'build' | 'press' | null = null;
+  openPanel(p: NonNullable<Game['panelReq']>) { this.panelReq = p; this.emit('ui'); }
 
   setOverlay(o: Overlay) {
     this.overlay = o;
@@ -462,7 +537,10 @@ export class Game {
         const xa = Math.floor(start.x), xb = Math.floor(cur.x);
         return { level: start.level, x: Math.min(xa, xb), level2: start.level, x2: Math.max(xa, xb), check: w.checkPaint(t.room, start.level, xa, xb), px, py };
       }
-      const x = Math.round(cur.x - def.tiles / 2);
+      // over the tutorial coach's outline, the room snaps onto it
+      const c = this.coachTiles;
+      const onOutline = c?.kind === t.room && cur.level === c.o.level && cur.x >= c.o.x0 - 0.5 && cur.x < c.o.x1 + 0.5;
+      const x = onOutline ? c!.o.x0 : Math.round(cur.x - def.tiles / 2);
       return { level: cur.level, x, level2: cur.level, x2: x + def.tiles - 1, check: w.checkRoom(t.room, cur.level, x), px, py };
     }
     if (t.kind === 'move') {
@@ -477,7 +555,11 @@ export class Game {
     }
     if (t.kind === 'transport') {
       const def = TRANSPORT[t.transport];
-      const x = Math.round(start.x - def.tiles / 2);
+      // started on the tutorial coach's outline: the lift snaps onto it (a tap gives its whole span)
+      const c = this.coachTiles;
+      const onOutline = c?.kind === t.transport && start.level >= c.o.level && start.level <= c.o.level2 && start.x >= c.o.x0 - 0.5 && start.x < c.o.x1 + 0.5;
+      const x = onOutline ? c!.o.x0 : Math.round(start.x - def.tiles / 2);
+      if (onOutline && def.isLift && start.level === cur.level) return { level: c!.o.level, x, level2: c!.o.level2, x2: x + def.tiles - 1, check: w.checkTransport(t.transport, x, c!.o.level, c!.o.level2), px, py };
       if (!def.isLift) {
         const xx = Math.round(cur.x - def.tiles / 2);
         return { level: cur.level, x: xx, level2: cur.level + 1, x2: xx + def.tiles - 1, check: w.checkTransport(t.transport, xx, cur.level, cur.level + 1), px, py };
@@ -861,7 +943,7 @@ export class Game {
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     const w = this.world;
-    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !w.incidents.pending && !this.welcoming(w)) w.advance(dt * this.speed);
+    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !w.incidents.pending && !this.welcoming(w) && !tutorial.holdsClock(w)) w.advance(dt * this.speed);
     // keyboard panning
     const k = this.panKeys, r = this.renderer;
     const sp = r.dist * 0.9 * dt;
@@ -875,6 +957,7 @@ export class Game {
       else this.following = null;
     }
     r.clampCamera(w);
+    this.coachMarks(w);
     r.render(w);
     this.placeCriticTag();
     this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.whatsNew || !!this.gameOver || !!this.article || !!w.incidents.pending, this.speed);

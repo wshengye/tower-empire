@@ -8,7 +8,7 @@ import type { Quality } from '../render/renderer';
 import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
 import * as tutorial from '../sim/tutorial';
-import { TUTORIAL } from '../data/tutorial';
+import { TIPS, TUTORIAL } from '../data/tutorial';
 
 /** Volume sliders and mute. Settings are saved in the browser by the audio module. */
 function SoundSettings() {
@@ -71,12 +71,19 @@ export function MenuPanel() {
           : `Your tower keeps running while you're away (1 real hour = 1 game day), for up to ${g.awayDays} game day${g.awayDays > 1 ? 's' : ''}. Rent, wages and tenants coming and going are worked out when you're back.`}
       </p>
 
-      <h4>Getting started goals</h4>
+      <h4>Tutorial coach</h4>
       <div class="row">
         {tutorial.active(g.world)
-          ? <><span class="muted small">Showing: {tutorial.doneCount(g.world)} of {TUTORIAL.GOALS.length} done.</span><button onClick={() => { tutorial.close(g.world); g.goalsDone(); g.emit(); }}>Hide</button></>
-          : <><span class="muted small">A short list of first steps, with hints.</span><button onClick={() => { tutorial.restart(g.world); g.emit(); }}>Show goals</button></>}
+          ? <><span class="muted small">{tutorial.current(g.world) ? `On step ${tutorial.doneCount(g.world) + 1} of ${TUTORIAL.GOALS.length}.` : 'All steps done.'}{!tutorial.canSkip(g.world, g.firstTower()) && ' Skip opens once the lift is in.'}</span>
+            <button disabled={!tutorial.canSkip(g.world, g.firstTower())} onClick={() => g.skipCoach()}>Skip</button></>
+          : <><span class="muted small">Walks you through the first steps, pointing at what to press.</span><button onClick={() => { tutorial.restart(g.world); g.emit(); }}>Start the coach</button></>}
       </div>
+      <label class="switch-row">
+        <input type="checkbox" role="switch" checked={g.tipsOn} onChange={(e) => g.setTipsOn((e.currentTarget as HTMLInputElement).checked)} />
+        <span class="switch" aria-hidden="true" />
+        <span>Tips the first time something new turns up ({g.tipsSeen.length} of {TIPS.length} seen)</span>
+      </label>
+      {g.tipsSeen.length > 0 && <button class="link small" onClick={() => { g.tipsSeen = []; localStorage.removeItem('tower-empire:tipsSeen'); g.setTipsOn(true); }}>Show every tip again</button>}
 
       <h4>Towers</h4>
       <ul class="slots">
@@ -103,7 +110,7 @@ export function MenuPanel() {
           <label>New tower in slot {newName.slot}
             <input autoFocus maxLength={32} placeholder="Tower name" value={newName.name} onInput={(e) => setNewName({ ...newName, name: (e.target as HTMLInputElement).value })} />
           </label>
-          <label class="check-row"><input type="checkbox" checked={newName.guided} onChange={(e) => setNewName({ ...newName, guided: (e.target as HTMLInputElement).checked })} /> Show the getting-started goals</label>
+          <label class="check-row"><input type="checkbox" checked={newName.guided} onChange={(e) => setNewName({ ...newName, guided: (e.target as HTMLInputElement).checked })} /> Coach me through the first steps</label>
           <div class="row"><button class="primary" type="submit">Start building</button><button type="button" onClick={() => setNewName(null)}>Cancel</button></div>
         </form>
       )}

@@ -32,6 +32,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'leisure', label: 'Leisure' },
   { id: 'transit', label: 'Arrivals' },
 ];
+/** Tab names, for the tutorial coach's tips. */
+export const TAB_LABELS: Record<string, string> = Object.fromEntries(TABS.map((t) => [t.id, t.label]));
 
 /** "Level 7", or "★2 · level 6" for what a promotion opens. */
 function lockText(k: Unlock): string {
@@ -107,7 +109,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
       const locked = !progress.unlocked(w, k);
       const active = t.kind === 'transport' && t.transport === k;
       cards.push(
-        <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked}
+        <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked} data-coach={`card:${k}`}
           onClick={() => { g.setTool({ kind: 'transport', transport: k }); onPicked(); }}>
           <Thumb asset={d.asset} color={d.color} label={d.name} />
           <div class="card-body">
@@ -127,7 +129,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
       const locked = !progress.unlocked(w, k);
       const active = t.kind === 'room' && t.room === k;
       cards.push(
-        <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked}
+        <button class={`card ${active ? 'active' : ''} ${locked ? 'locked' : ''}`} disabled={locked} data-coach={`card:${k}`}
           onClick={() => { g.setTool({ kind: 'room', room: k }); onPicked(); }}>
           <Thumb asset={d.asset} color={d.color} label={d.name} />
           <div class="card-body">
@@ -171,7 +173,7 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
   return (
     <div class="build-menu">
       <div class="tabs" role="tablist">
-        {TABS.map((x) => <button role="tab" class={tab === x.id ? 'on' : ''} onClick={() => setTab(x.id)}>{x.label}</button>)}
+        {TABS.map((x) => <button role="tab" class={tab === x.id ? 'on' : ''} data-coach={tab === x.id ? undefined : `tab:${x.id}`} onClick={() => setTab(x.id)}>{x.label}</button>)}
       </div>
       <div class="cards">{cards}</div>
       <label class="switch-row">

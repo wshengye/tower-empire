@@ -46,7 +46,7 @@ export function TopBar({ onRanks, onSeason }: { onRanks: () => void; onSeason: (
     <header class="topbar" ref={bar}>
       <div class="tb-name">
         <div class="tower-name">{w.name}</div>
-        <div class="tb-rank">
+        <div class="tb-rank" data-coach="rank">
           <button class="tb-stars" onClick={onRanks} title={next ? `Star rank: ${Math.round(progress * 100)}% of the way to ★${next.stars}` : 'Star rank'}>
             <Stars n={w.stars} />
           </button>
@@ -75,7 +75,7 @@ export function TopBar({ onRanks, onSeason }: { onRanks: () => void; onSeason: (
         <span class="time">{isNight ? '☾' : '☀'} {clockText(w.t)}</span>
         <span class="date"><SeasonChip onClick={onSeason} /> {dateText(w.t)}</span>
       </div>
-      <div class="speed" role="group" aria-label="Game speed">
+      <div class="speed" role="group" aria-label="Game speed" data-coach="speed">
         <button class={g.speed === 0 ? 'on' : ''} onClick={() => g.togglePause()} title="Pause (Space)">
           {g.speed === 0 ? <Icon.play /> : <Icon.pause />}
         </button>

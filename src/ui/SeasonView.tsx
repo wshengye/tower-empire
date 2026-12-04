@@ -18,7 +18,7 @@ export function SeasonChip({ onClick }: { onClick: () => void }) {
   const wx = WEATHER[seasons.weather(w)];
   const title = `${s.name}, day ${seasons.dayInSeason(w)} of ${SEASON.DAYS} · today: ${wx.name}`;
   return (
-    <button class="tb-season" onClick={onClick} title={title} aria-label={title}>
+    <button class="tb-season" onClick={onClick} title={title} aria-label={title} data-coach="season">
       <span>{s.emoji}</span><span class="hide-sm">{s.name}</span><span class="ss-day">{seasons.dayInSeason(w)}/{SEASON.DAYS}</span><span class="ss-wx">{wx.emoji}</span>
     </button>
   );

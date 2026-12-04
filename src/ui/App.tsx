@@ -13,7 +13,7 @@ import { TopBar } from './TopBar';
 import { CleaningPanel } from './CleaningView';
 import { CriticTag, PressPanel } from './PressView';
 import { CrisisChips } from './EventView';
-import { GoalCard } from './GoalsView';
+import { Coach, CoachTip } from './CoachView';
 import { LevelUpCard } from './LevelView';
 import { SeasonPanel } from './SeasonView';
 import { PetsPanel } from './PetsView';
@@ -39,7 +39,7 @@ function ToolLabel() {
       <div class="toolbanner">
         <span><b>Resize floor</b> <span class={p.check.ok ? '' : 'neg'}>· {g.describePlacement()}</span></span>
         <span class="confirm">
-          <button class="primary" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>
+          <button class="primary" data-coach="confirm" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>
           <button onClick={() => g.cancelPlacement()} aria-label="Cancel"><Icon.close /></button>
         </span>
       </div>
@@ -63,7 +63,7 @@ function ToolLabel() {
         <div class="tb-row">
           <span class="tb-hint muted">{hint}</span>
           <span class="confirm">
-            {g.pendingConfirm && p && <button class="primary" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>}
+            {g.pendingConfirm && p && <button class="primary" data-coach="confirm" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>}
             {g.pendingConfirm && p && <button onClick={() => g.cancelPlacement()} aria-label="Cancel placement"><Icon.close /></button>}
             {!g.pendingConfirm && <button onClick={() => g.undo()} disabled={!g.world.lastUndo} aria-label="Undo last build"><Icon.undo /></button>}
           </span>
@@ -76,7 +76,7 @@ function ToolLabel() {
       <span><b>{name}</b> {p ? <span class={p.check.ok ? '' : 'neg'}>· {g.describePlacement()}</span> : <span class="muted">· {t.kind === 'transport' && TRANSPORT[t.transport].isLift ? 'drag up/down' : 'tap the tower'}</span>}</span>
       {g.pendingConfirm && p && (
         <span class="confirm">
-          <button class="primary" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>
+          <button class="primary" data-coach="confirm" disabled={!p.check.ok} onClick={() => g.commitPlacement()} aria-label="Confirm"><Icon.check /></button>
           <button onClick={() => g.cancelPlacement()} aria-label="Cancel placement"><Icon.close /></button>
         </span>
       )}
@@ -158,13 +158,13 @@ export function App() {
   const swipe = useSwipeDown(() => setPanel(null));
 
   useEffect(() => { if (g.selection && mobile) setPanel(null); }, [g.selection]);
-  // the goal list's "Open Finances / Open Rank" buttons
+  // panels opened from outside the toolbar (the coach's "Show me")
   useEffect(() => { if (g.panelReq) { setPanel(g.panelReq); g.panelReq = null; } });
-  // opening Rank ticks the "See what ★2 needs" goal
+  // opening Rank ticks the coach's "See what ★2 needs" step
   useEffect(() => { if (panel === 'ranks') tutorial.seen(g.world, 'rank'); }, [panel]);
 
   const btn = (id: PanelId | 'inspect' | 'demolish', icon: preact.JSX.Element, label: string, onClick: () => void, active: boolean) => (
-    <button class={`tbtn ${active ? 'on' : ''}`} onClick={onClick} aria-pressed={active} title={label}>
+    <button class={`tbtn ${active ? 'on' : ''}`} onClick={onClick} aria-pressed={active} title={label} data-coach={id === 'build' && panel === 'build' ? undefined : id ?? undefined}>
       {icon}<span>{label}</span>
     </button>
   );
@@ -195,12 +195,12 @@ export function App() {
             <h3>{TITLES[panel]}</h3>
             {mobile && panel === 'menu' && (
               <div class="mini-tabs">
-                <button onClick={() => setPanel('finance')}>Finances</button>
-                <button onClick={() => setPanel('cleaning')}>Cleaning</button>
+                <button data-coach="mini:finance" onClick={() => setPanel('finance')}>Finances</button>
+                <button data-coach="mini:cleaning" onClick={() => setPanel('cleaning')}>Cleaning</button>
                 <button onClick={() => setPanel('ranks')}>Rank</button>
                 <button onClick={() => setPanel('season')}>Season</button>
                 <button onClick={() => setPanel('press')}>Press</button>
-                {pets.isOpen(g.world) && <button onClick={() => setPanel('pets')}>Pets</button>}
+                {pets.isOpen(g.world) && <button data-coach="mini:pets" onClick={() => setPanel('pets')}>Pets</button>}
                 <button onClick={() => setPanel('feed')}>Advisor</button>
               </div>
             )}
@@ -227,7 +227,8 @@ export function App() {
       {game.following !== null && <button class="follow-chip" onClick={() => g.follow(null)}><Icon.follow /> Following · tap to stop</button>}
       {g.world.incidents.pending && g.peekEvent && <button class="peek-chip primary" onClick={() => g.peek(false)}>Paused · back to the decision</button>}
       <CrisisChips />
-      <GoalCard panelOpen={panel !== null} />
+      <Coach panel={panel} />
+      <CoachTip />
     </div>
   );
 }

@@ -434,37 +434,34 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 .whats-new .row { margin-top: 16px; }
 .loan-choice button.on { border-color: var(--accent, #4aa3ff); box-shadow: 0 0 0 1px var(--accent, #4aa3ff) inset; }
 
-/* "Getting started" goal card (GoalsView.tsx): bottom-right on desktop, above the tab bar on phones */
-.goals { position: fixed; right: 18px; bottom: 18px; width: 300px; padding: 12px 14px; z-index: 3; }
-.goals-head { display: flex; align-items: center; gap: 8px; }
-.goals-head b { flex: 1; font-size: 14px; }
-.goals-fold { width: 28px; height: 28px; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; }
-.goals-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,0.1); margin: 8px 0 6px; overflow: hidden; }
-.goals-bar i { display: block; height: 100%; background: var(--good); transition: width 0.4s; }
-.goal-list { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 3px; font-size: 13px; }
-.goal-list li { display: flex; align-items: center; gap: 8px; color: var(--text-2); }
-.goal-list li.done { color: var(--text-2); opacity: 0.7; }
-.goal-list li.done > span:last-child { text-decoration: line-through; text-decoration-color: rgba(159,176,196,0.5); }
-.goal-list li.cur { color: var(--text); font-weight: 600; }
-.goal-mark { flex: none; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; border: 1px solid var(--line-strong); font-variant-numeric: tabular-nums; }
-.goal-list li.done .goal-mark { background: var(--good); border-color: var(--good); color: #062b14; font-weight: 700; }
-.goal-list li.cur .goal-mark { border-color: var(--accent); color: var(--accent); }
-.goal-now { border-top: 1px solid var(--line); padding-top: 8px; }
-.goal-now p { margin: 4px 0 8px; color: var(--text-2); }
-.goal-now .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.goals-skip { margin-top: 8px; padding: 8px; border-radius: 10px; background: rgba(255,255,255,0.05); display: grid; gap: 6px; }
-.goals-chip { position: fixed; right: 18px; bottom: 18px; z-index: 3; display: flex; gap: 8px; align-items: center; border-radius: 20px; background: var(--panel-solid); border: 1px solid var(--line-strong); max-width: min(320px, 70vw); }
-.goals-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.goals-count { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--good); }
-/* while building, sit above the build banner */
-.goals-chip.lifted { bottom: 80px; }
+/* tutorial coach (CoachView.tsx): a gold ring on what to press, and the tip beside it */
+.coach-ring { position: fixed; left: 0; top: 0; z-index: 9; pointer-events: none; border: 3px solid #fbbf24; border-radius: 12px; box-shadow: 0 0 0 4px rgba(251,191,36,0.22), 0 0 22px rgba(251,191,36,0.65); animation: coach-pulse 1.3s ease-in-out infinite; will-change: transform; }
+@keyframes coach-pulse { 0%, 100% { box-shadow: 0 0 0 3px rgba(251,191,36,0.18), 0 0 14px rgba(251,191,36,0.5); } 50% { box-shadow: 0 0 0 8px rgba(251,191,36,0.08), 0 0 28px rgba(251,191,36,0.85); } }
+@media (prefers-reduced-motion: reduce) { .coach-ring { animation: none; } }
+.coach-tip { position: fixed; left: 0; top: 0; z-index: 9; width: min(300px, calc(100vw - 16px)); padding: 10px 12px; border: 1px solid rgba(251,191,36,0.7); background: var(--panel-solid); box-shadow: var(--shadow), 0 0 0 1px rgba(251,191,36,0.15); will-change: transform; }
+.coach-tip p { margin: 6px 0 0; font-size: 13px; line-height: 1.4; }
+.coach-tip .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.ct-head { display: flex; align-items: baseline; gap: 8px; }
+.ct-head b { font-size: 14px; }
+.ct-step { flex: none; font-size: 11px; font-weight: 700; color: #fbbf24; font-variant-numeric: tabular-nums; text-transform: uppercase; letter-spacing: 0.04em; }
+.ct-dots { display: flex; gap: 4px; margin-top: 6px; }
+.ct-dots i { width: 14px; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.14); }
+.ct-dots i.done { background: var(--good); }
+.ct-dots i.cur { background: #fbbf24; }
+.coach-tip p.ct-hold { color: var(--text-2); font-size: 12px; }
+.ct-skip { display: block; margin-top: 4px; font-size: 12px; color: var(--text-2); }
+.ct-off { margin-left: auto; font-size: 12px; color: var(--text-2); }
+.ct-ask { margin-top: 8px; padding: 8px; border-radius: 10px; background: rgba(255,255,255,0.05); display: grid; gap: 6px; }
+/* the grand opening */
+.opening { text-align: center; }
+.opening-bow { font-size: 54px; line-height: 1; margin: 4px 0 6px; animation: bow-bob 1.6s ease-in-out infinite; }
+@keyframes bow-bob { 0%, 100% { transform: translateY(0) rotate(-4deg); } 50% { transform: translateY(-5px) rotate(4deg); } }
+@media (prefers-reduced-motion: reduce) { .opening-bow { animation: none; } }
+.opening p { color: var(--text-2); }
+.opening button.big { font-size: 16px; padding: 12px 22px; margin-top: 6px; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .check-row, .newtower label.check-row, .modal label.check-row { display: flex; flex-direction: row; align-items: center; gap: 10px; margin: 10px 0; font-size: 13px; color: var(--text-2); cursor: pointer; }
 .check-row input[type=checkbox] { flex: none; width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--accent-2); }
-@media (max-width: 760px) {
-  .goals { left: 10px; right: 10px; width: auto; bottom: calc(76px + var(--safe-b)); }
-  .goals-chip { right: 10px; bottom: calc(76px + var(--safe-b)); }
-}
 
 /* utilities (UtilitiesView.tsx) */
 .loadbar { height: 8px; border-radius: 4px; background: rgba(255,255,255,0.1); overflow: hidden; margin: 6px 0 8px; }

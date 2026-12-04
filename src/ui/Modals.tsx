@@ -8,6 +8,7 @@ import { ago, money, useGame } from './hooks';
 import { ArticleView } from './PressView';
 import { EventCard } from './EventView';
 import * as tutorial from '../sim/tutorial';
+import { TUTORIAL } from '../data/tutorial';
 import { SeasonCard } from './SeasonView';
 import { CloudTowers, EmailCode, freeSlot } from './SignIn';
 import { cloud } from '../save/cloud';
@@ -25,6 +26,8 @@ export function Modals() {
   const g = useGame(['ui', 'world']);
   const [welcomeName, setWelcomeName] = useState('');
   const [guided, setGuided] = useState(true);
+  // a player's first tower always gets the coach (they can skip it once the first steps are done)
+  const mustCoach = game.firstTower();
   const [welcomeStep, setWelcomeStep] = useState<'choose' | 'new' | 'load'>('choose');
   // opened from the sign-in link in an email: straight to picking a tower
   useEffect(() => {
@@ -130,6 +133,19 @@ export function Modals() {
     const close = () => { g.seasonCard = null; g.emit(); };
     return <Modal onClose={close}><SeasonCard id={g.seasonCard} onClose={close} /></Modal>;
   }
+  if (tutorial.openingDue(g.world) && !g.welcoming()) {
+    // the tutorial coach's reward: every first step done
+    return (
+      <Modal>
+        <div class="opening">
+          <div class="opening-bow" aria-hidden="true">🎀</div>
+          <h2>Grand opening</h2>
+          <p><b>{g.world.name}</b> is ready for its first visitors. The ribbon is up in the lobby, a crowd is gathering outside, and the city has sent a gift of <b>{money(TUTORIAL.OPENING.GIFT, false)}</b> to celebrate.</p>
+          <button class="primary big" onClick={() => g.cutRibbon()}>✂️ Cut the ribbon</button>
+        </div>
+      </Modal>
+    );
+  }
   if (firstRun && g.world.rooms.size === 0) {
     // played before? Load a tower from the cloud instead of starting on an empty lot
     const step = cloud.enabled ? welcomeStep : 'new';
@@ -152,28 +168,33 @@ export function Modals() {
       <Modal>
         <h2>{cloud.enabled ? 'A new tower' : 'Tower Empire'}</h2>
         <p>You've bought an empty lot in the heart of the city and {money(BALANCE.START_FUNDS, false)} to spend. Build a vertical city, keep thousands of people moving, and climb to ★5.</p>
-        <ol class="steps">
-          <li><b>Paint a lobby</b> along the ground floor. People arrive from both ends.</li>
-          <li><b>Add offices and apartments</b> above it.</li>
-          <li><b>Connect floors</b> with stairs (short hops) and lifts (drag up to set the floors served).</li>
-          <li><b>Watch the rush hours.</b> Long lift waits make tenants leave.</li>
-        </ol>
+        {mustCoach || guided ? (
+          <p class="callout small">🎀 A coach will show you what to press, step by step: a lobby, an office, a lift, your first tenants. Finish the steps for your tower's <b>grand opening</b>.</p>
+        ) : (
+          <ol class="steps">
+            <li><b>Paint a lobby</b> along the ground floor. People arrive from both ends.</li>
+            <li><b>Add offices and apartments</b> above it.</li>
+            <li><b>Connect floors</b> with stairs (short hops) and lifts (drag up to set the floors served).</li>
+            <li><b>Watch the rush hours.</b> Long lift waits make tenants leave.</li>
+          </ol>
+        )}
         <form onSubmit={(e) => {
           e.preventDefault();
           const w = g.world;
+          const coach = mustCoach || guided;
           w.name = welcomeName.trim() || 'My Tower';
           g.markWelcomed();
-          // the goal list takes over from the welcome tip, or the tip stays if they'd rather go it alone
-          if (guided && !tutorial.active(w)) tutorial.restart(w);
-          if (!guided && w.tutorial) { tutorial.close(w); g.goalsDone(); }
-          if (guided) w.notices = w.notices.filter((n) => !n.text.startsWith('Welcome!'));
+          // the coach takes over from the welcome tip, or the tip stays if they'd rather go it alone
+          if (coach && !tutorial.active(w)) tutorial.restart(w);
+          if (!coach && w.tutorial) { tutorial.close(w); g.goalsDone(); }
+          if (coach) w.notices = w.notices.filter((n) => !n.text.startsWith('Welcome!'));
           else if (!w.notices.length) w.notify('info', 'Welcome! Start by painting a Lobby along the ground floor, then add offices above it with a lift or stairs.');
           g.setTool({ kind: 'room', room: 'lobby' }); g.emit('world'); void g.saveNow(false);
         }}>
           <label>Name your tower
             <input autoFocus maxLength={32} placeholder="e.g. Meridian Spire" value={welcomeName} onInput={(e) => setWelcomeName((e.target as HTMLInputElement).value)} />
           </label>
-          <label class="check-row"><input type="checkbox" checked={guided} onChange={(e) => setGuided((e.target as HTMLInputElement).checked)} /> Guide me with a goal list (you can skip it any time)</label>
+          {!mustCoach && <label class="check-row"><input type="checkbox" checked={guided} onChange={(e) => setGuided((e.target as HTMLInputElement).checked)} /> Coach me through the first steps (you can skip it any time)</label>}
           <div class="row">
             <button class="primary" type="submit">Break ground</button>
             {cloud.enabled && <button type="button" onClick={() => setWelcomeStep('choose')}>Back</button>}

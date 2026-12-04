@@ -21,6 +21,8 @@ function tower(day: number, places: RoomKind[] = []) {
   const w = World.create('Kids');
   w.seasonsOn = true;
   w.funds = 1e7; w.stars = 3; w.level = 25; w.sandbox = true; w.rng.state = 77;
+  // the weather is seeded when a tower is made (at random): pin it so every run has the same summer days
+  w.season.seed = 77;
   w.t = at(day, 5);
   ok(w.paintRooms('lobby', 0, 10, 60));
   ok(w.buildFloor(1, 10, 59));
@@ -143,6 +145,7 @@ describe('kids', () => {
   it('a playground in reach: kids go out to play in the holidays, and families are glad of it', () => {
     const { w, homes, places } = tower(35, ['playground']);
     const pg = places.get('playground')!;
+    expect(seasons.outdoorClosed(w, 'playground', 35)).toBeNull(); // not a stormy day (outdoor places shut)
     const ks = kidsOf(w, homes);
     let most = 0;
     while (w.t < at(35, 18.5)) { w.advance(2); most = Math.max(most, inRoom(ks, pg)); }

@@ -971,6 +971,9 @@ export function spawnVisitors(w: World, dt: number) {
   }
 }
 
+/** One visitor arrives now (the grand opening's crowd), if there's somewhere open for them to go. */
+export const spawnVisitorNow = (w: World) => spawnVisitor(w);
+
 function spawnVisitor(w: World) {
   if (w.pads.size && flyIn(w)) return;
   const st = metroStation(w);

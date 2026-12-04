@@ -26,7 +26,7 @@ export function CriticTag() {
   return (
     <div class="critic-tag" ref={(el) => { game.criticTag = el; }} style={{ display: 'none' }}>
       <div class="bubble" style={{ display: 'none' }} />
-      <button class="badge" onClick={followCritic} title="Mystery shopper: tap to follow" aria-label="Follow the mystery shopper">🕵️</button>
+      <button class="badge" data-coach="critic" onClick={followCritic} title="Mystery shopper: tap to follow" aria-label="Follow the mystery shopper">🕵️</button>
     </div>
   );
 }

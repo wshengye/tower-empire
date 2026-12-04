@@ -466,7 +466,7 @@ export interface ReviewState {
   nextId: number;
 }
 
-/** The "Getting started" goal list (sim/tutorial.ts). Absent on towers that never used it. */
+/** The tutorial coach's steps and grand opening (sim/tutorial.ts). Absent on towers that never used it. */
 export interface TutorialState {
   /** Goals ticked so far, in the order they were met. */
   done: import('../data/tutorial').GoalId[];
@@ -476,6 +476,13 @@ export interface TutorialState {
   closed?: boolean;
   /** Goals that have earned their XP on this tower (kept when the list is shown again, so it pays once). */
   rewarded?: import('../data/tutorial').GoalId[];
+  /** All steps done: when the grand opening is due (sim seconds). */
+  opening?: number;
+  /** The ribbon has been cut (or this tower doesn't get a grand opening). */
+  opened?: boolean;
+  /** First-day visitors still to come after the grand opening, and when the next one is due. */
+  crowd?: number;
+  crowdNext?: number;
 }
 
 export interface DayStats {

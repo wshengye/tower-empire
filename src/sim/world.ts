@@ -203,9 +203,9 @@ export class World {
   hotel: HotelState = hotels.freshState();
   /** Events booked in the Conference Room and Ballroom, and organisers' rating (see sim/functions.ts). */
   functions: FunctionsState = functions.freshState();
-  /** The "Getting started" goal list, if this tower uses it (sim/tutorial.ts). */
+  /** The tutorial coach, if this tower uses it (sim/tutorial.ts). */
   tutorial?: TutorialState;
-  /** When to check the goals next (not saved). */
+  /** When to check the coach's steps next (not saved). */
   private tutorialT = 0;
   /** Who supplies power, water and data to each floor (worked out after every build; not saved). */
   util: utilities.UtilState = utilities.blank();
@@ -1234,6 +1234,12 @@ export class World {
       this.tutorialT = this.t + TUTORIAL.CHECK_EVERY_S;
       tutorial.update(this);
     }
+    // the grand opening's first-day visitors, one after another
+    if (tutorial.crowdDue(this)) {
+      const before = this.ledger.visitors;
+      people.spawnVisitorNow(this);
+      tutorial.crowdSent(this, this.ledger.visitors > before);
+    }
   }
 
   income(category: string, amount: number) {
@@ -1321,6 +1327,7 @@ export class World {
     w.hotel = d.hotel ? { ...hotels.freshState(), ...d.hotel } : hotels.freshState();
     if (d.hkContract) w.hkContract = { ...d.hkContract };
     w.tutorial = d.tutorial ? { ...d.tutorial, done: [...d.tutorial.done] } : undefined;
+    tutorial.migrate(w.tutorial);
     // towers from before utilities: a few days to build plant rooms before shortages bite
     w.utilGrace = d.utilGrace ?? d.t + UTILITIES.GRACE_DAYS * DAY;
     // towers from before rubbish: a few days to build a Bin Store
