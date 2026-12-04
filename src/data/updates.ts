@@ -19,6 +19,15 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 24,
+    date: '4 Dec 2026',
+    title: 'Shops after time away',
+    items: [
+      'Fixed: after the game ran in the background or was closed, most shops showed 0 customers and their tenants grew unhappy. Each shop now keeps its usual day while you\'re away, so its customer count and satisfaction carry on where they were.',
+      'A business you run keeps filling its till for the hours you missed. Nothing is paid twice.',
+    ],
+  },
+  {
     id: 23,
     date: '3 Dec 2026',
     title: 'Outdoors',

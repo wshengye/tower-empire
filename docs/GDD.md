@@ -49,7 +49,7 @@ The game is original and set in the vertical tower-sim genre. It shares genre me
 
 - **1 in-game day takes 12 real minutes at 1×.** Speeds are pause, 1×, 2× and 4×.
 - **Weeks have 7 days.** Offices close at weekends, while shops and restaurants get busier.
-- **Offline catch-up:** each real hour away equals 1 in-game day, capped at 3 days. Catch-up is calculated in bulk (rent, sales, upkeep, tenants moving out or in) and shown in a "While you were away" report.
+- **Offline catch-up:** each real hour away equals 1 in-game day, capped at 3 days. Catch-up is calculated in bulk (rent, sales, upkeep, tenants moving out or in) and shown in a "While you were away" report. Each shop, restaurant and attraction carries its usual day across: yesterday's customers stay as they were, and today's count (and a run business's till) is filled in up to the hour you return, so coming back mid-day doesn't look like a dead day.
 
 ## 7. People (deep simulation)
 

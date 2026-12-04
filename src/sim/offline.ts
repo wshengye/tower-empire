@@ -3,12 +3,13 @@
  * worked out in bulk rather than simulating every person.
  */
 import { BALANCE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isHotelRoom, isOperated } from '../data/rooms';
+import { ROOMS, isHotelRoom, isOperated, isVenue, type RoomKind } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
 import { CLEANING } from '../data/cleaning';
 import { HOTEL } from '../data/hotel';
-import { DAY, HOUR } from './time';
+import { DAY, dayOf, hourOf, isWeekend } from './time';
 import type { World } from './world';
+import type { BizDay } from './types';
 import * as utilities from './utilities';
 import * as waste from './waste';
 import * as liftService from './liftService';
@@ -72,6 +73,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
 
   // tenants come and go
   const hours = days * 24;
+  const fresh = new Set<number>();
   for (const r of [...w.rooms.values()]) {
     if (isOperated(r.kind) || r.noAccess || business.isRun(r)) continue;
     if (r.status === 'occupied' && r.sat < BALANCE.MOVE_OUT_BELOW && w.rng.chance(Math.min(0.9, days * 0.35))) {
@@ -84,19 +86,24 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
         r.status = 'occupied'; r.tripScore = 80; r.sat = 65; r.lowDays = 0;
         r.tenant = units.pickTenant(w, r)?.id;
         people.createOccupants(w, r);
+        fresh.add(r.id);
         movedIn++;
       }
     }
   }
   expenses += loans.catchUp(w, days);
+  // shops, restaurants and attractions keep their customer counts (and a business you run, its till)
+  const till = carryVenueDays(w, w.t, w.t + days * DAY, fresh);
+  income += till.income; expenses += till.expenses;
   w.funds += income - expenses;
   w.t += days * DAY;
+  // a tenant who opened while you were away: satisfaction from that first estimate, not a blank day
+  for (const id of fresh) { const r = w.rooms.get(id); if (r && isVenue(r.kind)) r.sat = economy.computeSat(w, r).total; }
   waste.afterAway(w);
   liftService.afterAway(w, days);
   // XP: the tenants who moved in, and each day's profit (visitors aren't counted while you're away)
   const perDay = Math.min(XP.PROFIT_MAX, Math.max(0, Math.floor((income - expenses) / days / XP.PROFIT_PER)));
   progress.gain(w, XP.TENANT * movedIn + perDay * Math.floor(days), 'While you were away');
-  void HOUR;
   hotel.catchUp(w);
   // events booked in function rooms went ahead (and were paid for); the calendar fills up again
   const fn = functions.catchUp(w, days);
@@ -108,4 +115,66 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   w.resync();
   w.stateVersion++;
   return { realSeconds, days, income, expenses, movedIn, movedOut };
+}
+
+/**
+ * How much of a usual day's customers a venue has had by this hour, going by its opening hours
+ * (0 before it opens, 1 once it's closed for the night).
+ */
+export function shareOfDayBy(kind: RoomKind, hour: number): number {
+  const hrs = ROOMS[kind].hours;
+  if (!hrs) return hour / 24;
+  return Math.max(0, Math.min(1, (hour - hrs[0]) / (hrs[1] - hrs[0])));
+}
+
+/** A business's day scaled down to part of a day (for a till that's only been open part of today). */
+function partOfDay(d: BizDay, k: number): BizDay {
+  const sold: Record<string, number> = {};
+  for (const [id, n] of Object.entries(d.sold)) sold[id] = Math.round(n * k);
+  return {
+    revenue: d.revenue * k, stock: d.stock * k, wages: d.wages * k, utilities: d.utilities * k,
+    served: Math.round(d.served * k), lost: Math.round(d.lost * k), noSale: Math.round(d.noSale * k), sold,
+  };
+}
+
+/**
+ * Coming back mid-day used to leave every venue's customer count at 0, so the first midnight back
+ * saved only the hours since you returned as "yesterday" (a shop with 120 a day showed 8, and its
+ * tenant got unhappy). Instead, each venue's usual day carries across:
+ *  - yesterday = its last full day before you left (a new tenant who opened while you were away:
+ *    60% of the customers it wants, the same guess the rent uses for an empty unit);
+ *  - today = that usual day's share up to the hour you came back (0 if it's shut today).
+ * A business you run gets its till filled the same way. The money for those hours is moved from
+ * the bulk "while you were away" sum onto the till (paid at midnight as usual), so nothing is paid twice.
+ * Returns money to add to (or, for that move, take from) the away report.
+ */
+function carryVenueDays(w: World, t0: number, t1: number, fresh: Set<number>): { income: number; expenses: number } {
+  let income = 0, expenses = 0;
+  const sameDay = dayOf(t0) === dayOf(t1);
+  const h0 = hourOf(t0), h1 = hourOf(t1), today = dayOf(t1);
+  for (const r of w.rooms.values()) {
+    if (!isVenue(r.kind) || r.status === 'vacant') continue;
+    const def = ROOMS[r.kind];
+    const shut = !!r.closed || (def.weekdaysOnly && isWeekend(t1)) || !!seasons.outdoorClosed(w, r.kind, today);
+    // the part of a usual day's trade that happened while you were away, today
+    const done = shut ? 0 : shareOfDayBy(r.kind, h1) - (sameDay ? shareOfDayBy(r.kind, h0) : 0);
+    const usual = r.closed ? 0 : fresh.has(r.id) ? Math.round((def.targetCustomers ?? 30) * 0.6) : (r.customersYesterday || r.customersToday);
+    if (!sameDay) { r.customersYesterday = usual; r.customersToday = 0; }
+    r.customersToday += Math.round(usual * done);
+    const y = business.isRun(r) ? r.bizY : undefined;
+    if (!y) continue;
+    if (!sameDay) {
+      // the day you left closes now: what the till took before you went is paid with the rest
+      const left = r.biz;
+      if (left) { income += left.revenue; expenses += left.stock + left.wages + left.utilities; }
+      r.biz = business.emptyDay();
+    }
+    const add = partOfDay(y, done);
+    const d = (r.biz ??= business.emptyDay());
+    d.revenue += add.revenue; d.stock += add.stock; d.wages += add.wages; d.utilities += add.utilities;
+    d.served += add.served; d.lost += add.lost; d.noSale += add.noSale;
+    for (const [id, n] of Object.entries(add.sold)) d.sold[id] = (d.sold[id] ?? 0) + n;
+    income -= add.revenue; expenses -= add.stock + add.wages + add.utilities;
+  }
+  return { income, expenses };
 }
