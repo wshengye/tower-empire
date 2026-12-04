@@ -3,7 +3,7 @@
  * Only people inside the building have an Agent; everyone else is just a record.
  */
 import { BALANCE } from '../data/balance';
-import { ROOMS, isHome, isOffice, isVenue, type RoomKind } from '../data/rooms';
+import { ROOMS, isHome, isOffice, isTenantRoom, isVenue, type RoomKind } from '../data/rooms';
 import { hash } from './rng';
 import { at, hourOf, isWeekend, HOUR, MIN } from './time';
 import type { Agent, ArrivalMode, Dest, Person, Purpose, Room } from './types';
@@ -22,9 +22,12 @@ import * as hotel from './hotel';
 import * as functions from './functions';
 import { CLEANING, inShift, shiftDef } from '../data/cleaning';
 import { REVIEWS } from '../data/reviews';
+import { LOBBY_FX } from '../data/lobby';
+import * as lobby from './lobby';
 import { DRONES } from '../data/drones';
 import * as seasons from './seasons';
 import * as visitors from './visitors';
+import * as triptime from './triptime';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -302,21 +305,19 @@ export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose
 
 function failTrip(w: World, p: Person, r?: Room) {
   const room = r ?? baseRoom(w, p);
-  if (room && p.kind !== 'visitor') room.tripScore += (0 - room.tripScore) * BALANCE.TRIP_EMA;
+  if (room && p.kind !== 'visitor') { room.tripScore += (0 - room.tripScore) * BALANCE.TRIP_EMA; if (isTenantRoom(room.kind)) triptime.failed(room); }
   if (p.critic) reviews.onStuck(w, r);
   if (p.kind === 'visitor') { w.ledger.visitorScore += 0; w.ledger.visitorN++; }
 }
 
 function recordTrip(w: World, p: Person, a: Agent): number {
-  const dur = w.t - a.startT;
-  const score = Math.max(0, Math.min(100,
-    100 - Math.max(0, a.waited - BALANCE.PATIENCE_S) * BALANCE.TRIP_WAIT_PENALTY
-        - Math.max(0, dur - BALANCE.TRIP_LONG_S) * BALANCE.TRIP_LONG_PENALTY));
+  const tt = triptime.measure(a, w.t);
+  const score = triptime.score(tt);
   if (p.critic) reviews.onTrip(w, p, a, score);
-  if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, score - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return score; }
+  if (p.kind === 'visitor') { w.ledger.visitorScore += Math.max(0, Math.min(100, score + lobby.visitorTripBonus(w)) - cleaning.lobbyPenalty(w) * 2); w.ledger.visitorN++; return score; }
   if (p.kind === 'staff' || p.kind === 'cleaner' || p.kind === 'responder') return score;
   const base = baseRoom(w, p);
-  if (base) base.tripScore += (score - base.tripScore) * BALANCE.TRIP_EMA;
+  if (base) { base.tripScore += (score - base.tripScore) * BALANCE.TRIP_EMA; if (isTenantRoom(base.kind)) triptime.remember(base, tt); }
   return score;
 }
 
@@ -377,9 +378,10 @@ function arrive(w: World, p: Person) {
   if (a.purpose === 'checkOut') { hotel.atDeskOut(w, p, r); return; }
   if (a.purpose === 'toVenue') {
     const def = ROOMS[r.kind];
-    if (venueOpen(w, r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity && business.serveCustomer(w, r)) {
+    if (venueOpen(w, r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity && business.serveCustomer(w, r, triptime.spendShare(score))) {
       enterRoom(w, p, r);
       r.customersToday++;
+      triptime.rememberCustomer(r, score);
       if (p.critic) reviews.onVenueIn(w, r);
       cleaning.addDirt(w, r, CLEANING.PER_CUSTOMER[r.kind] ?? 0);
       p.stayUntil = w.t + (def.stayMinutes ?? 30) * MIN * w.rng.range(0.7, 1.3);
@@ -502,6 +504,7 @@ export function onBoard(w: World, pid: number, bank: LiftBank, car: number) {
   a.car = car;
   bank.waitEMA = bank.waitEMA * 0.92 + waited * 0.08;
   bank.servedToday++;
+  if (w.persons.get(pid)?.critic) reviews.onBoard(w, bank.cars[car]?.riders.length ?? 1, bank.def.capacity, a.level);
   w.ledger.waitSum += waited;
   w.ledger.waitN++;
 }
@@ -849,7 +852,7 @@ export function spawnVisitors(w: World, dt: number) {
   const today = visitors.todayMul(w); // the weekend, and a busy or quiet day in the city
   const rep = 0.3 + (w.reputation / 100) * 1.4;
   const buzz = 1 + w.reviews.buzz + incidents.visitorBoost(w); // a recent article or event brings more visitors (or fewer)
-  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * today * buzz * seasons.visitorMul(w);
+  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * today * buzz * seasons.visitorMul(w) * lobby.visitorMul(w);
   w.visitorCarry += (perHour * dt) / HOUR;
   let guard = 0;
   while (w.visitorCarry >= 1 && guard++ < 20) {
@@ -876,7 +879,7 @@ function spawnVisitor(w: World) {
   else sources = streetSources(w);
   if (!sources.length) return;
   const tree = w.graph.search(w, sources);
-  const v = chooseVenue(w, tree, VISITOR_VENUES(), 150);
+  const v = chooseVenue(w, tree, VISITOR_VENUES(), 150 * lobby.visitorReach(w));
   if (!v) return;
   const p = newPerson(w, 'visitor', { mode, plan: w.rng.chance(0.3) ? 1 : 0 });
   if (mode === 'car' && cp) {
@@ -885,6 +888,7 @@ function spawnVisitor(w: World) {
     w.income('Parking', ROOMS.carPark.spend ?? 0);
   }
   w.ledger.visitors++;
+  if (lobby.has(w, 'media')) w.income('Media wall ads', LOBBY_FX.MEDIA_AD_PER_VISITOR);
   if (!startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue')) {
     removePerson(w, p.id);
   }
@@ -903,12 +907,14 @@ function criticStop(w: World, tree: RouteTree): Room | null {
   const c = w.critic;
   const tried = new Set(c?.tried ?? []);
   const kindsSeen = new Set((c?.tried ?? []).map((id) => w.rooms.get(id)?.kind));
+  const likes: string[] = c ? reviews.criticOf(c).likes : [];
   let total = 0;
   const cands: { r: Room; wt: number }[] = [];
   for (const r of criticVenues(w)) {
     if (tried.has(r.id)) continue;
     if (tree.costTo(r.level, roomPoint(r, 0)).cost === Infinity) continue;
-    const wt = (kindsSeen.has(r.kind) ? 0.12 : 1) * (0.5 + drawOf(r));
+    const liked = likes.includes(r.kind) || likes.includes(ROOMS[r.kind].category) ? REVIEWS.LIKED_WEIGHT : 1;
+    const wt = (kindsSeen.has(r.kind) ? 0.12 : 1) * (0.5 + drawOf(r)) * liked;
     cands.push({ r, wt });
     total += wt;
   }
@@ -927,7 +933,8 @@ export function spawnCritic(w: World): Person | null {
   if (!v) return null;
   const p = newPerson(w, 'visitor', { mode: 'walk', critic: true });
   w.ledger.visitors++;
-  c.pid = p.id; c.author = p.name; c.tried.push(v.id);
+  p.name = c.author;
+  c.pid = p.id; c.tried.push(v.id);
   if (!startTrip(w, p, tree, v.level, roomPoint(v, p.id), { kind: 'room', roomId: v.id }, 'toVenue')) { w.persons.delete(p.id); return null; }
   return p;
 }
@@ -982,7 +989,7 @@ function trainArrived(w: World, stationId: number) {
     w.income('Metro tickets', ROOMS.metro.spend ?? 0);
     const spawnX = (room.x + 0.1 * room.w + 0.8 * room.w * hash(pid)) * T;
     if (pending === 'metroVisit') {
-      const v = chooseVenue(w, tree, VISITOR_VENUES(), 160);
+      const v = chooseVenue(w, tree, VISITOR_VENUES(), 160 * lobby.visitorReach(w));
       if (!v || !startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue', spawnX)) w.persons.delete(pid);
       continue;
     }
@@ -1077,7 +1084,7 @@ function taxiLanded(w: World, r: Room) {
     p.pending = undefined;
     w.income('Air taxis', DRONES.FARE);
     const spawnX = (r.x + 0.15 * r.w + 0.7 * r.w * hash(pid)) * T;
-    const v = chooseVenue(w, tree, VISITOR_VENUES(), 160);
+    const v = chooseVenue(w, tree, VISITOR_VENUES(), 160 * lobby.visitorReach(w));
     if (!v || !startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue', spawnX)) w.persons.delete(pid);
   }
 }
@@ -1099,6 +1106,7 @@ function taxiLeaves(w: World, r: Room) {
 // ───────────────────────── per-tick movement ─────────────────────────
 export function updateAgents(w: World, dt: number) {
   const step = BALANCE.WALK_SPEED * dt;
+  const walkways = lobby.has(w, 'walkways');
   for (const pid of w.active) {
     const p = w.persons.get(pid);
     const a = p?.ag;
@@ -1108,8 +1116,9 @@ export function updateAgents(w: World, dt: number) {
         const leg = a.legs[a.li];
         if (!leg || leg.t !== 'walk') { advance(w, p); break; }
         const dx = leg.x - a.x;
-        if (Math.abs(dx) <= step) { a.x = leg.x; advance(w, p); }
-        else { a.x += Math.sign(dx) * step; a.facing = dx > 0 ? 1 : -1; }
+        const st = walkways ? step * lobby.walkFactor(w, a.level, a.x) : step; // moving walkways on lobby floors
+        if (Math.abs(dx) <= st) { a.x = leg.x; advance(w, p); }
+        else { a.x += Math.sign(dx) * st; a.facing = dx > 0 ? 1 : -1; }
         break;
       }
       case 'wait':

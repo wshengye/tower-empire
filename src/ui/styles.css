@@ -373,6 +373,16 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 .press-item { display: flex; gap: 10px; align-items: flex-start; text-align: left; }
 .press-stars { color: #f5c451; min-width: 64px; display: flex; flex-direction: column; font-size: 14px; }
 .press-stars small { color: var(--text-2); font-size: 11px; }
+.lobby-styles { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.lobby-style { display: flex; gap: 10px; padding: 8px; border: 1px solid var(--line); border-radius: 10px; background: rgba(255, 255, 255, 0.03); }
+.lobby-style img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; background: #1b2230; }
+.lobby-style.current { border-color: var(--accent); }
+.lobby-style.done:not(.current) { opacity: 0.6; }
+.lobby-style-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.lobby-style-body .small + .small { margin-top: 1px; }
+.critic-list { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.critic-list li { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line); }
+.critic-list .press-stars { align-items: flex-end; min-width: 48px; }
 .press-text { display: flex; flex-direction: column; gap: 2px; }
 @media (max-width: 760px) { .pros-cons { grid-template-columns: 1fr; } }
 

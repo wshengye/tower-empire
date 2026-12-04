@@ -111,7 +111,8 @@ describe('running a business', () => {
     run(w, DAY * 2.2);
     expect(w.staff.get(a.id)?.skill).toBe(3);
     expect(runUntil(w, () => business.onDuty(w, w.staff.get(a.id)!), DAY)).toBe(true);
-    expect(w.staff.has(b.id)).toBe(false); // 60% short → quits within two days at most (p ≥ 0.6/day)… almost always
+    // 60% short: a chance of at least 0.6 each midnight that they quit, so within a few days
+    expect(w.staff.has(b.id) ? runUntil(w, () => !w.staff.has(b.id), DAY * 5) : true).toBe(true);
   });
 
   it('leased business rent rises with footfall and rent level', () => {

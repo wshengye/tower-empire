@@ -31,6 +31,7 @@ import { tenantsFor } from '../data/tenants';
 import { FrontDeskSection, HotelRoomSection, hotelPill } from './HotelView';
 import { FunctionRoomSection, attendeeLabel, functionPill } from './FunctionsView';
 import * as functions from '../sim/functions';
+import { LobbySection } from './LobbyView';
 
 const fmtH = (h: number) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.round((h % 1) * 60)).padStart(2, '0')}`;
 
@@ -189,6 +190,10 @@ function StripView({ w, level }: { w: World; level: number }) {
         {halls > 0 && <div><span>Lobby tiles</span><b>{halls}</b></div>}
         <div><span>New floor</span><b>{money(tileCost)}/tile{level === 0 ? ` + ${money(ROOMS.lobby.cost)} lobby` : ''}</b></div>
       </section>
+      {level === 0 && halls > 0 && <LobbySection w={w} />}
+      {level > 0 && halls > 0 && halls === tiles && (
+        <p class="small muted">Sky lobbies share the ground-floor lobby's look and features. <button class="link" onClick={() => game.select({ kind: 'strip', level: 0 })}>Open the lobby</button></p>
+      )}
       <section>
         <h4>Resize one tile at a time</h4>
         <div class="row">

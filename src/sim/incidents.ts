@@ -444,7 +444,7 @@ function apply(w: World, def: EventDef, o: Outcome, scale: number, subject?: Roo
       lines.push(`${f.name}: decorations up and festival crowds for ${daysText(e.festival)}`);
     } else if ('lease' in e) {
       if (!subject || subject.status !== 'vacant') continue;
-      subject.status = 'occupied'; subject.lowDays = 0; subject.tripScore = 80;
+      subject.status = 'occupied'; subject.lowDays = 0; subject.tripScore = 80; subject.waitAvg = undefined; subject.travelOver = undefined;
       subject.tenant = units.pickTenant(w, subject)?.id;
       people.createOccupants(w, subject);
       subject.sat = economy.computeSat(w, subject).total;

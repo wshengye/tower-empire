@@ -13,6 +13,8 @@ import type { Transport } from './types';
 import type { World } from './world';
 import * as people from './people';
 import * as progress from './progress';
+import * as lobby from './lobby';
+import { LOBBY_FX } from '../data/lobby';
 
 export interface Car {
   idx: number;
@@ -320,8 +322,8 @@ export class LiftBank {
       case 'board':
         c.timer -= dt;
         while (c.timer <= 0) {
-          if (!this.boardStep(c, w)) { c.state = 'close'; c.timer = def.doorS; break; }
-          c.timer += def.boardS;
+          if (!this.boardStep(c, w)) { c.state = 'close'; c.timer = def.doorS * this.lobbyPace(w, c); break; }
+          c.timer += def.boardS * this.lobbyPace(w, c);
         }
         break;
       case 'close':
@@ -382,7 +384,12 @@ export class LiftBank {
       return;
     }
     c.state = 'doors';
-    c.timer = this.def.doorS;
+    c.timer = this.def.doorS * this.lobbyPace(w, c);
+  }
+
+  /** Destination dispatch: doors and boarding are quicker at a lobby stop (1 = the usual pace). */
+  protected lobbyPace(w: World, c: Car): number {
+    return lobby.dispatchAt(w, Math.round(c.pos)) ? LOBBY_FX.DISPATCH_BOARD : 1;
   }
 
   /** One person leaves or boards. Returns false when nothing left to do. */
@@ -409,7 +416,17 @@ export class LiftBank {
         this.assign.set(key(L, c.serveDir), -1); // leftover people call another car
         return false;
       }
-      const pid = q.shift()!;
+      // destination dispatch: when more are waiting than one car can take, a car going to enough
+      // parts of the tower leaves people bound elsewhere for the next car, so each car stops less
+      let qi = 0;
+      if (this.cars.length > 1 && c.riders.length + q.length > this.def.capacity && lobby.dispatchAt(w, L)) {
+        const zones = new Set([...c.calls].map((z) => Math.floor(z / 5)));
+        if (zones.size >= LOBBY_FX.DISPATCH_ZONES) {
+          qi = q.findIndex((id) => { const d = people.riderDest(w, id); return d !== null && zones.has(Math.floor(d / 5)); });
+          if (qi < 0) { this.assign.set(key(L, c.serveDir), -1); return false; }
+        }
+      }
+      const pid = q.splice(qi, 1)[0];
       if (!q.length) (c.serveDir > 0 ? this.qUp : this.qDown).delete(L);
       const dest = people.riderDest(w, pid);
       if (dest === null || !this.stopSet.has(dest)) { people.replanWaiting(w, pid); return true; }

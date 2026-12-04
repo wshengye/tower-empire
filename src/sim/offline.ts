@@ -17,6 +17,7 @@ import * as progress from './progress';
 import { XP } from '../data/levels';
 import * as people from './people';
 import * as economy from './economy';
+import * as lobby from './lobby';
 import * as business from './business';
 import * as units from './units';
 import * as loans from './loans';
@@ -58,6 +59,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   }
   // the city's utility bill
   expenses += utilities.cityBill(w) * days;
+  expenses += lobby.upkeep(w) * days;
   // the rubbish truck came every morning
   expenses += waste.awayCost(w, days);
   // cleaners keep working their shifts
@@ -83,7 +85,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
     } else if (r.status === 'vacant') {
       const p = 1 - Math.pow(1 - BALANCE.LEASE_CHANCE_PER_HOUR * RENT_TIERS[r.tier].lease * (0.5 + w.reputation / 100), hours);
       if (w.rng.chance(p * 0.8)) {
-        r.status = 'occupied'; r.tripScore = 80; r.sat = 65; r.lowDays = 0;
+        r.status = 'occupied'; r.tripScore = 80; r.waitAvg = undefined; r.travelOver = undefined; r.custMood = undefined; r.sat = 65; r.lowDays = 0;
         r.tenant = units.pickTenant(w, r)?.id;
         people.createOccupants(w, r);
         fresh.add(r.id);

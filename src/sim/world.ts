@@ -28,6 +28,7 @@ import * as security from './security';
 import * as liftService from './liftService';
 import * as seasons from './seasons';
 import * as visitors from './visitors';
+import * as lobby from './lobby';
 import type { SeasonState } from './seasons';
 import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
@@ -139,6 +140,8 @@ export interface SaveData {
   season?: SeasonState;
   /** Land owned, [x0, x1) (absent on saves from before land could be bought: the 80-tile lot). */
   lot?: [number, number];
+  /** The lobby's look and features (absent: standard, none). */
+  lobby?: lobby.LobbyState;
 }
 
 export class World {
@@ -252,6 +255,8 @@ export class World {
   openOnBuild = true;
   /** The mystery shopper's visit in progress (runtime). */
   critic: CriticVisit | null = null;
+  /** The lobby's look and add-on features (sim/lobby.ts). */
+  lobby: lobby.LobbyState = lobby.fresh();
   /** Guests in line at each Front Desk (runtime). */
   deskLines = new Map<number, hotels.DeskLine>();
   private listeners: Listener[] = [];
@@ -1128,6 +1133,7 @@ export class World {
       progress: { xp: this.xp, level: this.level, legacyStars: this.legacyStars, built: [...this.builtKinds] },
       season: JSON.parse(JSON.stringify(this.season)),
       ...(this.lot.x0 !== 0 || this.lot.x1 !== BALANCE.LOT_TILES ? { lot: [this.lot.x0, this.lot.x1] as [number, number] } : {}),
+      ...(this.lobby.style !== 'standard' || this.lobby.features.length ? { lobby: { style: this.lobby.style, features: this.lobby.features.slice() } } : {}),
       ...(this.sandbox ? { sandbox: true } : {}),
     };
   }
@@ -1138,6 +1144,7 @@ export class World {
     w.rng = new Rng(d.rng); w.nextId = d.nextId; w.bankruptDays = d.bankruptDays ?? 0;
     w.season = seasons.fromSave(w, d.season);
     if (d.lot) w.lot = { x0: d.lot[0], x1: d.lot[1] };
+    w.lobby = lobby.fromSave(d.lobby);
     for (const [l, x0, x1, g0, g1] of d.strips) { w.strips.set(l, g0 !== undefined && g1 !== undefined ? { x0, x1, gap: [g0, g1] } : { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); }
     for (const r of d.rooms) {
       const room: Room = { ...r, inside: 0, parked: 0 };

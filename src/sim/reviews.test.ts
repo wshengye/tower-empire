@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { World } from './world';
 import { DAY, hourOf } from './time';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
-import { REVIEWS } from '../data/reviews';
+import { CRITICS, REVIEWS, SAY } from '../data/reviews';
 import * as people from './people';
 import * as reviews from './reviews';
 import type { Article } from './types';
@@ -27,12 +27,13 @@ function tower(opts: { dirty?: boolean; seed?: number } = {}) {
   return w;
 }
 
-/** Bring the shopper in late morning and run until their article is out. */
-function review(w: World): Article | null {
+/** Bring the shopper in late morning and run until their article is out (`critic` picks who comes). */
+function review(w: World, critic?: string): Article | null {
   let art: Article | null = null;
   const off = w.on((t, p) => { if (t === 'article') art = p as Article; });
   while (hourOf(w.t) < 10.5) w.advance(2);
   w.reviews.nextT = w.t;
+  if (critic) reviews.begin(w, critic);
   for (let t = 0; t < DAY && !art; t += 2) w.advance(2);
   off();
   return art;
@@ -116,5 +117,63 @@ describe('promotion reviews', () => {
     expect(w.reviews.reason).toBe('promotion');
     expect((w.reviews.nextT - w.t) / DAY).toBeCloseTo(REVIEWS.RETRY_DAYS, 0);
     expect(reviews.readyForReview(w)).not.toBeNull();
+  });
+});
+
+describe('critics', () => {
+  const KNOWN = new Set(['place', 'floor', 'wait', 'n', 'from', 'to', 'time', 'over', 'order', 'staff', 'role', 'height', 'clock', 'weather', 'weatherNoun', 'when', 'hours', 'tower', 'stars', 'floors', 'stops']);
+  const holes = (t: string) => [...t.matchAll(/\{(\w+)\}/g)].map((m) => m[1].charAt(0).toLowerCase() + m[1].slice(1));
+
+  it('each paper has one critic, with weights that add up to 1 and only known placeholders', () => {
+    expect(new Set(CRITICS.map((c) => c.paper)).size).toBe(CRITICS.length);
+    for (const c of CRITICS) {
+      const sum = Object.values(c.weights).reduce((t, x) => t + x, 0);
+      expect(sum, c.id).toBeCloseTo(1, 5);
+      for (const [, hs] of c.headlines) for (const h of hs) expect(h, c.id).toContain('{tower}');
+      const texts = [...c.intro, ...Object.values(c.say).flat()];
+      for (const t of texts) for (const k of holes(t)) expect(KNOWN.has(k), `${c.id}: {${k}} in "${t}"`).toBe(true);
+    }
+    for (const t of Object.values(SAY).flat()) for (const k of holes(t)) expect(KNOWN.has(k), `{${k}} in "${t}"`).toBe(true);
+  });
+
+  it('write in their own voice, with what they had, what it cost and when they came', () => {
+    for (const id of ['bites', 'courier', 'ledger', 'vertical']) {
+      const a = review(tower({ seed: 11 }), id)!;
+      const cr = CRITICS.find((c) => c.id === id)!;
+      expect(a.author).toBe(cr.name);
+      expect(a.paper).toBe(cr.paper);
+      expect(a.beat).toBe(cr.beat);
+      const text = [a.headline, ...a.body, ...a.liked.map((x) => x.text), ...a.disliked.map((x) => x.text)].join(' ');
+      expect(text, id).not.toMatch(/\{\w+\}/); // every placeholder filled
+      expect(text, id).toMatch(/\d\d:\d\d/); // the time they arrived
+      expect(text, id).toMatch(/\$\d/); // a price
+      if (id === 'ledger') expect(a.body[0]).toMatch(/lift ride|never needed a lift/);
+      if (id === 'courier') expect(a.body[0]).toMatch(/spent \$/);
+    }
+  });
+
+  it('a food critic heads for the food, and the next paper is never the same as the last', () => {
+    const w = tower({ seed: 3 });
+    const a = review(w, 'bites')!;
+    expect(a.body[0]).toMatch(/Café|Restaurant|Noodle Bar|Bar/);
+    for (let i = 0; i < 5; i++) {
+      w.reviews.nextT = w.t; reviews.hourly(w);
+      if (!w.critic) continue;
+      expect(w.critic.paper).not.toBe(w.reviews.history[w.reviews.history.length - 1].paper);
+      w.persons.delete(w.critic.pid); reviews.update(w); // gone: the article is written
+    }
+  });
+
+  it('a business columnist marks slow lifts down harder than a design columnist', () => {
+    const slow = (id: string) => {
+      const w = tower({ seed: 21 });
+      for (const t of w.transports.values()) if (t.kind === 'liftStd') w.setCars(t.id, 1);
+      return review(w, id)!;
+    };
+    const ledger = slow('ledger'), vertical = slow('vertical');
+    const access = (a: Article) => a.parts.access ?? 100;
+    // same lifts, but the impatient critic complains sooner
+    expect(access(ledger)).toBeLessThanOrEqual(access(vertical) + 5);
+    expect(CRITICS.find((c) => c.id === 'ledger')!.weights.access).toBeGreaterThan(CRITICS.find((c) => c.id === 'vertical')!.weights.access);
   });
 });

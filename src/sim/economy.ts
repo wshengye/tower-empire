@@ -24,6 +24,8 @@ import * as functions from './functions';
 import * as utilities from './utilities';
 import * as waste from './waste';
 import * as seasons from './seasons';
+import * as triptime from './triptime';
+import * as lobby from './lobby';
 
 const T = BALANCE.TILE_M;
 
@@ -97,6 +99,7 @@ export function fairRent(w: World, r: Room, customers?: number): RentResult {
   const noise = noiseAround(w, r);
   if (noise) parts.push({ label: 'Noisy neighbours', value: -base * noise * L.NOISE_PER_POINT });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: base * L.PER_STAR * (w.stars - 1) });
+  if (lobby.rentShare(w)) parts.push({ label: `${lobby.style(w).name} lobby`, value: base * lobby.rentShare(w) });
   // events: a discount you agreed to, a celebrity paying double…
   const sub = parts.reduce((t, p) => t + p.value, 0);
   for (const m of incidents.rentParts(w, r)) parts.push({ label: m.label, value: sub * m.value });
@@ -122,6 +125,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
       const health = 20 + 80 * Math.min(1.25, cust / target);
       parts.push({ label: `Customers (${cust} / ${target} wanted${expect < 1 ? ', a quiet day outdoors' : ''})`, value: Math.round(health) });
     }
+    if (r.custMood !== undefined && Math.abs(r.custMood - 85) >= 2.5) parts.push({ label: r.custMood >= 85 ? 'Customers arrive happy (quick trips here)' : 'Customers arrive fed up (long waits and trips here)', value: Math.max(-15, Math.min(5, Math.round((r.custMood - 85) * 0.4))) });
     if (tier.sat) parts.push({ label: `Rent: ${tier.name}`, value: Math.round(tier.sat * 0.5) });
     const dirty = cleaning.roomPenalty(r.dirt ?? 0);
     if (dirty) parts.push({ label: 'Dirty', value: -dirty });
@@ -129,14 +133,15 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     if (up) parts.push({ label: 'Upgrades', value: up });
   } else if (isTenantRoom(r.kind)) {
     parts.push({ label: 'Base', value: BALANCE.SAT_BASE });
-    const trip = assumeTrip ?? r.tripScore;
-    parts.push({ label: 'Commute & lift waits', value: Math.round((trip - 70) * BALANCE.SAT_COMMUTE_WEIGHT) });
+    parts.push(...triptime.satLines(r, assumeTrip !== undefined));
     const noise = noiseAround(w, r);
     if (noise) parts.push({ label: 'Noisy neighbours', value: -Math.round(noise) });
     const dirty = isOffice(r.kind) ? cleaning.roomPenalty(r.dirt ?? 0) : 0;
     if (dirty) parts.push({ label: 'Dirty office', value: -dirty });
-    const lobby = cleaning.lobbyPenalty(w);
-    if (lobby) parts.push({ label: 'Grubby lobby', value: -lobby });
+    const grubby = cleaning.lobbyPenalty(w);
+    if (grubby) parts.push({ label: 'Grubby lobby', value: -grubby });
+    const grand = lobby.satLine(w);
+    if (grand) parts.push(grand);
     if (isHome(r.kind)) parts.push({ label: 'Height & view', value: Math.round(Math.min(15, Math.max(0, r.level) * 0.5)) });
     else parts.push({ label: 'Prestige address', value: Math.round(Math.min(8, Math.max(0, r.level) * 0.25)) });
     // amenities this tenant cares about (the three that matter most are listed; the rest are summed)
@@ -182,7 +187,7 @@ export function hourly(w: World) {
     if (w.rng.chance(p)) {
       r.status = 'occupied';
       r.lowDays = 0;
-      r.tripScore = 80;
+      r.tripScore = 80; r.waitAvg = undefined; r.travelOver = undefined; r.custMood = undefined;
       r.customersToday = 0; r.customersYesterday = 0;
       r.tenant = units.pickTenant(w, r)?.id;
       r.sat = computeSat(w, r).total;
@@ -237,6 +242,8 @@ export function endOfDay(w: World, day: number) {
     const def = TRANSPORT[tr.kind];
     cost('Transport upkeep', def.upkeep * (def.isLift ? tr.cars : 1));
   }
+  const lobbyCost = lobby.upkeep(w);
+  if (lobbyCost) cost('Lobby upkeep', lobbyCost);
   // power, water and data the city supplied (whatever your plant rooms didn't cover)
   const bill = utilities.cityBill(w);
   if (bill > 0) cost('Utility bills', bill);

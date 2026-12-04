@@ -1,7 +1,8 @@
 /**
  * Press: the mystery shopper's floating marker, the article pop-up and the Press tab.
  */
-import { PART_NAMES } from '../data/reviews';
+import { CRITICS, PART_NAMES } from '../data/reviews';
+import { criticOf } from '../sim/reviews';
 import type { Article, ReviewPart } from '../sim/types';
 import { game } from '../game';
 import { Icon } from './Icons';
@@ -42,7 +43,7 @@ export function ArticleView({ a }: { a: Article }) {
       <div class="masthead">{a.paper}</div>
       <div class="dateline">Day {a.day + 1} · Mystery shopper review</div>
       <h2 class="headline">{a.headline}</h2>
-      <div class="byline">By {a.author} <span class="stars-big" aria-label={`${a.stars} out of 5 stars`}>{starText(a.stars)}</span> <span class="muted">{a.stars} / 5</span></div>
+      <div class="byline"><span>By {a.author}{a.beat ? `, ${a.beat}` : ''}</span> <span class="stars-big" aria-label={`${a.stars} out of 5 stars`}>{starText(a.stars)}</span> <span class="muted">{a.stars} / 5</span></div>
       {a.forRank !== undefined && (
         <div class={`verdict ${a.passed ? 'pass' : 'fail'}`}>
           {a.passed ? `✓ ★${a.forRank} review passed` : `✗ ★${a.forRank} needs ${a.bar}★ or better. Another shopper will come in about a week.`}
@@ -74,7 +75,7 @@ export function PressPanel() {
     <div class="panel-body">
       {w.critic && (
         <div class="callout">
-          <span>🕵️ A mystery shopper from <b>{w.critic.paper}</b> is in the tower now.</span>
+          <span>🕵️ <b>{w.critic.author}</b> ({criticOf(w.critic).beat}, {w.critic.paper}) is in the tower now. They care most about {criticOf(w.critic).cares}.</span>
           <button onClick={followCritic}><Icon.follow /> Follow</button>
         </div>
       )}
@@ -93,6 +94,19 @@ export function PressPanel() {
           </button>
         ))}
       </div>
+      <h4>The critics</h4>
+      <p class="muted small">Each paper sends the same critic every time, and each judges different things most.</p>
+      <ul class="critic-list">
+        {CRITICS.map((c) => {
+          const last = list.find((a) => a.critic === c.id || (!a.critic && a.paper === c.paper));
+          return (
+            <li>
+              <span><b>{c.name}</b> <span class="muted small">{c.beat}, {c.paper}</span><br /><span class="small">Cares most about {c.cares}.</span></span>
+              <span class="press-stars">{last ? <>{starText(last.stars)}<small>{last.stars}</small></> : <small class="muted">not yet</small>}</span>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

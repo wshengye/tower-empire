@@ -15,6 +15,7 @@ export const isWeekend = (t: number) => weekdayOf(t) >= 5;
 export const at = (day: number, hour: number) => day * DAY + hour * HOUR;
 
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+export const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export function clockText(t: number): string {
   const h = hourOf(t);
   const hh = Math.floor(h), mm = Math.floor((h - hh) * 60);

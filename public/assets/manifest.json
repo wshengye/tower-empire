@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-03T14:56:29+00:00",
+  "generated": "2026-12-04T07:20:03+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -3902,6 +3902,265 @@
         "stone_light",
         "stone_pale",
         "walnut"
+      ]
+    },
+    "lobby_segment_modern": {
+      "file": "models/lobby_segment_modern.glb",
+      "tris": 284,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_strip",
+        "metal_black",
+        "oak_light",
+        "paint_grey",
+        "paint_white",
+        "plaster_dark",
+        "stone_dark",
+        "stone_light",
+        "terrazzo"
+      ]
+    },
+    "lobby_entrance_modern": {
+      "file": "models/lobby_entrance_modern.glb",
+      "tris": 380,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_strip",
+        "GLASS_door",
+        "metal_black",
+        "paint_white",
+        "plaster_dark",
+        "stone_dark",
+        "stone_light",
+        "terrazzo"
+      ]
+    },
+    "sky_lobby_segment_modern": {
+      "file": "models/sky_lobby_segment_modern.glb",
+      "tris": 416,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_strip",
+        "GLASS_window",
+        "metal_black",
+        "paint_white",
+        "plant",
+        "plaster_dark",
+        "stone_dark",
+        "stone_light",
+        "terrazzo"
+      ]
+    },
+    "lobby_segment_luxe": {
+      "file": "models/lobby_segment_luxe.glb",
+      "tris": 376,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_warm",
+        "brass",
+        "leaves",
+        "marble",
+        "metal_black",
+        "paint_white",
+        "plant",
+        "stone_dark",
+        "walnut"
+      ]
+    },
+    "lobby_entrance_luxe": {
+      "file": "models/lobby_entrance_luxe.glb",
+      "tris": 1408,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_warm",
+        "GLASS_door",
+        "brass",
+        "marble",
+        "metal_black",
+        "paint_white",
+        "rug",
+        "stone_dark",
+        "walnut"
+      ]
+    },
+    "sky_lobby_segment_luxe": {
+      "file": "models/sky_lobby_segment_luxe.glb",
+      "tris": 416,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_warm",
+        "GLASS_window",
+        "brass",
+        "marble",
+        "metal_black",
+        "paint_white",
+        "plant",
+        "stone_dark",
+        "velvet_green",
+        "walnut"
+      ]
+    },
+    "lobby_segment_future": {
+      "file": "models/lobby_segment_future.glb",
+      "tris": 372,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_edge",
+        "EMIT_lights",
+        "EMIT_stripe",
+        "GLASS_partition",
+        "metal_black",
+        "plaster_dark",
+        "plastic_white",
+        "tile_dark"
+      ]
+    },
+    "lobby_entrance_future": {
+      "file": "models/lobby_entrance_future.glb",
+      "tris": 900,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_edge",
+        "EMIT_lights",
+        "EMIT_sign_blue",
+        "EMIT_stripe",
+        "GLASS_door",
+        "GLASS_partition",
+        "metal_black",
+        "plaster_dark",
+        "tile_dark"
+      ]
+    },
+    "sky_lobby_segment_future": {
+      "file": "models/sky_lobby_segment_future.glb",
+      "tris": 408,
+      "size": [
+        2.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_edge",
+        "EMIT_lights",
+        "EMIT_stripe",
+        "GLASS_window",
+        "metal_black",
+        "plaster_dark",
+        "plastic_white",
+        "tile_dark"
+      ]
+    },
+    "lobby_concierge": {
+      "file": "models/lobby_concierge.glb",
+      "tris": 734,
+      "size": [
+        3.264,
+        1.54,
+        1.19
+      ],
+      "materials": [
+        "EMIT_screen",
+        "EMIT_warm",
+        "brass",
+        "marble",
+        "screen_bezel",
+        "walnut"
+      ]
+    },
+    "lobby_kiosk": {
+      "file": "models/lobby_kiosk.glb",
+      "tris": 284,
+      "size": [
+        0.4,
+        1.21,
+        0.24
+      ],
+      "materials": [
+        "EMIT_screen",
+        "EMIT_strip",
+        "metal_brushed",
+        "plastic_white"
+      ]
+    },
+    "lobby_walkway": {
+      "file": "models/lobby_walkway.glb",
+      "tris": 192,
+      "size": [
+        2.0,
+        0.106,
+        1.4
+      ],
+      "materials": [
+        "EMIT_stripe",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark"
+      ]
+    },
+    "lobby_robot": {
+      "file": "models/lobby_robot.glb",
+      "tris": 628,
+      "size": [
+        0.58,
+        0.305,
+        0.58
+      ],
+      "materials": [
+        "EMIT_stripe",
+        "GLASS_cabin",
+        "metal_black",
+        "metal_dark",
+        "plastic_white"
+      ]
+    },
+    "lobby_media_wall": {
+      "file": "models/lobby_media_wall.glb",
+      "tris": 292,
+      "size": [
+        7.6,
+        3.05,
+        0.169
+      ],
+      "materials": [
+        "EMIT_screen",
+        "EMIT_sign_amber",
+        "EMIT_sign_blue",
+        "EMIT_stripe",
+        "EMIT_warm",
+        "metal_black",
+        "screen_bezel"
       ]
     },
     "elevator_shaft": {

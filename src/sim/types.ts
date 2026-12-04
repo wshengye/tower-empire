@@ -82,6 +82,11 @@ export interface Room {
   lowDays: number;
   /** Rolling score of how good its people's trips have been (0–100). */
   tripScore: number;
+  /** Homes and offices: average lift wait and how much longer than fair trips take (sim seconds; absent = no trips yet). */
+  waitAvg?: number;
+  travelOver?: number;
+  /** Shops and venues: how their customers' trips there went, on average (0–100; absent = no customers yet). */
+  custMood?: number;
   /** Person ids of workers or residents. */
   occupants: number[];
   customersToday: number;
@@ -283,6 +288,8 @@ export interface ReviewNote {
   /** A sentence for the article. */
   line: string;
   focus?: { level: number; x: number };
+  /** Which moment of the visit it was (data/reviews.ts ReviewMoment), so the article doesn't repeat itself. */
+  moment?: string;
 }
 
 /** A printed review. */
@@ -291,6 +298,9 @@ export interface Article {
   day: number;
   paper: string;
   author: string;
+  /** The critic's job ("food critic") and id. Older articles have neither. */
+  beat?: string;
+  critic?: string;
   headline: string;
   /** 1–5 in half stars. */
   stars: number;
@@ -402,7 +412,20 @@ export interface CriticVisit {
   start: number;
   paper: string;
   author: string;
+  /** Which critic (data/reviews.ts CRITICS). */
+  critic?: string;
   notes: ReviewNote[];
+  /** Every lift wait (sim s), what they spent, what they ate or bought, the highest floor they reached. */
+  waits?: number[];
+  spent?: number;
+  bought?: string[];
+  top?: number;
+  /** The venue they last left (for "from X to Y"), and the fullest lift car on the current trip. */
+  at?: number;
+  ride?: { n: number; cap: number; level: number };
+  /** What they had at each venue, in order (the article's middle paragraph), and wording already used. */
+  stops?: { place: string; verb: string; items: string; price: string; verdict: string; line: string }[];
+  used?: string[];
   /** Venues they got into, and every venue they tried (including ones that turned them away). */
   visited: number[];
   tried: number[];

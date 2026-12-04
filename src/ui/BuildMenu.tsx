@@ -9,6 +9,8 @@ import { BALANCE, LAND } from '../data/balance';
 import { BUSINESS } from '../data/business';
 import { TWIN } from '../data/twin';
 import { money, useGame } from './hooks';
+import * as lobby from '../sim/lobby';
+import { LOBBY_FEATURES } from '../data/lobby';
 
 /** Smallest and biggest event fee a function room takes (Standard price level). */
 function eventRange(k: RoomKind): [number, number] {
@@ -152,6 +154,18 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
         </button>,
       );
       cards.push(<div class="card-group">Land · yours is {(w.lot.x1 - w.lot.x0) * BALANCE.TILE_M} m wide</div>, <LandCard side="left" />, <LandCard side="right" />);
+      const ls = lobby.style(w);
+      cards.push(
+        <div class="card-group">Lobby look &amp; features</div>,
+        <button class="card" disabled={!lobby.tiles(w)} onClick={() => { const s0 = w.strips.get(0); g.select({ kind: 'strip', level: 0 }); if (s0) g.focusOn(0, (s0.x0 + s0.x1) / 2); onPicked(); }}>
+          <Thumb asset={ls.id === 'standard' ? 'lobby_segment' : `lobby_segment_${ls.id}`} color="#c9b79c" label="Lobby" />
+          <div class="card-body">
+            <div class="card-title">Upgrade the lobby</div>
+            <div class="card-meta">Now: {ls.name} · {w.lobby.features.length} of {LOBBY_FEATURES.length} features</div>
+            <div class="card-blurb">Restyle the whole lobby (Modern, Luxe, Future) for happier tenants, more visitors and higher rents, and add a concierge, robot cleaners, a media wall, destination dispatch or moving walkways.</div>
+          </div>
+        </button>,
+      );
     }
   }
   return (

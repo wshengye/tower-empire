@@ -61,14 +61,30 @@ export const BALANCE = {
   /** Stress recovered per sim second while inside a room. */
   STRESS_RECOVERY: 0.15,
 
-  // ───────────── Trip quality → satisfaction ─────────────
-  /** Trip score loses this many points per second waited beyond patience. */
-  TRIP_WAIT_PENALTY: 1.2,
-  /** Trips longer than this many sim seconds start losing points … */
-  TRIP_LONG_S: 45,
-  /** … at this many points per extra second. */
-  TRIP_LONG_PENALTY: 0.4,
-  /** How strongly the newest trip moves a room's commute score (0–1). */
+  // ───────────── Time well spent → happiness (every minute counts) ─────────────
+  // Every trip someone makes (the commute, lunch, shopping, a visit, the walk from one shop to the
+  // next) is timed: how long they waited for lifts, and how long the rest of the trip took.
+  // Times here are sim seconds: 1 s = 2 game minutes (a game hour is 30 s).
+  //   Homes and offices show two lines in their satisfaction: "Lift waits" and "Travel time".
+  //   Visitors and hotel guests turn each trip into a 0–100 score (reputation, hotel rating).
+  //   Shops: customers who had a long trip there spend less (and a leased shop pays less rent).
+  /** A lift wait this short is fine; every second longer costs WAIT_PTS_PER_S on "Lift waits". */
+  WAIT_FAIR_S: 4,
+  WAIT_PTS_PER_S: 0.6,
+  /** Lowest and highest the "Lift waits" line can go. */
+  WAIT_LINE: [-25, 12] as [number, number],
+  /** A fair trip takes this long: a commute in or out, or an errand (lunch, shopping, a visit) … */
+  TRAVEL_FAIR_S: { commute: 22, errand: 20 },
+  /** … plus this much for each floor travelled (people living high up expect a longer ride; express lifts beat it). */
+  TRAVEL_FAIR_PER_FLOOR_S: 0.6,
+  /** Every second longer than a fair trip costs this much on "Travel time". */
+  TRAVEL_PTS_PER_S: 0.5,
+  TRAVEL_LINE: [-20, 10] as [number, number],
+  /** One trip's score (0–100) is this plus twice both lines (so a quick trip scores 100). */
+  TRIP_SCORE_BASE: 66,
+  /** A shop customer who scored 0 on the way there buys this share of what a happy one would. */
+  FED_UP_SPEND: 0.7,
+  /** How strongly each new trip moves a room's averages (0–1). */
   TRIP_EMA: 0.15,
 
   // ───────────── Satisfaction ─────────────

@@ -10,6 +10,7 @@
  * people away; below it sells more. Tunables are in data/business.ts.
  */
 import { RENT_TIERS } from '../data/balance';
+import { spendShare as spendShareOf } from './triptime';
 import { BUSINESS, PRICING, STAFF, type BusinessDef, type MenuItem, type RoleDef } from '../data/business';
 import { ROOMS, isVenue } from '../data/rooms';
 import { randomName } from './names';
@@ -214,7 +215,8 @@ export function setPrice(w: World, r: Room, itemId: string, price: number | null
  * A customer walks in. Returns false if everyone is busy (they leave). Otherwise they order from
  * the menu, and the sale is recorded. Leased businesses just count the visit.
  */
-export function serveCustomer(w: World, r: Room): boolean {
+/** `spend`: share of a happy customer's spending (a long trip here leaves them less keen: see triptime.spendShare). */
+export function serveCustomer(w: World, r: Room, spend = 1): boolean {
   if (!isRun(r)) return true;
   const def = bizDef(r)!;
   const d = (r.biz ??= emptyDay());
@@ -225,7 +227,7 @@ export function serveCustomer(w: World, r: Room): boolean {
   const stockMul = w.cargoHub ? 1 - CARGO.STOCK_DISCOUNT : 1; // deliveries come up the cargo tubes
   for (const it of def.menu) {
     const price = priceOf(w, r, it);
-    if (w.rng.chance(it.pop * demandAt(price / fairPrice(w, r, it)))) {
+    if (w.rng.chance(it.pop * demandAt(price / fairPrice(w, r, it)) * spend)) {
       d.revenue += price; d.stock += it.cost * stockMul; spent += price;
       d.sold[it.id] = (d.sold[it.id] ?? 0) + 1;
     }
@@ -431,7 +433,11 @@ export function venueFairRent(w: World, r: Room, customers?: number): { total: n
   const def = ROOMS[r.kind];
   const parts: RentPart[] = [{ label: 'Base rent', value: def.rent }];
   const cust = customers ?? (r.status === 'vacant' ? Math.round((def.targetCustomers ?? 30) * 0.6) : r.customersYesterday);
-  if (def.rentPerCustomer) parts.push({ label: `Footfall (${cust} customers)`, value: def.rentPerCustomer * cust });
+  if (def.rentPerCustomer) {
+    // customers who had a long trip here spend less, so the tenant can pay less for them
+    const mood = r.status === 'vacant' || r.custMood === undefined ? 1 : spendShareOf(r.custMood);
+    parts.push({ label: `Footfall (${cust} customers${mood < 0.97 ? `, spending ${Math.round(mood * 100)}% after long trips here` : ''})`, value: def.rentPerCustomer * cust * mood });
+  }
   const sub = parts.reduce((t, p) => t + p.value, 0);
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower`, value: sub * PRICING.RENT_PRESTIGE_PER_STAR * (w.stars - 1) });
   for (const u of units.installed(r)) if (u.rent) parts.push({ label: u.name, value: sub * u.rent });

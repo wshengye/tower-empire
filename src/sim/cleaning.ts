@@ -24,6 +24,7 @@ import { MIN, dayOf, hourOf } from './time';
 import type { Cleaner, CleaningContract, Person, Room, ShiftId } from './types';
 import type { World } from './world';
 import * as people from './people';
+import * as lobby from './lobby';
 
 const T = BALANCE.TILE_M;
 /** Cleaning task key for a floor's lobby. Rooms use their id. */
@@ -42,7 +43,7 @@ export function dirtOf(w: World, r: Room): number {
 
 export function addDirt(w: World, r: Room, v: number) {
   if (!v || !getsDirty(r.kind)) return;
-  if (isHall(r.kind)) w.hallDirt.set(r.level, clamp((w.hallDirt.get(r.level) ?? 0) + v));
+  if (isHall(r.kind)) w.hallDirt.set(r.level, clamp((w.hallDirt.get(r.level) ?? 0) + v * (r.kind === 'lobby' || r.kind === 'skyLobby' ? lobby.dirtShare(w) : 1)));
   else r.dirt = clamp((r.dirt ?? 0) + v);
 }
 
@@ -51,7 +52,7 @@ export function lobbyTraffic(w: World) {
   const s = w.strips.get(0);
   if (!s) return;
   const tiles = Math.max(10, s.x1 - s.x0);
-  w.hallDirt.set(0, clamp((w.hallDirt.get(0) ?? 0) + CLEANING.LOBBY_PER_PERSON * (30 / tiles)));
+  w.hallDirt.set(0, clamp((w.hallDirt.get(0) ?? 0) + CLEANING.LOBBY_PER_PERSON * (30 / tiles) * lobby.dirtShare(w)));
 }
 
 /** Satisfaction lost to a dirty room. */

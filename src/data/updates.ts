@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 26,
+    date: '4 Dec 2026',
+    title: 'Time well spent, critics with character, grand lobbies',
+    items: [
+      'Every minute counts: tenants now notice how long they wait for lifts and how long their trips take. Homes and offices show separate Lift waits and Travel time lines, slow visits hurt your reputation, and shops whose customers had a long trip sell less.',
+      'Meet the critics: each paper sends its own critic with their own taste. The food critic heads for your restaurants, the business columnist times every lift, the bargain hunter checks every price. Reviews now say what they ate, what it cost, who served them and how long they waited. See them all in the Press tab.',
+      'Upgrade your lobby: tap the ground-floor lobby (or Build → Lobbies) for Modern, Luxe and Future looks that make tenants happier, draw visitors and raise rents.',
+      'Lobby features: a concierge desk, robot cleaners, a media wall, destination-dispatch lift kiosks and moving walkways, each with a real job to do.',
+    ],
+  },
+  {
     id: 25,
     date: '4 Dec 2026',
     title: 'Room to grow, crowds to draw',

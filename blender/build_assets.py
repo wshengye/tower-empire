@@ -191,6 +191,21 @@ ASSETS = {
                            cam=SEG_CAM),
     "sky_bridge_segment": A("twin_tower.sky_bridge_segment", "segment", 3000, (2, 3.7, 8), thumb=True,
                             cam=SEG_CAM),
+    # lobby looks (Modern, Luxe, Future) and lobby feature props
+    **{f"{seg}_{look}": A(f"lobby_styles.{seg}_{look}", "segment", 3000, (2, 3.7, 8), thumb=True,
+                          cam=dict(SEG_CAM, tile_x=1, az=24, lens=35) if seg == "lobby_entrance" else SEG_CAM)
+       for look in ("modern", "luxe", "future")
+       for seg in ("lobby_segment", "lobby_entrance", "sky_lobby_segment")},
+    "lobby_concierge":  A("lobby_styles.lobby_concierge", "prop", 3000, None, origin=BOTTOM_CENTRE, thumb=True,
+                          cam=dict(az=24, el=10, lens=50, margin=0.06)),
+    "lobby_kiosk":      A("lobby_styles.lobby_kiosk", "prop", 800, None, origin=BOTTOM_CENTRE, thumb=True,
+                          cam=dict(az=30, el=10, lens=50, margin=0.08)),
+    "lobby_walkway":    A("lobby_styles.lobby_walkway", "prop", 800, (2, 0.106, 1.4), origin=BOTTOM_CENTRE, thumb=True,
+                          cam=dict(az=24, el=20, lens=50, margin=0.06)),
+    "lobby_robot":      A("lobby_styles.lobby_robot", "prop", 1200, None, origin=BOTTOM_CENTRE, thumb=True,
+                          cam=dict(az=30, el=18, lens=50, margin=0.08)),
+    "lobby_media_wall": A("lobby_styles.lobby_media_wall", "prop", 3000, None, origin=BOTTOM_CENTRE, thumb=True,
+                          cam=dict(az=12, el=6, lens=40, margin=0.05)),
     # transport
     "elevator_shaft":         A("transport.elevator_shaft", "transport", 4000, (4, 4, 8), thumb=True,
                                 cam=dict(az=6, el=5, lens=35, margin=0.04, tile_z=2),

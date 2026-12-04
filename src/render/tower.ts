@@ -34,6 +34,7 @@ import { SECURITY } from '../data/security';
 import { DRONES } from '../data/drones';
 import type { LiftBank } from '../sim/lifts';
 import { segsOf } from '../sim/floors';
+import * as lobby from '../sim/lobby';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -116,6 +117,11 @@ export class TowerView {
   private cabinM?: InstancedModel;
   private drone?: InstancedModel;
   private cart?: InstancedModel;
+  /** Lobby feature props (concierge desk, kiosks, walkways, media wall) and the robot cleaners. */
+  private lobbyProps = new Map<string, InstancedModel>();
+  private robot?: InstancedModel;
+  private conciergeAt: THREE.Vector3 | null = null;
+  private robotLanes: { level: number; xa: number; xb: number; n: number }[] = [];
   private truck?: InstancedModel;
   private bag?: InstancedModel;
   private dirt: DirtFx;
@@ -236,6 +242,10 @@ export class TowerView {
     const want: [string, [number, number, number], string][] = [];
     for (const def of Object.values(ROOMS)) want.push([def.asset, [def.tiles * T, ROOM_H, D], def.color]);
     want.push(['lobby_entrance', [T, ROOM_H, D], '#c9b79c']);
+    // lobby looks: every segment in each style (see data/lobby.ts)
+    for (const look of ['modern', 'luxe', 'future']) {
+      for (const seg of ['lobby_segment', 'lobby_entrance', 'sky_lobby_segment']) want.push([`${seg}_${look}`, [T, ROOM_H, D], look === 'future' ? '#2f3438' : look === 'luxe' ? '#e8e2d6' : '#e6e2da']);
+    }
     const loaded = await Promise.all(want.map(([n, s, c]) => loadModel(n, { size: s, color: c })));
     loaded.forEach((m) => {
       this.models.set(m.name, m);
@@ -283,6 +293,18 @@ export class TowerView {
     this.maglevShaft = new InstancedModel(maglevShaft, this.group, 64);
     this.cabinM = new InstancedModel(cabinM, this.group, 12);
     this.drone = new InstancedModel(drone, this.group, 2, { castShadow: true });
+    const props: [string, [number, number, number], string, number][] = [
+      ['lobby_concierge', [3.2, 1.1, 1.2], '#5e3d27', 2], ['lobby_kiosk', [0.4, 1.3, 0.3], '#e8ecef', 16],
+      ['lobby_walkway', [2, 0.1, 1.4], '#2b2f36', 160], ['lobby_media_wall', [7.6, 3.05, 0.17], '#1e1f22', 2],
+    ];
+    const propModels = await Promise.all(props.map(([n, sz, c]) => loadModel(n, { size: sz, color: c })));
+    propModels.forEach((m, i) => {
+      if (m.placeholder) for (const p of m.parts) p.geometry.translate(-m.size.x / 2, 0, m.size.z / 2);
+      this.lobbyProps.set(props[i][0], new InstancedModel(m, this.group, props[i][3], { receiveShadow: true }));
+    });
+    const robot = await loadModel('lobby_robot', { size: [0.58, 0.31, 0.58], color: '#f2f4f6' });
+    if (robot.placeholder) for (const p of robot.parts) p.geometry.translate(-robot.size.x / 2, 0, robot.size.z / 2);
+    this.robot = new InstancedModel(robot, this.group, 8, { castShadow: true });
     this.version = -1;
   }
 
@@ -455,6 +477,7 @@ export class TowerView {
     for (const im of this.rooms.values()) im.begin();
     this.crown?.begin(); this.shaft?.begin(); this.maglevShaft?.begin(); this.stairs?.begin(); this.escalator?.begin();
     const s0 = w.strips.get(0);
+    const look = lobby.style(w).id;
     // the street: past the ends of the ground floor, or out on the plaza (the lobby has its doors there)
     const outside = (x: number) => { if (!s0 || x < s0.x0 || x >= s0.x1) return true; const k = w.roomAt(0, x)?.kind; return !!k && isOutdoor(k); };
     const h = hourOf(w.t);
@@ -476,11 +499,12 @@ export class TowerView {
         const tr = w.transportAt(r.level, r.x);
         if (tr && TRANSPORT[tr.kind].isLift) continue;
         if (r.kind === 'lobby' && s0 && (outside(r.x - 1) || outside(r.x + 1))) asset = 'lobby_entrance';
+        if (look !== 'standard' && (r.kind === 'lobby' || r.kind === 'skyLobby')) asset = `${asset}_${look}`;
       }
       const im = this.rooms.get(asset);
       if (!im) continue;
       tmpM.makeTranslation(r.x * T, r.level * F, 0);
-      if (asset === 'lobby_entrance' && s0 && outside(r.x + 1) && !outside(r.x - 1)) {
+      if (asset.startsWith('lobby_entrance') && s0 && outside(r.x + 1) && !outside(r.x - 1)) {
         // mirror the right-hand entrance
         tmpM.makeScale(-1, 1, 1).premultiply(new THREE.Matrix4().makeTranslation((r.x + 1) * T, r.level * F, 0));
       }
@@ -522,6 +546,7 @@ export class TowerView {
       }
     }
     for (const im of this.rooms.values()) im.end();
+    this.placeLobbyProps(w, outside);
     this.fx.rebuild(moods);
     this.crown?.end(); this.shaft?.end(); this.maglevShaft?.end(); this.stairs?.end(); this.escalator?.end();
   }
@@ -720,6 +745,7 @@ export class TowerView {
     im.begin(); cart.begin();
     const show = view.dist < 340;
     im.visible = show; cart.visible = show;
+    if (this.robot) this.robot.visible = show;
     if (!show) { im.end(); cart.end(); this.roomPos.clear(); this.visiblePeople = 0; return; }
     this.workKind.clear();
     for (const r of w.rooms.values()) if (business.isRun(r) || r.kind === 'frontDesk' || isFunctionRoom(r.kind)) this.workKind.set(r.id, r.kind);
@@ -935,9 +961,84 @@ export class TowerView {
         seen.add(pid);
       }
     }
+    // the lobby's concierge behind the desk, and robot cleaners gliding up and down the lobbies
+    if (this.conciergeAt && visible(this.conciergeAt.x, this.conciergeAt.y)) place(this.staffPerson(9001, -1), this.conciergeAt.x, this.conciergeAt.y, this.conciergeAt.z, 0, false);
+    const robot = this.robot;
+    if (robot) {
+      robot.begin();
+      for (const lane of this.robotLanes) {
+        for (let k = 0; k < lane.n; k++) {
+          const len = Math.max(1, lane.xb - lane.xa);
+          const u = ((t * 0.6 + k * len * 0.47 + lane.level * 3.1) % (2 * len)) ;
+          const fwd = u < len;
+          const x = lane.xa + (fwd ? u : 2 * len - u);
+          const y = lane.level * F;
+          if (!visible(x, y)) continue;
+          tmpQ.setFromAxisAngle(UP, fwd ? Math.PI / 2 : -Math.PI / 2);
+          tmpM.compose(tmpV.set(x, y, k === 0 ? -1.4 : -3.2), tmpQ, tmpS.set(1, 1, 1));
+          robot.add(tmpM, (p, out) => { if (p.role === 'emit') out.setScalar(this.powerCut ? 0.1 : 1); else out.setRGB(1, 1, 1); });
+        }
+      }
+      robot.end();
+    }
     for (const pid of this.roomPos.keys()) if (!seen.has(pid)) this.roomPos.delete(pid);
     this.visiblePeople = im.size;
     im.end(); cart.end();
+  }
+
+  /** Lobby features: the concierge desk, kiosks by the lifts, walkways along the corridor, the media wall; and where robots roam. */
+  private placeLobbyProps(w: World, outside: (x: number) => boolean) {
+    for (const im of this.lobbyProps.values()) im.begin();
+    this.conciergeAt = null;
+    this.robotLanes = [];
+    const dim = this.powerCut;
+    const color = (p: Part, out: THREE.Color) => { if (p.role === 'emit') out.setScalar(dim ? 0.08 : 1); else out.setRGB(1, 1, 1); };
+    const put = (name: string, x: number, y: number, z: number) => {
+      tmpM.makeTranslation(x, y, z);
+      this.lobbyProps.get(name)?.add(tmpM, color);
+    };
+    const lobbyTile = (level: number, x: number) => { const k = w.roomAt(level, x)?.kind; return (k === 'lobby' || k === 'skyLobby') && !w.transportAt(level, x); };
+    const levels = [...w.strips.keys()].filter((l) => l === 0 || (l > 0 && l % 15 === 0 && w.roomAt(l, w.strips.get(l)!.x0)?.kind === 'skyLobby'));
+    const s0 = w.strips.get(0);
+    if (lobby.has(w, 'walkways')) {
+      for (const l of levels) {
+        const s = w.strips.get(l)!;
+        for (let x = s.x0; x < s.x1; x++) if (lobbyTile(l, x) && !(l === 0 && (outside(x - 1) || outside(x + 1)))) put('lobby_walkway', (x + 0.5) * T, l * F, 1.45);
+      }
+    }
+    if (lobby.has(w, 'dispatch')) {
+      for (const tr of w.transports.values()) {
+        if (!TRANSPORT[tr.kind].isLift) continue;
+        for (const l of levels) {
+          if (l < tr.bottom || l > tr.top) continue;
+          const x = lobbyTile(l, tr.x - 1) ? tr.x - 1 : lobbyTile(l, tr.x + tr.w) ? tr.x + tr.w : null;
+          if (x !== null) put('lobby_kiosk', (x + 0.5) * T, l * F, -0.7);
+        }
+      }
+    }
+    // the desk and the screen go on stretches of free lobby: the desk near the left-hand doors, the screen near the middle
+    const run = (n: number, from: number, to: number, step: number) => {
+      for (let x = from; step > 0 ? x <= to : x >= to; x += step) {
+        let ok = true;
+        for (let i = 0; i < n && ok; i++) ok = lobbyTile(0, x + i) && !outside(x + i - 1) && !outside(x + i + 1);
+        if (ok) return x;
+      }
+      return null;
+    };
+    if (s0 && lobby.has(w, 'concierge')) {
+      const x = run(2, s0.x0 + 1, s0.x1 - 2, 1);
+      if (x !== null) { put('lobby_concierge', (x + 1) * T, 0, -4.6); this.conciergeAt = new THREE.Vector3((x + 1) * T, 0, -5.5); }
+    }
+    if (s0 && lobby.has(w, 'media')) {
+      const mid = Math.round((s0.x0 + s0.x1) / 2) - 2;
+      let x: number | null = null;
+      for (let d = 0; d < s0.x1 - s0.x0 && x === null; d++) x = run(4, mid + d, mid + d, 1) ?? run(4, mid - d, mid - d, 1);
+      if (x !== null) put('lobby_media_wall', (x + 2) * T, 0, -7.72);
+    }
+    if (lobby.has(w, 'robots')) {
+      for (const l of levels) { const s = w.strips.get(l)!; this.robotLanes.push({ level: l, xa: (s.x0 + 1) * T, xb: (s.x1 - 1) * T, n: l === 0 ? 2 : 1 }); }
+    }
+    for (const im of this.lobbyProps.values()) im.end();
   }
 
   /** The stretch (metres) a patrol or cleaner walks in a room: a lobby's whole floor (their tower's part, on a split floor). */
