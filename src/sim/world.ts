@@ -41,6 +41,8 @@ import { UTILITIES } from '../data/utilities';
 import { TWIN } from '../data/twin';
 import { inGap, joinFloor, newTiles, sameStrip, segsOf, stripOf, tilesOf, type Seg } from './floors';
 import { TUTORIAL } from '../data/tutorial';
+import * as siteplan from './site';
+import type { Placement } from './site';
 
 export interface Check {
   ok: boolean;
@@ -111,6 +113,8 @@ export const SAVE_VERSION = 2;
 
 export interface SaveData {
   v: number;
+  /** The site's other towers (site plan, sim/site.ts), on the first tower's save. */
+  annex?: { id: number; place: Placement; data: SaveData }[];
   name: string;
   t: number;
   funds: number;
@@ -167,31 +171,87 @@ export interface SaveData {
 }
 
 export class World {
-  name = 'New Tower';
-  t = at(0, 7);
-  funds: number = BALANCE.START_FUNDS;
-  stars = 1;
-  /** The land you own: tiles [x0, x1). Starts as the 80-tile lot; plots bought next door widen it (x0 can go below 0). */
-  lot: { x0: number; x1: number } = { x0: 0, x1: BALANCE.LOT_TILES };
-  /** XP earned so far, the level it (and the star) allows, and for towers from before levels the star whose old unlocks they keep. See sim/progress.ts. */
-  xp = 0;
-  level = 1;
-  legacyStars = 0;
-  /** Kinds of room and transport built at least once (the first of each earns XP). */
-  builtKinds = new Set<Unlock>();
-  /** The last XP earned, for the level bar's "+20 XP" (not saved). */
-  lastXp: { amount: number; why: string; t: number } | null = null;
-  /** Everything open and every system on, whatever the level and star (tests and the dev sandbox). */
-  sandbox = false;
   /** New towers start in the sandbox when this is set (the test setup sets it). */
   static sandboxDefault = false;
   /** New towers have seasons on unless this is cleared (the test setup clears it, so seasons don't shift other tests). */
   static seasonsDefault = true;
+  /**
+   * Site plan (sim/site.ts, data/site.ts): on the site's other towers, the first tower. They share its
+   * money, stars, XP and level, season, loan and messages (the accessors below); null on the first.
+   */
+  host: World | null = null;
+  /** On the first tower: the site's other towers. */
+  annex: World[] = [];
+  /** Where this tower stands on the site (the first stands at 0, 0, unturned). */
+  place: Placement = { x: 0, z: 0, rot: 0 };
+  /** This tower's number on its site (0 = the first). */
+  towerId = 0;
+  /** On the first tower: the other towers' profit and visitors at midnight, added to its own for the day's XP. */
+  siteDay = { profit: 0, visitors: 0 };
+  private _funds: number = BALANCE.START_FUNDS;
+  private _stars = 1;
+  private _xp = 0;
+  private _level = 1;
+  private _legacyStars = 0;
+  private _builtKinds = new Set<Unlock>();
+  private _lastXp: { amount: number; why: string; t: number } | null = null;
+  private _sandbox = false;
+  private _bankruptDays = 0;
+  private _gameOver = false;
+  private _notices: Notice[] = [];
+  private _season: SeasonState = { seed: 0, index: 0, goals: [], count: {}, festivalOffered: -1, festivalUntil: 0, snow: 0 };
+  private _seasonsOn = World.seasonsDefault;
+  private _loan: Loan | null = null;
+  get funds(): number { return this.host ? this.host.funds : this._funds; }
+  set funds(v: number) { if (this.host) this.host.funds = v; else this._funds = v; }
+  get stars(): number { return this.host ? this.host.stars : this._stars; }
+  set stars(v: number) { if (this.host) this.host.stars = v; else this._stars = v; }
+  /** XP earned so far, the level it (and the star) allows, and for towers from before levels the star whose old unlocks they keep. See sim/progress.ts. */
+  get xp(): number { return this.host ? this.host.xp : this._xp; }
+  set xp(v: number) { if (this.host) this.host.xp = v; else this._xp = v; }
+  get level(): number { return this.host ? this.host.level : this._level; }
+  set level(v: number) { if (this.host) this.host.level = v; else this._level = v; }
+  get legacyStars(): number { return this.host ? this.host.legacyStars : this._legacyStars; }
+  set legacyStars(v: number) { if (this.host) this.host.legacyStars = v; else this._legacyStars = v; }
+  /** Kinds of room and transport built at least once (the first of each earns XP). */
+  get builtKinds(): Set<Unlock> { return this.host ? this.host.builtKinds : this._builtKinds; }
+  set builtKinds(v: Set<Unlock>) { if (this.host) this.host.builtKinds = v; else this._builtKinds = v; }
+  /** The last XP earned, for the level bar's "+20 XP" (not saved). */
+  get lastXp() { return this.host ? this.host.lastXp : this._lastXp; }
+  set lastXp(v: { amount: number; why: string; t: number } | null) { if (this.host) this.host.lastXp = v; else this._lastXp = v; }
+  /** Everything open and every system on, whatever the level and star (tests and the dev sandbox). */
+  get sandbox(): boolean { return this.host ? this.host.sandbox : this._sandbox; }
+  set sandbox(v: boolean) { if (this.host) this.host.sandbox = v; else this._sandbox = v; }
+  get bankruptDays(): number { return this.host ? this.host.bankruptDays : this._bankruptDays; }
+  set bankruptDays(v: number) { if (this.host) this.host.bankruptDays = v; else this._bankruptDays = v; }
+  get gameOver(): boolean { return this.host ? this.host.gameOver : this._gameOver; }
+  set gameOver(v: boolean) { if (this.host) this.host.gameOver = v; else this._gameOver = v; }
+  /** Messages, newest first (one list for the whole site). */
+  get notices(): Notice[] { return this.host ? this.host.notices : this._notices; }
+  set notices(v: Notice[]) { if (this.host) this.host.notices = v; else this._notices = v; }
+  /** Seasons: goals, festival, snow on the ground (see sim/seasons.ts). */
+  get season(): SeasonState { return this.host ? this.host.season : this._season; }
+  set season(v: SeasonState) { if (this.host) this.host.season = v; else this._season = v; }
+  /** Seasons change demand and weather (tests switch this off so nothing else shifts). */
+  get seasonsOn(): boolean { return this.host ? this.host.seasonsOn : this._seasonsOn; }
+  set seasonsOn(v: boolean) { if (this.host) this.host.seasonsOn = v; else this._seasonsOn = v; }
+  /** The bank loan being repaid, if any (see sim/loans.ts). */
+  get loan(): Loan | null { return this.host ? this.host.loan : this._loan; }
+  set loan(v: Loan | null) { if (this.host) this.host.loan = v; else this._loan = v; }
+  /** The first tower on this tower's site (itself, for the first). */
+  get site(): World { return this.host ?? this; }
+  /** Every tower on this tower's site, the first first. */
+  get towers(): World[] { const h = this.host ?? this; return [h, ...h.annex]; }
+  /** A tower on this site by its number. */
+  tower(id: number): World | undefined { return this.towers.find((t) => t.towerId === id); }
+
+  name = 'New Tower';
+  t = at(0, 7);
+  /** The land you own: tiles [x0, x1). Starts as the 80-tile lot; plots bought next door widen it (x0 can go below 0). */
+  lot: { x0: number; x1: number } = { x0: 0, x1: BALANCE.LOT_TILES };
   reputation: number = BALANCE.START_REPUTATION;
   rng = new Rng();
   nextId = 1;
-  bankruptDays = 0;
-  gameOver = false;
 
   strips = new Map<number, Strip>();
   rooms = new Map<number, Room>();
@@ -223,17 +283,10 @@ export class World {
   hallDirt = new Map<number, number>();
   stats: DayStats[] = [];
   ledger: Ledger = emptyLedger();
-  notices: Notice[] = [];
   /** Mystery shoppers: when the next one comes, the press buzz, and past articles. */
   reviews: ReviewState = { nextT: Infinity, reason: 'surprise', buzz: 0, history: [], nextId: 1 };
   /** Event cards and their lingering effects. */
   incidents: IncidentState = { nextT: Infinity, mods: [], followUps: [], recent: [], crisisT: Infinity, crises: [] };
-  /** Seasons: goals, festival, snow on the ground (see sim/seasons.ts). */
-  season: SeasonState = { seed: 0, index: 0, goals: [], count: {}, festivalOffered: -1, festivalUntil: 0, snow: 0 };
-  /** Seasons change demand and weather (tests switch this off so nothing else shifts). */
-  seasonsOn = World.seasonsDefault;
-  /** The bank loan being repaid, if any (see sim/loans.ts). */
-  loan: Loan | null = null;
   /** Emergency responders in the building (not saved). */
   crewPids = new Set<number>();
   /** Security HQ guards on patrol (not saved), and when to check on them next. */
@@ -298,7 +351,10 @@ export class World {
   emit(type: string, payload?: unknown) { for (const l of this.listeners) l(type, payload); }
 
   notify(level: Notice['level'], text: string, extra: Partial<Notice> = {}) {
-    const n: Notice = { id: this.noticeId++, t: this.t, level, text, ...extra };
+    if (this.host) { this.host.notify(level, text, { ...extra, tower: this.towerId }); return; }
+    const from = this.annex.length ? this.tower(extra.tower ?? 0) : undefined;
+    const named = from && !text.startsWith(from.name);
+    const n: Notice = { id: this.noticeId++, t: this.t, level, text: named ? `${from.name}: ${text}` : text, ...extra };
     this.notices.unshift(n);
     if (this.notices.length > 60) this.notices.length = 60;
     this.emit('notice', n);
@@ -406,6 +462,8 @@ export class World {
     const cost = this.plotCost(side);
     if (cost === null) return { ok: false, reason: `No more land for sale on the ${side}`, cost: 0 };
     if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost };
+    const blocked = this.plotBlocked(side);
+    if (blocked) return { ok: false, reason: blocked, cost };
     this.spend(cost, 'Land');
     if (side === 'left') this.lot.x0 -= LAND.PLOT_TILES; else this.lot.x1 += LAND.PLOT_TILES;
     this.version++;
@@ -413,6 +471,12 @@ export class World {
     this.notify('good', `You bought the plot to the ${side}: your land is now ${(this.lot.x1 - this.lot.x0) * BALANCE.TILE_M} m wide.`);
     this.emit('construct');
     return { ok: true, cost };
+  }
+  /** Would the plot next door on this side run into another tower's land (or off the site)? Why, or null. */
+  plotBlocked(side: 'left' | 'right'): string | null {
+    if (this.towers.length < 2) return null;
+    const lot = side === 'left' ? { x0: this.lot.x0 - LAND.PLOT_TILES, x1: this.lot.x1 } : { x0: this.lot.x0, x1: this.lot.x1 + LAND.PLOT_TILES };
+    return siteplan.landBlocked(this.site, this.place, lot, this);
   }
   /** Is [x0, x1) on land you own? */
   onLot(x0: number, x1: number): boolean { return x0 >= this.lot.x0 && x1 <= this.lot.x1; }
@@ -670,6 +734,7 @@ export class World {
         { const why = this.skyOver(kind, level, x); if (why) return { ok: false, reason: why, cost: 0 }; }
         break;
     }
+    if (kind === 'skyLink' && this.towers.length < 2) return { ok: false, reason: 'Needs another tower on your site (Site → Add a tower)', cost: 0 };
     if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street' && def.floorRule !== 'plaza' && def.floorRule !== 'open') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
     const w = def.tiles;
     if (!this.onLot(x, x + w)) return { ok: false, reason: OUTSIDE, cost: 0 };
@@ -951,10 +1016,34 @@ export class World {
     if (!c.ok) return c;
     const strips = this.snapStrips();
     const r = this.createRoom(kind, level, x);
+    if (kind === 'skyLink') r.link = this.nearestTower()?.towerId;
     this.lastUndo = { kind: 'room', ids: [r.id], cost: c.cost, t: Date.now(), strips };
     this.afterConstruction();
     progress.built(this, kind);
     return c;
+  }
+
+  /** The closest other tower on the site (a new Sky Link goes there). */
+  nearestTower(): World | undefined {
+    const me = siteplan.centre(this.place, this.lot);
+    let best: World | undefined, bd = Infinity;
+    for (const t of this.towers) {
+      if (t === this) continue;
+      const c = siteplan.centre(t.place, t.lot), d = Math.hypot(c.x - me.x, c.z - me.z);
+      if (d < bd) { bd = d; best = t; }
+    }
+    return best;
+  }
+
+  /** Point a Sky Link at another tower on the site. */
+  setLink(roomId: number, tower: number): boolean {
+    const r = this.rooms.get(roomId);
+    if (!r || r.kind !== 'skyLink' || tower === this.towerId || !this.tower(tower)) return false;
+    r.link = tower;
+    this.stateVersion++;
+    economy.refreshAmenities(this);
+    this.emit('construct');
+    return true;
   }
 
   paintRooms(kind: RoomKind, level: number, xa: number, xb: number): Check {
@@ -1290,16 +1379,58 @@ export class World {
     economy.refreshAccess(this);
     people.revalidateAgents(this);
     tutorial.update(this);
+    // Sky Links from the site's other towers to this one count what's here (sim/units.ts)
+    for (const t of this.towers) if (t !== this && t.linksTo(this)) economy.refreshAmenities(t);
     this.emit('construct');
+  }
+
+  /** Does this tower have a Sky Link to that one? */
+  linksTo(other: World): boolean {
+    for (const r of this.rooms.values()) if (r.kind === 'skyLink' && r.link === other.towerId) return true;
+    return false;
+  }
+
+  /**
+   * Add a tower to this site at `place` (site plan, data/site.ts): it buys the land, shares this
+   * site's money, stars, level and season, and runs on the site's clock. Returns it, or why not.
+   */
+  addTower(place: Placement, name?: string): World | string {
+    const site = this.site;
+    const next = siteplan.nextTower(site);
+    if (next.reason) return next.reason;
+    const t = World.create(name || `Tower ${next.n}`);
+    const blocked = siteplan.landBlocked(site, place, t.lot);
+    if (blocked) return blocked;
+    site.spend(next.cost, 'Land');
+    site.attach(t, place, Math.max(0, ...site.towers.map((o) => o.towerId)) + 1);
+    site.notify('good', `${t.name}: the land is yours. Paint its lobby to get started.`, { tower: t.towerId });
+    site.emit('construct');
+    return t;
+  }
+
+  /** Join a tower to this (first) tower's site: it takes on the site's clock and shared state. */
+  private attach(t: World, place: Placement, id: number) {
+    t.host = this;
+    t.towerId = id;
+    t.place = { ...place };
+    t.t = this.t;
+    t.lastHour = Math.floor(t.t / HOUR);
+    t.nextTrainT = t.t;
+    t.utilGrace = Math.max(t.utilGrace, this.utilGrace);
+    if (!t.rooms.size) { t.reviews = reviews.freshState(t); t.incidents = incidents.freshState(t); t.waste = waste.freshState(t); }
+    this.annex.push(t);
   }
 
   // ───────────────────────── simulation ─────────────────────────
   /** Advance the simulation by dt sim seconds (call with speed already applied). */
   advance(dt: number) {
+    if (this.host) { this.host.advance(dt); return; }
     if (this.gameOver) return;
     let remaining = Math.min(dt, 2);
     while (remaining > 1e-6) {
       const step = Math.min(remaining, 0.1);
+      // the site's towers run on one clock: the others step first, so this tower's midnight counts their day
+      for (const a of this.annex) a.step(step);
       this.step(step);
       remaining -= step;
     }
@@ -1316,7 +1447,11 @@ export class World {
     }
     const hour = Math.floor(this.t / HOUR);
     if (hour !== this.lastHour) {
-      if (this.lastHour >= 0) { economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); incidents.hourly(this); emergencies.hourly(this); seasons.hourly(this); visitors.hourly(this); pets.hourly(this); guide.hourly(this); }
+      if (this.lastHour >= 0) {
+        economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); emergencies.hourly(this); visitors.hourly(this); pets.hourly(this); guide.hourly(this);
+        // event cards and the season's festival come to the site's first tower
+        if (!this.host) { incidents.hourly(this); seasons.hourly(this); }
+      }
       this.lastHour = hour;
     }
     while (this.events.peekKey() <= this.t) {
@@ -1390,6 +1525,7 @@ export class World {
       ...(parking.isDefault(this.parking) ? {} : { parking: parking.fromSave(this.parking) }),
       ...(guide.isDefault(this.guide) ? {} : { guide: guide.fromSave(this.guide) }),
       ...(this.sandbox ? { sandbox: true } : {}),
+      ...(this.annex.length ? { annex: this.annex.map((a) => ({ id: a.towerId, place: { ...a.place }, data: a.toSave() })) } : {}),
     };
   }
 
@@ -1452,6 +1588,13 @@ export class World {
     w.lastHour = Math.floor(w.t / HOUR);
     w.afterConstruction();
     w.resync();
+    // the site's other towers (site plan)
+    for (const a of d.annex ?? []) {
+      const t = World.fromSave(a.data);
+      w.attach(t, a.place, a.id);
+      t.afterConstruction();
+    }
+    if (w.annex.length) w.afterConstruction();
     return w;
   }
 

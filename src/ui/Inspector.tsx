@@ -1,6 +1,7 @@
 import { BALANCE } from '../data/balance';
 import { ROOMS, isFunctionRoom, isGreenSpace, isHall, isHome, isHotelRoom, isOffice, isOperated, isOutdoor, isPlant, isTenantRoom, isVenue } from '../data/rooms';
 import { OutdoorSection } from './SeasonView';
+import { SkyLinkSection } from './SiteView';
 import * as seasons from '../sim/seasons';
 import { GeneratorSection, PlantSection, WasteSection } from './UtilitiesView';
 import { DEPTH, TRANSPORT, sharesDepth } from '../data/transport';
@@ -137,6 +138,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {r.kind === 'binStore' && <WasteSection w={w} />}
       {r.kind === 'carPark' && <CarParkSection w={w} />}
       {r.kind === 'generator' && <GeneratorSection w={w} r={r} />}
+      {r.kind === 'skyLink' && <SkyLinkSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
         {now && <div><span>Right now</span><b>{now}</b></div>}

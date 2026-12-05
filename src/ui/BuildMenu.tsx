@@ -69,6 +69,8 @@ function LandCard({ side }: { side: 'left' | 'right' }) {
   const [ask, setAsk] = useState(false);
   const cost = w.plotCost(side);
   const bought = w.plotsBought(side);
+  // another tower's land is in the way (the site plan)
+  const blocked = cost === null ? null : w.plotBlocked(side);
   const wide = LAND.PLOT_TILES * BALANCE.TILE_M;
   const buy = () => {
     const c = w.buyPlot(side);
@@ -79,16 +81,17 @@ function LandCard({ side }: { side: 'left' | 'right' }) {
     g.emit();
   };
   return (
-    <div class={`card land-card ${cost === null ? 'locked' : ''}`}>
+    <div class={`card land-card ${cost === null || blocked ? 'locked' : ''}`}>
       <div class="thumb floor-thumb"><span>{side === 'left' ? '◧' : '◨'}</span></div>
       <div class="card-body">
         <div class="card-title">Land to the {side}</div>
-        <div class="card-meta">{cost === null ? `All ${LAND.MAX_PLOTS} plots bought` : `${money(cost)} · ${wide} m wider`}</div>
+        <div class="card-meta">{cost === null ? `All ${LAND.MAX_PLOTS} plots bought` : blocked ? blocked : `${money(cost)} · ${wide} m wider`}</div>
         <div class="card-blurb">
           {cost === null ? 'Your land reaches as far as the city allows on this side.'
+            : blocked ? 'The next plot on this side would run into another tower\'s land on your site. Land on the other side, or a tower placed further away, can still grow.'
             : `Buy the plot next door (${bought} of ${LAND.MAX_PLOTS} bought on this side). Room for a street plaza, wider floors, or a twin tower later. Each plot costs more than the last.`}
         </div>
-        {cost !== null && (ask
+        {cost !== null && !blocked && (ask
           ? <div class="row"><button class="primary" disabled={cost > w.funds} onClick={buy}>Buy for {money(cost)}</button><button onClick={() => setAsk(false)}>Cancel</button></div>
           : <div class="row"><button disabled={cost > w.funds} onClick={() => setAsk(true)}>{cost > w.funds ? 'Not enough funds' : 'Buy this plot…'}</button></div>)}
       </div>

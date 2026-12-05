@@ -1,11 +1,11 @@
 /**
- * Sky dome, sun & lights through the day, ground, soil cross-section, skyline and street props.
+ * Sky dome, sun & lights through the day, and the soil cross-section under the tower you're in. The
+ * ground, the city round the site and the street props are in sitefx.ts (they belong to the site).
  */
 import * as THREE from 'three';
 import { BALANCE } from '../data/balance';
 import type { World } from '../sim/world';
-import { loadModel, type Model, type Part } from './assets';
-import { InstancedModel } from './instanced';
+import type { Part } from './assets';
 import { SEASONS, type SeasonId } from '../data/seasons';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M;
@@ -67,7 +67,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat?: [number, number]) {
+export function canvasTexture(w: number, h: number, draw: (c: CanvasRenderingContext2D) => void, repeat?: [number, number]) {
   const cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   draw(cv.getContext('2d')!);
@@ -88,14 +88,11 @@ export class Environment {
   private soil: THREE.Mesh | null = null;
   private soilMat: THREE.MeshStandardMaterial;
   private soilKey = '';
-  private skyline: InstancedModel[] = [];
-  private props: InstancedModel[] = [];
-  private lotProps = '';
+  /** The soil cut shows in the side-on view only (the site view has ground all over). */
+  private soilOn = true;
   /** Weather from WeatherFx: how overcast (0–1) and a lightning flash (0–1). */
   cloud = 0;
   flash = 0;
-  private tree: Model | null = null;
-  private leavesKey = '';
 
   constructor(private scene: THREE.Scene) {
     scene.add(this.group);
@@ -111,23 +108,6 @@ export class Environment {
     this.group.add(this.sky);
     scene.fog = new THREE.Fog('#cfe2f4', 700, 3800);
 
-    // ground: plaza paving behind the front line
-    const paving = canvasTexture(256, 256, (c) => {
-      c.fillStyle = '#8d8f93'; c.fillRect(0, 0, 256, 256);
-      c.strokeStyle = 'rgba(40,40,45,0.35)'; c.lineWidth = 2;
-      for (let i = 0; i <= 256; i += 64) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 256); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(256, i); c.stroke(); }
-      for (let i = 0; i < 400; i++) { c.fillStyle = `rgba(${Math.random() > 0.5 ? 255 : 0},${Math.random() > 0.5 ? 255 : 0},255,0.025)`; c.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); }
-    }, [600, 300]);
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(8000, 4000),
-      new THREE.MeshStandardMaterial({ map: paving, roughness: 0.92, metalness: 0 }),
-    );
-    nightShade(ground.material as THREE.MeshStandardMaterial, false, 0.6);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.set(0, -0.03, -2000 + 2);
-    ground.receiveShadow = true;
-    this.group.add(ground);
-
     // soil cross-section (holes cut for basements)
     const soilTex = canvasTexture(64, 512, (c) => {
       const g = c.createLinearGradient(0, 0, 0, 512);
@@ -139,79 +119,11 @@ export class Environment {
     soilTex.wrapS = THREE.RepeatWrapping;
     this.soilMat = new THREE.MeshStandardMaterial({ map: soilTex, roughness: 1, metalness: 0 });
     nightShade(this.soilMat, false, 0.45);
-
-    void this.loadBackground();
-  }
-
-  private async loadBackground() {
-    const names = ['skyline_a', 'skyline_b', 'skyline_c', 'skyline_d', 'skyline_e', 'skyline_f'];
-    const models = await Promise.all(names.map((n, i) => loadModel(n, { size: [24 + i * 3, 60 + i * 28, 24], color: '#56657a' })));
-    const rnd = mulberry(7);
-    const placements: THREE.Matrix4[][] = models.map(() => []);
-    const lotW = BALANCE.LOT_TILES * T;
-    for (let row = 0; row < 4; row++) {
-      const z = -420 - row * 320;
-      for (let x = -2600; x < lotW + 2600; x += 60 + rnd() * 90 + row * 20) {
-        const i = Math.floor(rnd() * models.length);
-        const s = 0.55 + rnd() * 0.55 + row * 0.12;
-        const m = new THREE.Matrix4().compose(
-          new THREE.Vector3(x, 0, z - rnd() * 80),
-          new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() < 0.5 ? 0 : Math.PI / 2),
-          new THREE.Vector3(s, s * (0.8 + rnd() * 0.6), s),
-        );
-        placements[i].push(m);
-      }
-    }
-    models.forEach((model, i) => this.skyline.push(this.placeStatic(model, placements[i], true)));
-    void this.refreshLotProps(null);
-  }
-
-  /** Static instanced background models, fogged, darkened at night, with city-glow windows. */
-  private placeStatic(model: Model, mats: THREE.Matrix4[], fog: boolean): InstancedModel {
-    for (const p of model.parts) {
-      const m = p.material as THREE.MeshStandardMaterial;
-      m.fog = fog;
-      nightShade(m, p.role === 'emit', fog ? 0.75 : 0.55);
-    }
-    const im = new InstancedModel(model, this.group, mats.length || 1);
-    im.begin();
-    for (const m of mats) im.add(m);
-    im.end();
-    return im;
-  }
-
-  /** Trees, lamps and benches beside the lot (re-placed when the tower grows). */
-  async refreshLotProps(w: World | null) {
-    const s0 = w?.strips.get(0);
-    const key = s0 ? `${s0.x0}:${s0.x1}` : 'none';
-    if (key === this.lotProps) return;
-    this.lotProps = key;
-    for (const p of this.props) p.dispose();
-    this.props = [];
-    const [tree, lamp, bench] = await Promise.all([
-      loadModel('tree', { size: [3, 6, 3], color: '#4c7a46' }),
-      loadModel('street_lamp', { size: [0.4, 6, 0.4], color: '#9aa3ad' }),
-      loadModel('bench', { size: [1.8, 0.8, 0.6], color: '#7a6a58' }),
-    ]);
-    this.tree = tree; this.leavesKey = '';
-    const left = s0 ? s0.x0 * T - 14 : -14, right = s0 ? s0.x1 * T + 14 : BALANCE.LOT_TILES * T + 14;
-    const trees: THREE.Matrix4[] = [], lamps: THREE.Matrix4[] = [], benches: THREE.Matrix4[] = [];
-    const rnd = mulberry(3);
-    for (let i = 0; i < 16; i++) {
-      for (const [base, dir] of [[left, -1], [right, 1]] as const) {
-        const x = base + dir * i * 16;
-        const z = -3.5 - rnd() * 1.5;
-        const sc = 0.85 + rnd() * 0.4;
-        trees.push(new THREE.Matrix4().compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6), new THREE.Vector3(sc, sc, sc)));
-        lamps.push(new THREE.Matrix4().makeTranslation(x + dir * 8, 0, -1.2));
-        if (i % 2 === 0) benches.push(new THREE.Matrix4().makeTranslation(x + dir * 4, 0, -1.6));
-      }
-    }
-    this.props.push(this.placeStatic(tree, trees, false), this.placeStatic(lamp, lamps, false), this.placeStatic(bench, benches, false));
   }
 
   /** Rebuild the soil face with holes where basements are dug. */
   updateSoil(w: World) {
+    if (this.soil) this.soil.visible = this.soilOn;
     const levels = [...w.strips.entries()].filter(([l]) => l < 0).sort((a, b) => b[0] - a[0]);
     const key = levels.map(([l, s]) => `${l}:${s.x0}:${s.x1}`).join('|');
     if (key === this.soilKey && this.soil) return;
@@ -242,14 +154,14 @@ export class Environment {
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     this.soil = new THREE.Mesh(geo, this.soilMat);
     this.soil.position.z = BALANCE.WALKWAY_M + 0.02;
+    this.soil.visible = this.soilOn;
     this.group.add(this.soil);
   }
 
-  /** The trees by the street wear the season's leaves (bare in winter). */
-  setSeason(id: SeasonId) {
-    if (!this.tree || this.leavesKey === id) return;
-    this.leavesKey = id;
-    tintLeaves(this.tree.parts, id);
+  /** Show the soil cut (side-on view) or not (site view, and while flying between them). */
+  showSoil(on: boolean) {
+    this.soilOn = on;
+    if (this.soil) this.soil.visible = on;
   }
 
   /** Update sky colours and lights for the time of day (greyer under cloud, white in a lightning flash). */
@@ -304,7 +216,17 @@ export function nightShade(m: THREE.MeshStandardMaterial, emissive: boolean, amo
   m.needsUpdate = true;
 }
 
-function mulberry(seed: number) {
+/** The plaza paving (the ground around and between towers): one repeat is 4 × 4 slabs. */
+export function pavingTexture() {
+  return canvasTexture(256, 256, (c) => {
+    c.fillStyle = '#8d8f93'; c.fillRect(0, 0, 256, 256);
+    c.strokeStyle = 'rgba(40,40,45,0.35)'; c.lineWidth = 2;
+    for (let i = 0; i <= 256; i += 64) { c.beginPath(); c.moveTo(i, 0); c.lineTo(i, 256); c.stroke(); c.beginPath(); c.moveTo(0, i); c.lineTo(256, i); c.stroke(); }
+    for (let i = 0; i < 400; i++) { c.fillStyle = `rgba(${Math.random() > 0.5 ? 255 : 0},${Math.random() > 0.5 ? 255 : 0},255,0.025)`; c.fillRect(Math.random() * 256, Math.random() * 256, 3, 3); }
+  }, [1, 1]);
+}
+
+export function mulberry(seed: number) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;

@@ -305,6 +305,8 @@ function settle(w: World) {
 // ───────────────────────── the flow ─────────────────────────
 /** Midnight: a new day, maybe a new season. */
 export function newDay(w: World, day: number) {
+  // the site's season (shared, data/site.ts) moves on with its first tower; the others follow the weather
+  if (w.host) { if (trouble(w)) utilities.refresh(w); w.stateVersion++; return; }
   const s = w.season;
   // snow settles on snowy days and melts on the others (faster once winter is over)
   const y = weatherOn(w, day - 1);
@@ -345,6 +347,7 @@ export function startFestival(w: World, days: number) {
 
 /** After a long time away: settle any seasons that ended, and set up the current one. */
 export function afterAway(w: World, visitors: number, profit: number) {
+  if (w.host) { if (w.season.goals.length) { count(w, 'visitors', visitors); count(w, 'profit', profit); } return; }
   const s = w.season;
   if (s.goals.length) { count(w, 'visitors', visitors); count(w, 'profit', profit); }
   const i = indexOfDay(dayOf(w.t));

@@ -12,6 +12,7 @@ import { CLEARANCE } from './clearance';
 export type RoomKind =
   | 'lobby'
   | 'skyLobby'
+  | 'skyLink'
   | 'officeSmall'
   | 'office'
   | 'officeExec'
@@ -647,6 +648,12 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     cost: 80_000, upkeep: 120, rent: 0, capacity: 0, noise: 6, noiseSensitivity: 0, draw: 0, color: '#c7a76b',
   },
   // Milestone 6: the twin tower (data/twin.ts)
+  skyLink: {
+    kind: 'skyLink', name: 'Sky Link',
+    blurb: 'A covered link to another tower on your site (Site → Add a tower). Nobody actually walks across: the other tower\'s shops, cafés, gyms and green space count as in reach for this tower\'s people, with the crossing time added (further apart takes longer). Tap it to pick which tower it goes to.',
+    category: 'core', asset: 'sky_bridge_segment', tiles: 2, unlockStar: 3, floorRule: 'upper',
+    cost: 25_000, upkeep: 40, rent: 0, capacity: 0, noise: 0, noiseSensitivity: 0, draw: 0, color: '#9fd8ff',
+  },
   skyBridge: {
     kind: 'skyBridge', name: 'Sky Bridge',
     blurb: 'A glass walkway across the open air between your twin towers. Paint it across the whole gap on a floor and people can walk from one tower to the other there. To start a twin tower, lay Empty Floor at least 6 tiles away from your tower, on floor 1 or higher.',
@@ -778,7 +785,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
   'pocketPark', 'terraceGarden', 'rooftopPool', 'openAirCinema', 'dogRun', 'playground',
   'observationDeck', 'skyGarden', 'expoHall', 'skyArena', 'skyPavilion',
-  'skyLobby', 'skyBridge', 'carPark', 'metro', 'dronePort',
+  'skyLobby', 'skyBridge', 'skyLink', 'carPark', 'metro', 'dronePort',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore', 'cargoHub',
 ];
 
@@ -815,4 +822,4 @@ export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoo
 /** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
 /** Rooms the tower runs itself (no tenants, never for lease). */
-export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'playground' || k === 'skyBridge' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'playground' || k === 'skyBridge' || k === 'skyLink' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

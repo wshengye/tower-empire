@@ -82,7 +82,7 @@ export const LEVELS: LevelDef[] = [
   { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon', 'terraceGarden', 'vet', 'kidsClub'] },
   { level: 10, xp: 8500, star: 2, unlocks: ['substation', 'waterPumps', 'commsRoom', 'escalator', 'thaiKitchen'] },
   // ★3 City Landmark
-  { level: 11, xp: 8500, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym', 'dimSum'] },
+  { level: 11, xp: 8500, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym', 'dimSum', 'skyLink'] },
   { level: 12, xp: 12000, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom', 'groomer'] },
   { level: 13, xp: 16000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar', 'rooftopPool', 'school'] },
   { level: 14, xp: 21000, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare', 'sportsStore'] },

@@ -115,7 +115,7 @@ export function MenuPanel() {
         </form>
       )}
       <div class="row">
-        <button onClick={() => void exportFile(g.world.toSave())}>Export file</button>
+        <button onClick={() => void exportFile(g.site.toSave())}>Export file</button>
         <label class="button">Import file
           <input type="file" accept=".json" hidden onChange={async (e) => {
             const f = (e.target as HTMLInputElement).files?.[0];

@@ -37,6 +37,15 @@ export interface AwayReport {
 }
 
 /** `maxDays`: the player's limit (0 = paused while away: nothing happens). */
+/** The whole site while you were away (site plan): each tower catches up, the first one last. */
+export function catchUpSite(site: World, realSeconds: number, maxDays: number = BALANCE.OFFLINE_MAX_DAYS): AwayReport | null {
+  const reps: AwayReport[] = [];
+  for (const t of [...site.annex, site]) { const r = catchUp(t, realSeconds, maxDays); if (r) reps.push(r); }
+  if (!reps.length) return null;
+  const sum = (f: (r: AwayReport) => number) => reps.reduce((n, r) => n + f(r), 0);
+  return { realSeconds, days: reps[0].days, income: sum((r) => r.income), expenses: sum((r) => r.expenses), movedIn: sum((r) => r.movedIn), movedOut: sum((r) => r.movedOut) };
+}
+
 export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE.OFFLINE_MAX_DAYS): AwayReport | null {
   if (maxDays <= 0) return null;
   const days = Math.min(maxDays, realSeconds / BALANCE.OFFLINE_SECONDS_PER_DAY);
@@ -99,7 +108,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
       }
     }
   }
-  expenses += loans.catchUp(w, days);
+  if (!w.host) expenses += loans.catchUp(w, days);
   // shops, restaurants and attractions keep their customer counts (and a business you run, its till)
   const till = carryVenueDays(w, w.t, w.t + days * DAY, fresh);
   income += till.income; expenses += till.expenses;

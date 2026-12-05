@@ -107,7 +107,7 @@ export function Modals() {
       </Modal>
     );
   }
-  const ev = g.world.incidents.pending;
+  const ev = g.site.incidents.pending;
   if (ev && !g.peekEvent) {
     return (
       <Modal onClose={ev.result ? () => g.dismissEvent() : undefined}>

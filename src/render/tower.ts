@@ -111,6 +111,9 @@ function crewPose(kind: string, at: { level: number; x: number }, k: number, n: 
   return { x, y: at.level * F, z, yaw: Math.PI, sit: false, moving: false, busy: 1 };
 }
 
+/** Person materials already given the walking legs (the model is shared by every tower's view). */
+const walkPatched = new WeakSet<THREE.Material>();
+
 export class TowerView {
   group = new THREE.Group();
   private structure = new THREE.Group();
@@ -150,6 +153,8 @@ export class TowerView {
   private ghostEdges: THREE.LineSegments;
   private selBox: THREE.LineSegments;
   private version = -1;
+  /** The tower drawn last frame: another one (a new game, or a load) is drawn from scratch. */
+  private world: World | null = null;
   private personAnim = new THREE.Timer();
   overlay: Overlay = 'none';
   selectedRoom: number | null = null;
@@ -344,6 +349,9 @@ export class TowerView {
    * forearms rest forward, and the body drops so the hips sit at y = 0 (the instance is placed at seat height).
    */
   private patchWalk(m: THREE.MeshStandardMaterial) {
+    // every tower on the site shares the person model's materials: patch each once
+    if (walkPatched.has(m)) return;
+    walkPatched.add(m);
     const prev = m.onBeforeCompile;
     m.onBeforeCompile = (shader, r) => {
       prev?.call(m, shader, r);
@@ -632,6 +640,7 @@ export class TowerView {
     if (!this.person) return; // still loading
     this.personAnim.update();
     const dt = Math.min(0.1, this.personAnim.getDelta());
+    if (w !== this.world) { this.world = w; this.version = -1; }
     if (w.version !== this.version) {
       this.version = w.version;
       this.lightKey = '';

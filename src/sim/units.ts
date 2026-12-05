@@ -7,6 +7,7 @@ import { UPGRADES, upgradeById, upgradeGroup, type UpgradeDef } from '../data/up
 import { BALANCE } from '../data/balance';
 import { ROOMS, isFunctionRoom, isHotelRoom, isTenantRoom, isVenue } from '../data/rooms';
 import type { Room } from './types';
+import { crossingSeconds } from './site';
 import type { World } from './world';
 import * as business from './business';
 import { segsOf } from './floors';
@@ -48,29 +49,70 @@ function trading(w: World, r: Room): boolean {
   return true;
 }
 
-/** Route time from each floor with homes, offices or hotel rooms to the nearest amenity of each kind. */
-export function refreshAmenities(w: World) {
-  w.amenity.clear();
-  // one search per floor, or per tower on a floor split between twin towers (w.amenityKey)
-  const keys = new Map<number, [number, number]>();
-  for (const r of w.rooms.values()) if (isTenantRoom(r.kind) || isHotelRoom(r.kind) || isFunctionRoom(r.kind)) keys.set(w.amenityKey(r.level, r.x), [r.level, r.x]);
+/** The places open for trade in a tower, by the amenity they count as. */
+function amenityRooms(w: World): Map<Amenity, Room[]> {
   const by = new Map<Amenity, Room[]>();
   for (const r of w.rooms.values()) {
     const cats = AMENITY_OF[r.kind];
     if (!cats || !trading(w, r)) continue;
     for (const c of cats) { let a = by.get(c); if (!a) { a = []; by.set(c, a); } a.push(r); }
   }
+  return by;
+}
+
+/**
+ * Route time inside a tower from where a Sky Link arrives (the same floor if the tower has one, or
+ * else its ground floor) to its nearest place of each kind: its own places only, never on through
+ * its own links.
+ */
+function amenitiesFrom(w: World, level: number): Partial<Record<Amenity, number>> {
+  const out: Partial<Record<Amenity, number>> = {};
+  const lv = w.strips.has(level) ? level : 0;
+  const s = w.strips.get(lv);
+  const by = amenityRooms(w);
+  if (!s || !by.size) return out;
+  const tree = w.graph.search(w, [{ level: lv, x: ((s.x0 + s.x1) / 2) * T, cost: 0 }]);
+  for (const [c, rooms] of by) {
+    let best = Infinity;
+    for (const r of rooms) best = Math.min(best, tree.costTo(r.level, (r.x + r.w / 2) * T).cost);
+    out[c] = best;
+  }
+  return out;
+}
+
+/**
+ * Route time from each floor with homes, offices or hotel rooms to the nearest amenity of each kind.
+ * A Sky Link to another tower on the site (data/site.ts) also counts that tower's places, with the
+ * walk to the link and the crossing time added; nobody actually walks across.
+ */
+export function refreshAmenities(w: World) {
+  w.amenity.clear();
+  // one search per floor, or per tower on a floor split between twin towers (w.amenityKey)
+  const keys = new Map<number, [number, number]>();
+  for (const r of w.rooms.values()) if (isTenantRoom(r.kind) || isHotelRoom(r.kind) || isFunctionRoom(r.kind)) keys.set(w.amenityKey(r.level, r.x), [r.level, r.x]);
+  const by = amenityRooms(w);
+  const links: { r: Room; cross: number; there: Partial<Record<Amenity, number>> }[] = [];
+  for (const r of w.rooms.values()) {
+    if (r.kind !== 'skyLink' || r.link === undefined || r.noAccess) continue;
+    const to = w.tower(r.link);
+    if (to && to !== w) links.push({ r, cross: crossingSeconds(w, to), there: amenitiesFrom(to, r.level) });
+  }
   for (const [key, [level, x]] of keys) {
     const s = w.strips.get(level);
     if (!s) continue;
     const seg = segsOf(s).find(([a, b]) => x >= a && x < b) ?? [s.x0, s.x1];
     const out: Partial<Record<Amenity, number>> = {};
-    if (by.size) {
+    if (by.size || links.length) {
       const tree = w.graph.search(w, [{ level, x: ((seg[0] + seg[1]) / 2) * T, cost: 0 }]);
       for (const [c, rooms] of by) {
         let best = Infinity;
         for (const r of rooms) best = Math.min(best, tree.costTo(r.level, (r.x + r.w / 2) * T).cost);
         out[c] = best;
+      }
+      for (const l of links) {
+        const toLink = tree.costTo(l.r.level, (l.r.x + l.r.w / 2) * T).cost;
+        if (toLink === Infinity) continue;
+        for (const [c, t] of Object.entries(l.there) as [Amenity, number][]) out[c] = Math.min(out[c] ?? Infinity, toLink + l.cross + t);
       }
     }
     w.amenity.set(key, out);

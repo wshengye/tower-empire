@@ -73,7 +73,7 @@ export function endOfDay(w: World) {
   s.buzz *= REVIEWS.BUZZ_FADE;
   if (Math.abs(s.buzz) < 0.01) s.buzz = 0;
   if (s.passed !== undefined && s.passed <= w.stars) s.passed = undefined;
-  const ready = readyForReview(w);
+  const ready = w.host ? null : readyForReview(w); // the promotion review is at the site's first tower
   if (ready && s.passed !== ready.rank && s.reason !== 'promotion') {
     s.reason = 'promotion';
     s.nextT = Math.min(s.nextT, w.t + rand(w, REVIEWS.PROMO_DELAY_DAYS) * DAY);

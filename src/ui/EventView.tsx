@@ -33,7 +33,7 @@ export function EventCard({ p }: { p: PendingEvent }) {
         <>
           <div class="event-choices">
             {p.choices.map((c, i) => {
-              const ok = incidents.canChoose(g.world, i);
+              const ok = incidents.canChoose(g.site, i);
               return (
                 <button class="event-choice" disabled={!ok} onClick={() => g.chooseEvent(i)}>
                   <span class="ec-top"><b>{c.label}</b>{c.cost > 0 ? <span class="ec-cost">{money(c.cost, false)}</span> : p.crisis !== undefined && <span class="ec-free">Free</span>}</span>
@@ -64,7 +64,7 @@ export function CrisisChips() {
   const g = useGame(['tick', 'ui']);
   const w = g.world;
   const live = w.incidents.crises.filter((c) => c.choice !== undefined);
-  if (!live.length || (w.incidents.pending && g.peekEvent)) return null;
+  if (!live.length || (g.site.incidents.pending && g.peekEvent)) return null;
   return (
     <div class={`crisis-chips${g.selection ? ' behind-sheet' : ''}`}>
       {live.map((c) => {

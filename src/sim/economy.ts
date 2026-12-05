@@ -269,7 +269,7 @@ export function endOfDay(w: World, day: number) {
   const bill = utilities.cityBill(w);
   if (bill > 0) cost('Utility bills', bill);
   // the bank loan's daily repayment
-  const repaid = loans.endOfDay(w);
+  const repaid = w.host ? 0 : loans.endOfDay(w); // the site's loan is repaid by its first tower
   if (repaid) cost('Loan repayment', repaid);
   // parking, metro, hotel and event income were recorded during the day but not yet paid out
   const intraday = (L.income['Parking'] ?? 0) + (L.income['Metro tickets'] ?? 0) + (L.income['Hotel rooms'] ?? 0) + (L.income['Functions'] ?? 0);
@@ -315,13 +315,15 @@ export function endOfDay(w: World, day: number) {
   };
   w.stats.push(stat);
   if (w.stats.length > 60) w.stats.shift();
-  progress.endOfDay(w, income - expenses, L.visitors);
+  // the day's XP comes once for the whole site (the other towers' days end first: see World.advance)
+  if (w.host) { w.host.siteDay.profit += income - expenses; w.host.siteDay.visitors += L.visitors; }
+  else { progress.endOfDay(w, income - expenses + w.siteDay.profit, L.visitors + w.siteDay.visitors); w.siteDay = { profit: 0, visitors: 0 }; }
   seasons.endOfDay(w, L.visitors, income - expenses);
   w.ledger = emptyLedger();
   for (const b of w.banks.values()) b.servedToday = 0;
 
-  // bankruptcy
-  if (w.funds < BALANCE.BANKRUPT_LIMIT) {
+  // bankruptcy (the site's money: checked by its first tower)
+  if (w.host) { /* the first tower checks */ } else if (w.funds < BALANCE.BANKRUPT_LIMIT) {
     w.bankruptDays++;
     if (w.bankruptDays >= BALANCE.BANKRUPT_DAYS) {
       w.gameOver = true;
@@ -335,7 +337,7 @@ export function endOfDay(w: World, day: number) {
   }
   advisor(w, stat);
   reviews.endOfDay(w);
-  checkStars(w);
+  if (!w.host) checkStars(w);
   w.stateVersion++;
   w.emit('dayEnd', stat);
 }
@@ -376,7 +378,62 @@ export function avgSatisfaction(w: World): number {
   return n ? s / n : 0;
 }
 
+/**
+ * One item of a star's checklist. Stars belong to the whole site (data/site.ts): population, visitors
+ * and hotel rooms are added up over its towers, a room counts in any tower, happiness is the average
+ * over every tenant, and the floor count is the tallest tower's. The promotion review is at the first.
+ */
 export function reqStatus(w: World, q: StarRequirement): { met: boolean; progress: number; text: string } {
+  const towers = w.towers;
+  if (towers.length > 1 && !q.future && q.level === undefined) return siteStatus(w, towers, q);
+  return towerStatus(w, q);
+}
+
+function siteStatus(w: World, towers: World[], q: StarRequirement): { met: boolean; progress: number; text: string } {
+  const sum = (f: (t: World) => number) => towers.reduce((n, t) => n + f(t), 0);
+  if (q.population !== undefined) {
+    const p = sum((t) => t.population);
+    return { met: p >= q.population, progress: Math.min(1, p / q.population), text: `${p.toLocaleString()} / ${q.population.toLocaleString()}` };
+  }
+  if (q.avgSatisfaction !== undefined) {
+    let s = 0, n = 0;
+    for (const t of towers) for (const r of t.rooms.values()) if (isTenantRoom(r.kind) && r.status === 'occupied') { s += r.sat; n++; }
+    const a = n ? s / n : 0;
+    return { met: a >= q.avgSatisfaction, progress: Math.min(1, a / q.avgSatisfaction), text: `${Math.round(a)} / ${q.avgSatisfaction}` };
+  }
+  if (q.hasRoom || q.anyRoom || q.foodTypes !== undefined || q.twin !== undefined) {
+    // the best tower's answer
+    const all = towers.map((t) => towerStatus(t, q));
+    if (q.foodTypes !== undefined) {
+      const kinds = new Set<string>();
+      for (const t of towers) for (const r of t.rooms.values()) if (ROOMS[r.kind].category === 'food' && r.status === 'occupied') kinds.add(r.kind);
+      return { met: kinds.size >= q.foodTypes, progress: Math.min(1, kinds.size / q.foodTypes), text: `${kinds.size} / ${q.foodTypes}` };
+    }
+    return all.reduce((b, s) => (s.met && !b.met) || s.progress > b.progress ? s : b);
+  }
+  if (q.visitorsPerDay !== undefined) {
+    const v = sum((t) => visitorsPerDay(t));
+    return { met: v >= q.visitorsPerDay, progress: Math.min(1, v / q.visitorsPerDay), text: `${v.toLocaleString()} / ${q.visitorsPerDay.toLocaleString()}` };
+  }
+  if (q.review !== undefined) return reviewStatus(w.site, q.review);
+  if (q.hotelRooms !== undefined) {
+    const n = sum((t) => hotel.roomsForRank(t));
+    const desk = towers.some((t) => [...t.rooms.values()].some((r) => r.kind === 'frontDesk'));
+    return { met: n >= q.hotelRooms, progress: Math.min(1, n / q.hotelRooms), text: desk ? `${n} / ${q.hotelRooms} rooms` : 'Needs a Front Desk' };
+  }
+  if (q.utilities) {
+    // every tower with people in it supplies its own
+    const all = towers.filter((t) => t.population > 0 || t === w.site).map((t) => utilities.selfSufficient(t));
+    return all.reduce((b, s) => (!s.met && b.met) || s.progress < b.progress ? s : b);
+  }
+  if (q.minFloors !== undefined) {
+    const f = Math.max(...towers.map((t) => t.floorsAbove));
+    return { met: f >= q.minFloors, progress: Math.min(1, f / q.minFloors), text: `${f} / ${q.minFloors}` };
+  }
+  return towerStatus(w, q);
+}
+
+function towerStatus(w: World, q: StarRequirement): { met: boolean; progress: number; text: string } {
   if (q.future) return { met: false, progress: 0, text: 'Coming in a later milestone' };
   if (q.level !== undefined) {
     const need = progress.levelDef(q.level)?.xp ?? 0;

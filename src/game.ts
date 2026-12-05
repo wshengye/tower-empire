@@ -11,7 +11,9 @@ import { World, levelName, type Check, type FloorPlan, type SaveData } from './s
 import type { Article } from './sim/types';
 import * as reviews from './sim/reviews';
 import * as incidents from './sim/incidents';
-import { catchUp, type AwayReport } from './sim/offline';
+import { catchUpSite, type AwayReport } from './sim/offline';
+import * as siteplan from './sim/site';
+import { SITE } from './data/site';
 import * as updates from './updates';
 import type { Update } from './data/updates';
 import type { SeasonId } from './data/seasons';
@@ -61,7 +63,12 @@ type Listener = (what: string) => void;
 export const isTouchDevice = () => matchMedia('(pointer: coarse)').matches;
 
 export class Game {
+  /** The tower you're in (the one built and shown side-on). */
   world!: World;
+  /** Your first tower, which holds the whole site (the site plan, data/site.ts). */
+  site!: World;
+  /** Placing a new tower in the site view: where its outline is, and why it can't go there (null: it can). */
+  placing: { place: siteplan.Placement; reason: string | null } | null = null;
   renderer!: Renderer;
   speed = 1;
   private lastSpeed = 1;
@@ -116,7 +123,8 @@ export class Game {
   private uiTimer = 0;
   private saveTimer = 0;
   private cloudTimer = 0;
-  private unsubWorld: (() => void) | null = null;
+  /** Listening to each tower on the site. */
+  private towerSubs = new Map<World, () => void>();
   private sound!: AudioBridge;
 
   // ───────────────────────── events ─────────────────────────
@@ -183,7 +191,7 @@ export class Game {
     const away = this.hiddenAt ? (Date.now() - this.hiddenAt) / 1000 : 0;
     this.hiddenAt = 0;
     if (away < BALANCE.OFFLINE_MIN_HIDDEN_MIN * 60 || this.gameOver || this.awayReport) return;
-    const rep = catchUp(this.world, away, this.awayDays);
+    const rep = catchUpSite(this.site, away, this.awayDays);
     if (!rep) return;
     this.awayReport = rep;
     this.saveState = 'dirty';
@@ -280,8 +288,13 @@ export class Game {
 
   /** Switch to a world (new or loaded). Applies offline catch-up when loading a save. */
   useWorld(w: World, fromSave?: SaveData) {
-    this.unsubWorld?.();
+    for (const f of this.towerSubs.values()) f();
+    this.towerSubs.clear();
+    this.site = w;
     this.world = w;
+    this.placing = null;
+    this.renderer.focus(w, 0);
+    this.renderer.jumpTo(w, 'tower', 0);
     w.openOnBuild = this.openOnBuild;
     this.selection = null;
     this.following = null;
@@ -293,23 +306,37 @@ export class Game {
     if (fromSave?.savedAt) {
       const away = (Date.now() - fromSave.savedAt) / 1000;
       const before = w.level;
-      const rep = catchUp(w, away, this.awayDays);
+      const rep = catchUpSite(w, away, this.awayDays);
       if (rep && rep.days >= 0.05) this.awayReport = rep;
       // levels reached while away show on the level-up card once the report is closed
       if (w.level > before) this.levelUp = { from: before + 1, to: w.level };
     }
-    this.unsubWorld = w.on((type, payload) => {
-      if (type === 'starUp') { this.starUp = payload as number; this.emit(); }
-      if (type === 'season') { this.seasonCard = payload as SeasonId; this.emit(); }
-      if (type === 'levelUp') { this.levelUp = { from: this.levelUp?.from ?? (payload as number), to: payload as number }; this.emit(); }
-      if (type === 'gameOver') { this.gameOver = payload as string; this.speed = 0; this.emit(); }
-      if (type === 'construct') { this.saveState = 'dirty'; }
-      if (type === 'notice') this.emit('notice');
-      if (type === 'article') { this.article = payload as Article; this.emit('ui'); }
-      if (type === 'event') { this.peekEvent = false; this.emit('ui'); }
-      this.sound.onWorldEvent(type, payload);
-    });
-    // frame the tower; an empty lot is shown with the ground floor in the middle of the screen, about 60 m of it across
+    this.listenTowers();
+    this.frameTower(w);
+    this.emit('world');
+  }
+
+  /** Listen to every tower on the site (called again when one is added). */
+  private listenTowers() {
+    for (const t of this.site.towers) {
+      if (this.towerSubs.has(t)) continue;
+      this.towerSubs.set(t, t.on((type, payload) => {
+        if (type === 'starUp') { this.starUp = payload as number; this.emit(); }
+        if (type === 'season') { this.seasonCard = payload as SeasonId; this.emit(); }
+        if (type === 'levelUp') { this.levelUp = { from: this.levelUp?.from ?? (payload as number), to: payload as number }; this.emit(); }
+        if (type === 'gameOver') { this.gameOver = payload as string; this.speed = 0; this.emit(); }
+        if (type === 'construct') { this.saveState = 'dirty'; this.listenTowers(); }
+        if (type === 'notice') this.emit('notice');
+        if (type === 'article') { this.article = payload as Article; this.emit('ui'); }
+        if (type === 'event') { this.peekEvent = false; this.emit('ui'); }
+        // the other towers' lifts and tills are out of earshot
+        if (t === this.world || t === this.site) this.sound.onWorldEvent(type, payload);
+      }));
+    }
+  }
+
+  /** Point the side-on camera at a tower; an empty lot is shown with the ground floor in the middle of the screen, about 60 m of it across. */
+  private frameTower(w: World) {
     const s0 = w.strips.get(0);
     if (w.rooms.size === 0 && !s0) {
       const perDist = this.renderer.halfW / Math.max(1, this.renderer.dist);
@@ -320,7 +347,144 @@ export class Game {
       this.renderer.dist = Math.max(90, Math.min(400, w.floorsAbove * F * 1.6));
     }
     this.renderer.clampCamera(w);
+  }
+
+  // ───────────────────────── the site plan (data/site.ts) ─────────────────────────
+  /** In the site view (or flying out to it). */
+  get inSite() { return this.renderer.mode === 'site'; }
+
+  /** Fly out to the site view (the Site button). */
+  flyToSite() {
+    if (this.inSite || this.renderer.flying) return;
+    this.setTool({ kind: 'inspect' });
+    this.select(null);
+    this.following = null;
+    const r = this.renderer, towers = this.site.towers;
+    // over the middle of the site's towers, from in front of the tower you're in
+    const cs = towers.map((t) => siteplan.centre(t.place, t.lot));
+    const cx = cs.reduce((n, c) => n + c.x, 0) / cs.length, cz = cs.reduce((n, c) => n + c.z, 0) / cs.length;
+    const spread = Math.max(...towers.map((t, i) => Math.hypot(cs[i].x - cx, cs[i].z - cz) + ((t.lot.x1 - t.lot.x0) * T) / 2));
+    r.siteCam.x = cx; r.siteCam.z = cz;
+    r.siteCam.yaw = Renderer.yawFacing(this.world.place);
+    // far enough back that the towers fit across the screen (a phone held upright needs more)
+    const across = Math.tan(THREE.MathUtils.degToRad(r.camera.fov / 2)) * Math.min(1.6, r.camera.aspect);
+    r.siteCam.dist = Math.max(330, Math.min(900, (spread * 1.2) / across));
+    r.clampSite(this.site);
+    // on a wide screen the site panel is on the right: centre the towers in the space left of it
+    if (r.viewSize.w > 760) r.panSite(-160, 0, this.site);
+    r.flyTo(this.site, 'site');
     this.emit('world');
+  }
+
+  /** Fly into a tower from the site view (or go straight there: `fly` false). */
+  enterTower(id: number, fly = true) {
+    const t = this.site.tower(id);
+    if (!t) return;
+    this.placing = null;
+    if (t !== this.world) {
+      this.setTool({ kind: 'inspect' });
+      this.select(null);
+      this.following = null;
+      this.world = t;
+      t.openOnBuild = this.openOnBuild;
+      this.frameTower(t);
+    } else if (!this.inSite) return;
+    if (fly) this.renderer.flyTo(this.site, 'tower', id); else this.renderer.jumpTo(this.site, 'tower', id);
+    this.renderer.tower.overlay = this.overlay;
+    this.emit('world');
+  }
+
+  /** A new tower's land is this wide (the lot every tower starts with). */
+  private newLot() { return { x0: 0, x1: BALANCE.LOT_TILES }; }
+
+  /** Where a tower turned `rot` stands with the middle of its lot at (x, z), snapped to the site's grid. */
+  private placeAround(x: number, z: number, rot: number): siteplan.Placement {
+    const lot = this.newLot();
+    const off = siteplan.toSite({ x: 0, z: 0, rot }, ((lot.x0 + lot.x1) / 2) * T, (BALANCE.WALKWAY_M - BALANCE.ROOM_DEPTH_M) / 2);
+    const snap = (v: number) => Math.round(v / SITE.SNAP_M) * SITE.SNAP_M;
+    return { x: snap(x - off.x), z: snap(z - off.z), rot: ((rot % 4) + 4) % 4 };
+  }
+
+  /** Site view: Add a tower. Its outline starts on free ground, facing your first tower across a lawn if there's room. */
+  startPlaceTower() {
+    const next = siteplan.nextTower(this.site);
+    if (next.reason) { this.showToast(next.reason); return; }
+    const home = siteplan.centre(this.site.place, this.site.lot);
+    let found: siteplan.Placement | null = null;
+    // rings out from the middle of your first tower, starting in front of it; each spot tries facing in first
+    for (let r = 110; r <= SITE.RADIUS_M - 100 && !found; r += 50) {
+      const n = Math.max(8, Math.round((2 * Math.PI * r) / 60));
+      for (let i = 0; i < n && !found; i++) {
+        const a = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * ((2 * Math.PI) / n);
+        const x = home.x + Math.sin(a) * r, z = home.z + Math.cos(a) * r;
+        // facing in: the front looks back towards the middle (the front of a tower turned `rot` faces (sin, cos) of rot quarters)
+        const facing = ((Math.round(a / (Math.PI / 2)) + 2) % 4 + 4) % 4;
+        for (const rot of [facing, (facing + 1) % 4, (facing + 3) % 4]) {
+          const p = this.placeAround(x, z, rot);
+          if (!siteplan.landBlocked(this.site, p, this.newLot())) { found = p; break; }
+        }
+      }
+    }
+    this.placing = { place: found ?? this.placeAround(home.x, home.z + 200, 2), reason: null };
+    this.checkPlacing();
+    const c = siteplan.centre(this.placing.place, this.newLot());
+    this.renderer.siteCam.x = c.x * 0.5 + this.renderer.siteCam.x * 0.5; this.renderer.siteCam.z = c.z * 0.5 + this.renderer.siteCam.z * 0.5;
+    this.renderer.clampSite(this.site);
+    this.emit('ui');
+  }
+
+  private checkPlacing() {
+    const p = this.placing;
+    if (!p) return;
+    p.reason = siteplan.landBlocked(this.site, p.place, this.newLot()) ?? siteplan.nextTower(this.site).reason ?? null;
+  }
+
+  /** Move the outline so the middle of its lot is at a point on the site. */
+  movePlacing(x: number, z: number) {
+    const p = this.placing;
+    if (!p) return;
+    p.place = this.placeAround(x, z, p.place.rot);
+    this.checkPlacing();
+    this.emit('ui');
+  }
+
+  /** Turn the outline a quarter about the middle of its lot. */
+  turnPlacing() {
+    const p = this.placing;
+    if (!p) return;
+    const c = siteplan.centre(p.place, this.newLot());
+    p.place = this.placeAround(c.x, c.z, p.place.rot + 1);
+    this.checkPlacing();
+    audio.play('click');
+    this.emit('ui');
+  }
+
+  cancelPlacing() { this.placing = null; this.emit('ui'); }
+
+  /** Point a Sky Link (in the tower you're in) at another tower on the site. */
+  setLink(roomId: number, tower: number) {
+    if (this.world.setLink(roomId, tower)) { this.saveState = 'dirty'; this.emit('ui'); }
+  }
+
+  /** Buy the land where the outline is, and fly in to start the new tower. */
+  confirmPlacing() {
+    const p = this.placing;
+    if (!p) return;
+    const res = this.site.addTower(p.place);
+    if (typeof res === 'string') { p.reason = res; this.showToast(res); this.emit('ui'); return; }
+    this.placing = null;
+    this.listenTowers();
+    this.saveState = 'dirty';
+    audio.play('build');
+    this.enterTower(res.towerId);
+  }
+
+  /** Is a screen point over the outline being placed? */
+  private onPlacing(px: number, py: number): boolean {
+    const p = this.placing, g = this.renderer.siteGround(px, py);
+    if (!p || !g) return false;
+    const f = siteplan.footprint(p.place, this.newLot());
+    return g.x >= f.x0 && g.x <= f.x1 && g.z >= f.z0 && g.z <= f.z1;
   }
 
   /** New towers start with the tutorial coach until the player has finished or skipped it once. */
@@ -426,7 +590,7 @@ export class Game {
   async saveNow(cloudToo: boolean) {
     try {
       this.saveState = 'saving';
-      const meta = await saveLocal(this.slot, this.world.toSave());
+      const meta = await saveLocal(this.slot, this.site.toSave());
       this.lastSaved = meta.savedAt;
       this.saveState = 'saved';
       if (cloudToo && cloud.user && !this.welcoming()) this.handleSync(await syncSlot(this.slot));
@@ -750,7 +914,9 @@ export class Game {
   private bindInput() {
     const c = this.canvas;
     const pointers = new Map<number, { x: number; y: number; sx: number; sy: number; button: number; type: string }>();
-    let mode: 'none' | 'pan' | 'build' | 'pinch' | 'tap' | 'resize' | 'ghost-move' | 'ghost-end' = 'none';
+    let mode: 'none' | 'pan' | 'build' | 'pinch' | 'tap' | 'resize' | 'ghost-move' | 'ghost-end' | 'site-drag' = 'none';
+    /** Site view: where on the ground the outline being placed was grabbed, and where it was. */
+    let siteGrab: { x: number; z: number; cx: number; cz: number } | null = null;
     let resizeSide: 'left' | 'right' = 'right';
     // touch: dragging the preview (from where, and what it was) or one of its ends (which anchor point)
     let ghostFrom: { tile: { level: number; x: number; wy: number }; a: Anchor } | null = null;
@@ -763,6 +929,7 @@ export class Game {
 
     c.addEventListener('contextmenu', (e) => e.preventDefault());
     c.addEventListener('pointerdown', (e) => {
+      if (this.renderer.flying) return;
       c.setPointerCapture(e.pointerId);
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, type: e.pointerType });
       this.lastPointer = e.pointerType;
@@ -776,6 +943,16 @@ export class Game {
         return;
       }
       if (e.button === 1 || e.button === 2) { mode = 'pan'; return; }
+      if (this.inSite) {
+        // site view: drag the outline being placed, or move the view; a tap flies into a tower (or drops the outline)
+        const g = this.placing && this.onPlacing(e.clientX, e.clientY) ? this.renderer.siteGround(e.clientX, e.clientY) : null;
+        if (g && this.placing) {
+          const ctr = siteplan.centre(this.placing.place, this.newLot());
+          siteGrab = { x: g.x, z: g.z, cx: ctr.x, cz: ctr.z };
+          mode = 'site-drag';
+        } else mode = 'tap';
+        return;
+      }
       const hit = !building() ? this.handleHit(e.clientX, e.clientY) : null;
       if (hit) {
         mode = 'resize';
@@ -824,6 +1001,7 @@ export class Game {
     c.addEventListener('pointermove', (e) => {
       const p = pointers.get(e.pointerId);
       if (!p) {
+        if (this.inSite) { if (e.pointerType === 'mouse') c.style.cursor = this.placing && this.onPlacing(e.clientX, e.clientY) ? 'move' : this.renderer.pickTower(this.site, e.clientX, e.clientY) ? 'pointer' : ''; return; }
         // mouse hover (no button): preview
         if (e.pointerType === 'mouse' && building() && !this.pendingConfirm) {
           const tile = this.tileAt(e.clientX, e.clientY);
@@ -839,13 +1017,22 @@ export class Game {
         const [a, b] = [...pointers.values()];
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-        if (pinch.d > 0) this.renderer.zoomAt(mx, my, pinch.d / d, this.world);
-        this.renderer.panPixels(mx - pinch.mx, my - pinch.my, this.world);
+        if (this.inSite) {
+          if (pinch.d > 0) this.renderer.zoomSite(pinch.d / d, this.site);
+          this.renderer.panSite(mx - pinch.mx, my - pinch.my, this.site);
+        } else {
+          if (pinch.d > 0) this.renderer.zoomAt(mx, my, pinch.d / d, this.world);
+          this.renderer.panPixels(mx - pinch.mx, my - pinch.my, this.world);
+        }
         pinch = { d, mx, my };
         this.following = null;
+      } else if (mode === 'site-drag' && siteGrab) {
+        const g = this.renderer.siteGround(e.clientX, e.clientY);
+        if (g) this.movePlacing(siteGrab.cx + g.x - siteGrab.x, siteGrab.cz + g.z - siteGrab.z);
       } else if (mode === 'pan' || (mode === 'tap' && moved)) {
         mode = 'pan';
-        this.renderer.panPixels(dx, dy, this.world);
+        if (this.inSite) this.renderer.panSite(dx, dy, this.site);
+        else this.renderer.panPixels(dx, dy, this.world);
         this.following = null;
       } else if (mode === 'build' && buildStart) {
         const tile = this.tileAt(e.clientX, e.clientY);
@@ -876,6 +1063,15 @@ export class Game {
       pointers.delete(e.pointerId);
       if (!p) return;
       if (mode === 'pinch') { if (pointers.size === 0) mode = 'none'; return; }
+      if (mode === 'site-drag') { mode = 'none'; siteGrab = null; return; }
+      if (this.inSite) {
+        if (mode === 'tap' && !moved) {
+          if (this.placing) { const g = this.renderer.siteGround(e.clientX, e.clientY); if (g) { this.movePlacing(g.x, g.z); audio.play('click'); } }
+          else { const t = this.renderer.pickTower(this.site, e.clientX, e.clientY); if (t) this.enterTower(t.towerId); }
+        }
+        mode = 'none';
+        return;
+      }
       if (mode === 'ghost-move' || mode === 'ghost-end') { mode = 'none'; ghostFrom = null; return; } // the preview waits for ✓
       if ((mode === 'build' || mode === 'resize') && this.placement) {
         if (mode === 'resize' && !this.placement.resize?.added && !this.placement.resize?.removed) this.cancelPlacement();
@@ -898,13 +1094,26 @@ export class Game {
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       const f = Math.exp((e.ctrlKey ? e.deltaY * 3 : e.deltaY) * 0.0015);
-      this.renderer.zoomAt(e.clientX, e.clientY, f, this.world);
+      if (this.inSite) this.renderer.zoomSite(f, this.site);
+      else this.renderer.zoomAt(e.clientX, e.clientY, f, this.world);
     }, { passive: false });
 
     const keys = new Set<string>();
     window.addEventListener('keydown', (e) => {
       if ((e.target as HTMLElement)?.closest('input, textarea')) return;
       keys.add(e.key.toLowerCase());
+      if (this.inSite) {
+        // site view: Esc backs out of placing (or flies back in), R turns the outline, Enter buys it, Q / E turn the view
+        if (e.key === 'Escape') { if (this.placing) this.cancelPlacing(); else this.enterTower(this.world.towerId); }
+        else if (e.key.toLowerCase() === 'r') this.turnPlacing();
+        else if (e.key === 'Enter' && this.placing && !this.placing.reason) this.confirmPlacing();
+        else if (e.key.toLowerCase() === 'q') this.renderer.turnSite(-1);
+        else if (e.key.toLowerCase() === 'e') this.renderer.turnSite(1);
+        else if (e.key === ' ') { e.preventDefault(); this.togglePause(); }
+        else if (e.key === '=' || e.key === '+') this.renderer.zoomSite(0.85, this.site);
+        else if (e.key === '-') this.renderer.zoomSite(1.18, this.site);
+        return;
+      }
       if (e.key === 'Escape') { if (this.placement) this.cancelPlacement(); else if (this.tool.kind !== 'inspect') this.setTool({ kind: 'inspect' }); else this.select(null); }
       else if (e.key === ' ') { e.preventDefault(); this.togglePause(); }
       else if (e.key === '1') this.setSpeed(1);
@@ -942,15 +1151,22 @@ export class Game {
   private frame(now: number) {
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
-    const w = this.world;
-    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !w.incidents.pending && !this.welcoming(w) && !tutorial.holdsClock(w)) w.advance(dt * this.speed);
+    const w = this.world, site = this.site;
+    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !site.incidents.pending && !this.welcoming(site) && !tutorial.holdsClock(site)) site.advance(dt * this.speed);
     // keyboard panning
     const k = this.panKeys, r = this.renderer;
-    const sp = r.dist * 0.9 * dt;
-    if (k.has('a') || k.has('arrowleft')) r.target.x -= sp;
-    if (k.has('d') || k.has('arrowright')) r.target.x += sp;
-    if (k.has('w') || k.has('arrowup')) r.target.y += sp;
-    if (k.has('s') || k.has('arrowdown')) r.target.y -= sp;
+    if (this.inSite) {
+      const px = 600 * dt;
+      const kx = (k.has('d') || k.has('arrowright') ? 1 : 0) - (k.has('a') || k.has('arrowleft') ? 1 : 0);
+      const ky = (k.has('s') || k.has('arrowdown') ? 1 : 0) - (k.has('w') || k.has('arrowup') ? 1 : 0);
+      if (kx || ky) r.panSite(-kx * px, -ky * px, site);
+    } else {
+      const sp = r.dist * 0.9 * dt;
+      if (k.has('a') || k.has('arrowleft')) r.target.x -= sp;
+      if (k.has('d') || k.has('arrowright')) r.target.x += sp;
+      if (k.has('w') || k.has('arrowup')) r.target.y += sp;
+      if (k.has('s') || k.has('arrowdown')) r.target.y -= sp;
+    }
     if (this.following !== null) {
       const pos = r.tower.personPosition(w, this.following);
       if (pos) { r.target.x += (pos.x - r.target.x) * Math.min(1, dt * 4); r.target.y += (pos.y - r.target.y) * Math.min(1, dt * 4); }
@@ -958,9 +1174,9 @@ export class Game {
     }
     r.clampCamera(w);
     this.coachMarks(w);
-    r.render(w);
+    r.render(site, w, this.placing ? { place: this.placing.place, ok: !this.placing.reason } : null);
     this.placeCriticTag();
-    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.whatsNew || !!this.gameOver || !!this.article || !!w.incidents.pending, this.speed);
+    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.whatsNew || !!this.gameOver || !!this.article || !!site.incidents.pending, this.speed);
     // UI refresh ~6 Hz
     this.uiTimer += dt;
     if (this.uiTimer > 0.16) { this.uiTimer = 0; this.emit('tick'); }
@@ -977,7 +1193,7 @@ export class Game {
     const el = this.criticTag;
     if (!el) return;
     const w = this.world, c = w.critic;
-    const pos = c && this.renderer.dist < 340 ? this.renderer.tower.personPosition(w, c.pid) : null;
+    const pos = c && this.renderer.dist < 340 && this.renderer.mode === 'tower' && !this.renderer.flying ? this.renderer.tower.personPosition(w, c.pid) : null;
     if (!pos) { if (el.style.display !== 'none') el.style.display = 'none'; return; }
     pos.y += 1.3; // just above their head
     const s = this.renderer.worldToScreen(pos);
@@ -992,19 +1208,21 @@ export class Game {
   }
 
   openArticle(id: number) {
-    this.article = this.world.reviews.history.find((a) => a.id === id) ?? null;
+    this.article = this.site.reviews.history.find((a) => a.id === id) ?? null;
     this.emit('ui');
   }
 
   closeArticle() { this.article = null; this.emit('ui'); }
 
   // ───────────────────────── event cards ─────────────────────────
-  chooseEvent(i: number) { incidents.choose(this.world, i); this.emit('ui'); }
-  dismissEvent() { incidents.dismiss(this.world); this.peekEvent = false; this.emit('ui'); }
+  chooseEvent(i: number) { incidents.choose(this.site, i); this.emit('ui'); }
+  dismissEvent() { incidents.dismiss(this.site); this.peekEvent = false; this.emit('ui'); }
   /** Tuck the card away to look at the place it's about (still paused), or bring it back. */
   peek(on: boolean) {
-    const p = this.world.incidents.pending;
+    const p = this.site.incidents.pending;
     this.peekEvent = on && !!p;
+    // the card is about your first tower: go there to look
+    if (this.peekEvent && (this.world !== this.site || this.inSite)) this.enterTower(this.site.towerId, false);
     if (this.peekEvent && p?.focus) this.focusOn(p.focus.level, p.focus.x, p.subject);
     this.emit('ui');
   }

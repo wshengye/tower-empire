@@ -50,7 +50,7 @@ function fadeTexture() {
 export class LotFx {
   readonly group = new THREE.Group();
   private key = '';
-  private tintMat = new THREE.MeshBasicMaterial({ color: '#fff7e0', alphaMap: fadeTexture(), transparent: true, opacity: 0.12, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  private tintMat = new THREE.MeshBasicMaterial({ color: '#fff7e0', alphaMap: fadeTexture(), transparent: true, opacity: 0.12, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   private lineMat = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.6, metalness: 0, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   private postMat = new THREE.MeshStandardMaterial({ color: '#3f4650', roughness: 0.5, metalness: 0.5 });
   private capMat = new THREE.MeshStandardMaterial({ color: '#facc15', roughness: 0.4, metalness: 0.1, emissive: '#facc15', emissiveIntensity: 0.25 });
@@ -60,7 +60,8 @@ export class LotFx {
   }
 
   update(w: World) {
-    const left = w.plotCost('left'), right = w.plotCost('right');
+    // no board where the plot would run into another tower's land (the site plan)
+    const left = w.plotBlocked('left') ? null : w.plotCost('left'), right = w.plotBlocked('right') ? null : w.plotCost('right');
     const key = `${w.lot.x0}:${w.lot.x1}:${left}:${right}`;
     if (key === this.key) return;
     this.key = key;

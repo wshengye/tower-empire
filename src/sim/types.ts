@@ -76,6 +76,8 @@ export interface Room {
   x: number;
   w: number;
   tier: RentTier;
+  /** A Sky Link: the number of the tower on the site it goes to (data/site.ts). */
+  link?: number;
   status: RoomStatus;
   /** Satisfaction 0–100 (venues: business health). */
   sat: number;
@@ -512,6 +514,8 @@ export interface Notice {
   article?: number;
   /** false: the message log only, no pop-up (something else on screen already says it). */
   toast?: false;
+  /** Which tower on the site it's about (site plan; absent = the first). */
+  tower?: number;
 }
 
 /** The brand a tenant brings to a shop, café or restaurant (data/brands.ts), or your own when you run it. */

@@ -1,3 +1,4 @@
+import { SiteBar } from './SiteView';
 import { useEffect, useState } from 'preact/hooks';
 import { ROOMS } from '../data/rooms';
 import { TRANSPORT } from '../data/transport';
@@ -95,11 +96,13 @@ function PlacementTip() {
 /** What tapping a notice does: follow someone, open an article, or show a place. */
 function openNotice(n: Notice) {
   const g = game;
+  // a message from another tower on the site: go there first
+  if (n.tower !== undefined && (n.tower !== g.world.towerId || g.inSite) && (n.focus || n.follow !== undefined)) g.enterTower(n.tower, false);
   if (n.follow !== undefined && g.world.persons.has(n.follow)) { g.follow(n.follow); g.select({ kind: 'person', id: n.follow }); return; }
   if (n.article !== undefined) { g.openArticle(n.article); return; }
   if (n.focus) g.focusOn(n.focus.level, n.focus.x, n.roomId);
 }
-const tappable = (n: Notice) => !!n.focus || n.article !== undefined || (n.follow !== undefined && game.world.persons.has(n.follow));
+const tappable = (n: Notice) => !!n.focus || n.article !== undefined || (n.follow !== undefined && (n.tower !== undefined && n.tower !== game.world.towerId || game.world.persons.has(n.follow)));
 
 /** Pop-ups under the top bar. `sheetOpen`: a phone's bottom sheet is up, so the level-up card waits for it to close. */
 function Toasts({ sheetOpen }: { sheetOpen: boolean }) {
@@ -163,11 +166,30 @@ export function App() {
   // opening Rank ticks the coach's "See what ★2 needs" step
   useEffect(() => { if (panel === 'ranks') tutorial.seen(g.world, 'rank'); }, [panel]);
 
-  const btn = (id: PanelId | 'inspect' | 'demolish', icon: preact.JSX.Element, label: string, onClick: () => void, active: boolean) => (
+  const btn = (id: PanelId | 'inspect' | 'demolish' | 'site', icon: preact.JSX.Element, label: string, onClick: () => void, active: boolean) => (
     <button class={`tbtn ${active ? 'on' : ''}`} onClick={onClick} aria-pressed={active} title={label} data-coach={id === 'build' && panel === 'build' ? undefined : id ?? undefined}>
       {icon}<span>{label}</span>
     </button>
   );
+
+  // the site view: your towers and Add a tower, with the top bar and pop-ups (panels from the top bar still open)
+  if (g.inSite) {
+    return (
+      <div class="ui">
+        <TopBar onRanks={() => toggle('ranks')} onSeason={() => toggle('season')} />
+        {panel ? (
+          <section class={`side panel site-side ${panel}`} aria-label={TITLES[panel]}>
+            <div class="grab" aria-hidden="true" {...swipe} />
+            <div class="side-head"><h3>{TITLES[panel]}</h3><button class="x" onClick={() => setPanel(null)} aria-label="Close"><Icon.close /></button></div>
+            {panel === 'ranks' && <RanksPanel />}
+            {panel === 'season' && <SeasonPanel />}
+          </section>
+        ) : <SiteBar />}
+        <Toasts sheetOpen={false} />
+        <Modals />
+      </div>
+    );
+  }
 
   return (
     <div class="ui">
@@ -177,6 +199,7 @@ export function App() {
         {btn('build', <Icon.build />, 'Build', () => toggle('build'), panel === 'build' || tool === 'room' || tool === 'transport' || tool === 'floor')}
         {btn('demolish', <Icon.demolish />, 'Demolish', () => { g.setTool(tool === 'demolish' ? { kind: 'inspect' } : { kind: 'demolish' }); setPanel(null); }, tool === 'demolish')}
         {btn('overlays', <Icon.layers />, 'Views', () => toggle('overlays'), panel === 'overlays' || g.overlay !== 'none')}
+        {btn('site', <Icon.site />, 'Site', () => { setPanel(null); g.flyToSite(); }, false)}
         {!mobile && btn('finance', <Icon.chart />, 'Finances', () => toggle('finance'), panel === 'finance')}
         {!mobile && btn('cleaning', <Icon.clean />, 'Cleaning', () => toggle('cleaning'), panel === 'cleaning')}
         {!mobile && btn('ranks', <Icon.star />, 'Rank', () => toggle('ranks'), panel === 'ranks')}

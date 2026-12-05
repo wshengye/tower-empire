@@ -270,6 +270,20 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 .toolbanner.touch .tb-row { display: flex; align-items: center; gap: 8px; }
 .toolbanner.touch .tb-text { flex: 1; font-size: 14px; }
 .toolbanner.touch .tb-hint { flex: 1; font-size: 13px; }
+/* the site view (data/site.ts): your towers on the right; placing a new tower: the banner at the bottom */
+.sitebar { position: fixed; right: 10px; top: 82px; width: 300px; max-height: calc(100vh - 100px); display: flex; flex-direction: column; overflow: hidden; }
+.sitebar .side-head button.icon { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; }
+.sitebar .side-head button.icon svg { width: 18px; height: 18px; }
+.site-towers { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.site-tower { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 12px; }
+.site-tower span { font-size: 12px; color: var(--text-2); }
+.site-tower.on { border-color: rgba(108, 200, 255, 0.55); }
+button.wide { width: 100%; margin-top: 4px; padding: 10px 12px; }
+.site-side { left: 10px; }
+.site-place .tb-row button { display: flex; align-items: center; gap: 6px; }
+.site-place .tb-row button svg { width: 16px; height: 16px; }
+.site-place .tb-row button.grow { flex: 1; justify-content: center; }
+.site-place .tb-text.neg { color: #fca5a5; }
 .toolbanner.touch .confirm button { width: 44px; height: 44px; }
 .toolbanner.touch .tb-row > button.ghost { border-radius: 20px; min-height: 36px; padding: 6px 12px; }
 .grab { display: none; }
@@ -540,3 +554,13 @@ details summary { cursor: pointer; color: var(--accent); margin: 6px 0; }
 .guide-list { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 4px; }
 .guide-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; }
 .guide-list .link { text-align: left; }
+@media (max-width: 760px) {
+  .sitebar { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 40vh; border-radius: 18px 18px 0 0; padding-bottom: var(--safe-b); }
+  .sitebar .side-head { padding: 8px 12px 4px; }
+  .sitebar .panel-body { padding: 6px 12px 10px; }
+  .sitebar .panel-body > p.muted:not(.why) { display: none; }
+  .site-towers { flex-direction: row; overflow-x: auto; margin-bottom: 6px; }
+  .site-tower { flex: 0 0 auto; min-width: 128px; padding: 7px 10px; }
+  .site-side { left: 0; bottom: 0; }
+  .site-place { bottom: calc(10px + var(--safe-b)); }
+}

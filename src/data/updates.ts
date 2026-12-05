@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 34,
+    date: '5 Dec 2026',
+    title: 'Your site: more than one tower',
+    items: [
+      'New Site button: the camera flies out to your whole site in 3D, with a lawn and park trees between towers and the city all round. Tap a tower to fly back in and build it side-on, as before.',
+      'Add a tower from the site view (Tower 2 at ★3, then ★4 and ★5, up to 4 towers): drag its outline anywhere on the lawn, turn it a quarter at a time, and buy the land.',
+      'Your towers share one bank balance, star rating and level. Stars count every tower: people are added up, and a room the checklist asks for can be in any of them. Each tower keeps its own tenants, reputation and Finances.',
+      'Sky Link (★3): a room that joins a tower to another one. Nobody walks across, but the other tower\'s shops, cafés, gyms and green space count as in reach, with the crossing time added (further apart counts for less). Tap it to pick which tower it goes to.',
+    ],
+  },
+  {
     id: 33,
     date: '5 Dec 2026',
     title: 'Build over your terraces, and more land',
