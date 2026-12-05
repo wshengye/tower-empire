@@ -176,18 +176,23 @@ export function BuildMenu({ onPicked }: { onPicked: () => void }) {
   return (
     <div class="build-menu">
       <div class="tabs" role="tablist">
-        {TABS.map((x) => <button role="tab" class={tab === x.id ? 'on' : ''} data-coach={tab === x.id ? undefined : `tab:${x.id}`} onClick={() => setTab(x.id)}>{x.label}</button>)}
+        {TABS.map((x) => <button role="tab" aria-selected={tab === x.id} class={tab === x.id ? 'on' : ''} data-coach={tab === x.id ? undefined : `tab:${x.id}`} onClick={() => setTab(x.id)}>{x.label}</button>)}
       </div>
-      <div class="cards">{cards}</div>
-      <label class="switch-row">
-        <input type="checkbox" role="switch" checked={g.openOnBuild} onChange={(e) => g.setOpenOnBuild((e.currentTarget as HTMLInputElement).checked)} />
-        <span class="switch" aria-hidden="true" />
-        <span>New rooms open for rent straight away</span>
-      </label>
-      <div class="hint">
-        {tab === 'transport' ? 'Lifts: drag up or down to set the floors served. Stairs link a floor to the one above.' :
-          tab === 'core' ? 'Drag along the ground floor to paint a lobby. Tap a floor or lobby later to stretch it from its ends.' :
-            'Click to place. Any missing floor is built for you (shown in blue). Rooms need a route from the lobby.'}
+      {/* the switch and the how-to sit at the end of the list and scroll with it, so the cards get the room */}
+      <div class="cards">
+        {cards}
+        <div class="cards-foot">
+          <label class="switch-row">
+            <input type="checkbox" role="switch" checked={g.openOnBuild} onChange={(e) => g.setOpenOnBuild((e.currentTarget as HTMLInputElement).checked)} />
+            <span class="switch" aria-hidden="true" />
+            <span>New rooms open for rent straight away</span>
+          </label>
+          <div class="hint">
+            {tab === 'transport' ? 'Lifts: drag up or down to set the floors served. Stairs link a floor to the one above.' :
+              tab === 'core' ? 'Drag along the ground floor to paint a lobby. Tap a floor or lobby later to stretch it from its ends.' :
+                'Click to place. Any missing floor is built for you (shown in blue). Rooms need a route from the lobby.'}
+          </div>
+        </div>
       </div>
     </div>
   );

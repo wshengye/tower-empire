@@ -28,7 +28,8 @@ The game is original and set in the vertical tower-sim genre. It shares genre me
 - **2.5D cutaway:** the tower is seen from the front with the front wall removed. Rooms are real 3D models, viewed with a narrow-angle camera and a slight tilt for depth.
 - **Level of detail (LOD):** zoomed far out, the tower shows its glass curtain wall with lit windows. Zoomed in, it opens into the interior cutaway with people.
 - **Desktop:** drag (right or middle button) or WASD to pan, scroll wheel to zoom, left click to select or build, Esc to cancel, Space to pause, 1–4 to change speed.
-- **Phone:** one finger pans, pinch zooms, tap selects. In build mode, tap to place a ghost preview, drag to adjust, then tap ✓ to confirm. Menus are bottom sheets.
+- **Phone:** one finger pans, pinch zooms, tap selects. In build mode, tap to place a ghost preview, drag to adjust, then tap ✓ to confirm. Held upright, tools sit in a bottom bar and menus are bottom sheets; held sideways, the side rail returns with a slim one-line top bar and panels open full height beside it.
+- **Fitting the screen (5 Dec 2026):** the tool rail keeps Inspect, Build, Demolish, Views, Site and Menu/More; Finances, Cleaning, Rank, Press, Pets, Advisor and Undo take the space left under the top bar in that order, and the rest move into a grid at the top of More (hooks.ts useRailSlots measures the real rail; rail buttons shrink on shorter screens). Build categories are wrapping chips, all visible. Panels start under the top bar wherever it ends.
 - **Site view (data/site.ts):** the Site button flies out to a 3D view of every tower on your site; tap a tower to fly back into its side-on view. Drag pans, scroll or pinch zooms, Q / E turn the view.
 
 ## 5. World rules

@@ -21,7 +21,7 @@ import { PetsPanel } from './PetsView';
 import * as pets from '../sim/pets';
 import * as tutorial from '../sim/tutorial';
 import { Icon } from './Icons';
-import { isMobile, useGame, useSwipeDown } from './hooks';
+import { isCramped, isMobile, PHONE_QUERY, useGame, useMedia, useRailSlots, useSwipeDown } from './hooks';
 
 type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'season' | 'press' | 'pets' | 'menu' | 'feed' | null;
 
@@ -154,13 +154,34 @@ function Feed() {
 export function App() {
   const g = useGame(['tool', 'select', 'world', 'ui']);
   const [panel, setPanel] = useState<PanelId>(null);
-  const mobile = isMobile();
-  const toggle = (p: PanelId) => setPanel(panel === p ? null : p);
+  const mobile = useMedia(PHONE_QUERY);
+  const toggle = (p: PanelId) => {
+    const next = panel === p ? null : p;
+    if (next && g.selection && isCramped()) g.select(null);
+    setPanel(next);
+  };
   const tool = g.tool.kind;
   const closeOnMobile = () => { if (mobile) setPanel(null); };
   const swipe = useSwipeDown(() => setPanel(null));
 
-  useEffect(() => { if (g.selection && mobile) setPanel(null); }, [g.selection]);
+  // the optional tools, in the order they claim rail space; whatever doesn't fit under the top bar goes into More
+  type Extra = { id: Exclude<PanelId, null> | 'undo'; icon: preact.JSX.Element; label: string };
+  const extras: Extra[] = [
+    { id: 'finance', icon: <Icon.chart />, label: 'Finances' },
+    { id: 'cleaning', icon: <Icon.clean />, label: 'Cleaning' },
+    { id: 'ranks', icon: <Icon.star />, label: 'Rank' },
+    { id: 'press', icon: <Icon.news />, label: 'Press' },
+    ...(pets.isOpen(g.world) ? [{ id: 'pets', icon: <Icon.paw />, label: 'Pets' } as Extra] : []),
+    { id: 'feed', icon: <Icon.bell />, label: 'Advisor' },
+    { id: 'undo', icon: <Icon.undo />, label: 'Undo' },
+  ];
+  const slots = useRailSlots(mobile, extras.length);
+  const onRail = extras.slice(0, slots);
+  // phones held upright keep Season in More too (the top bar has no room to spell it out)
+  const inMore = [...extras.slice(slots), ...(mobile ? [{ id: 'season', icon: <Icon.season />, label: 'Season' } as Extra] : [])];
+  const menuLabel = inMore.length ? 'More' : 'Menu';
+
+  useEffect(() => { if (g.selection && isCramped()) setPanel(null); }, [g.selection]);
   // panels opened from outside the toolbar (the coach's "Show me")
   useEffect(() => { if (g.panelReq) { setPanel(g.panelReq); g.panelReq = null; } });
   // opening Rank ticks the coach's "See what ★2 needs" step
@@ -200,14 +221,9 @@ export function App() {
         {btn('demolish', <Icon.demolish />, 'Demolish', () => { g.setTool(tool === 'demolish' ? { kind: 'inspect' } : { kind: 'demolish' }); setPanel(null); }, tool === 'demolish')}
         {btn('overlays', <Icon.layers />, 'Views', () => toggle('overlays'), panel === 'overlays' || g.overlay !== 'none')}
         {btn('site', <Icon.site />, 'Site', () => { setPanel(null); g.flyToSite(); }, false)}
-        {!mobile && btn('finance', <Icon.chart />, 'Finances', () => toggle('finance'), panel === 'finance')}
-        {!mobile && btn('cleaning', <Icon.clean />, 'Cleaning', () => toggle('cleaning'), panel === 'cleaning')}
-        {!mobile && btn('ranks', <Icon.star />, 'Rank', () => toggle('ranks'), panel === 'ranks')}
-        {!mobile && btn('press', <Icon.news />, 'Press', () => toggle('press'), panel === 'press')}
-        {!mobile && pets.isOpen(g.world) && btn('pets', <Icon.paw />, 'Pets', () => toggle('pets'), panel === 'pets')}
-        {!mobile && btn('feed', <Icon.bell />, 'Advisor', () => toggle('feed'), panel === 'feed')}
-        {btn('menu', <Icon.menu />, mobile ? 'More' : 'Menu', () => toggle('menu'), panel === 'menu')}
-        {!mobile && (
+        {onRail.map((x) => x.id !== 'undo' && btn(x.id, x.icon, x.label, () => toggle(x.id as PanelId), panel === x.id))}
+        {btn('menu', <Icon.menu />, menuLabel, () => toggle('menu'), panel === 'menu' || inMore.some((x) => x.id === panel))}
+        {onRail.some((x) => x.id === 'undo') && (
           <button class="tbtn undo" onClick={() => g.undo()} title="Undo last build (Ctrl+Z)" disabled={!g.world.lastUndo}><Icon.undo /><span>Undo</span></button>
         )}
       </nav>
@@ -215,20 +231,17 @@ export function App() {
         <section class={`side panel ${panel}`} aria-label={TITLES[panel]}>
           <div class="grab" aria-hidden="true" {...swipe} />
           <div class="side-head">
-            <h3>{TITLES[panel]}</h3>
-            {mobile && panel === 'menu' && (
-              <div class="mini-tabs">
-                <button data-coach="mini:finance" onClick={() => setPanel('finance')}>Finances</button>
-                <button data-coach="mini:cleaning" onClick={() => setPanel('cleaning')}>Cleaning</button>
-                <button onClick={() => setPanel('ranks')}>Rank</button>
-                <button onClick={() => setPanel('season')}>Season</button>
-                <button onClick={() => setPanel('press')}>Press</button>
-                {pets.isOpen(g.world) && <button data-coach="mini:pets" onClick={() => setPanel('pets')}>Pets</button>}
-                <button onClick={() => setPanel('feed')}>Advisor</button>
-              </div>
-            )}
+            <h3>{panel === 'menu' ? menuLabel : TITLES[panel]}</h3>
             <button class="x" onClick={() => setPanel(null)} aria-label="Close"><Icon.close /></button>
           </div>
+          {/* the tools that didn't fit on the rail (or the bottom bar), as a grid at the top of More */}
+          {panel === 'menu' && inMore.length > 0 && (
+            <div class="more-tools" role="group" aria-label="More tools">
+              {inMore.map((x) => x.id === 'undo'
+                ? <button class="mtool" onClick={() => g.undo()} disabled={!g.world.lastUndo} title="Undo last build (Ctrl+Z)">{x.icon}<span>{x.label}</span></button>
+                : <button class="mtool" data-coach={`mini:${x.id}`} onClick={() => setPanel(x.id as PanelId)}>{x.icon}<span>{x.label}</span></button>)}
+            </div>
+          )}
           {panel === 'build' && <BuildMenu onPicked={closeOnMobile} />}
           {panel === 'overlays' && <OverlayPanel onPicked={closeOnMobile} />}
           {panel === 'finance' && <FinancePanel />}

@@ -62,12 +62,12 @@ export function TopBar({ onRanks, onSeason }: { onRanks: () => void; onSeason: (
         <span class="label">Population</span>
         <span class="value">{w.population.toLocaleString()}</span>
       </div>
-      <div class="tb-stat" title={`Visitors in the tower right now (${w.ledger.visitors.toLocaleString()} so far today). Finance has the detail.`}>
+      <div class="tb-stat tb-vis" title={`Visitors in the tower right now (${w.ledger.visitors.toLocaleString()} so far today). Finance has the detail.`}>
         <span class="label">Visitors</span>
         <span class="value">{visitors.inTowerNow(w).toLocaleString()}</span>
         <span class="delta">{w.ledger.visitors.toLocaleString()} today</span>
       </div>
-      <div class="tb-stat hide-sm">
+      <div class="tb-stat tb-rep hide-sm">
         <span class="label">Reputation</span>
         <span class="value">{Math.round(w.reputation)}</span>
       </div>

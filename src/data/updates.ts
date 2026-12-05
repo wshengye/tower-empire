@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 35,
+    date: '5 Dec 2026',
+    title: 'Everything fits on your screen',
+    items: [
+      'Build menu: every category now shows at once as small chips, two or three rows of them, so none are cut off. The "open for rent" switch and the how-to tip scroll with the list, so you see more rooms.',
+      'The tool rail never runs off the bottom of the screen. Inspect, Build, Demolish, Views and Site always show; Finances, Cleaning, Rank, Press, Pets, Advisor and Undo fill whatever room is left, and the rest wait under More. Ctrl+Z still undoes.',
+      'Phones held sideways get the side rail and a slim one-line top bar, with panels opening full height beside the rail. Held upright, nothing changes.',
+      'Panels, the inspector and the site panel now start just under the top bar on every screen, and on narrow screens opening a panel closes the inspector instead of covering it.',
+    ],
+  },
+  {
     id: 34,
     date: '5 Dec 2026',
     title: 'Your site: more than one tower',

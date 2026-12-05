@@ -20,6 +20,7 @@ export const Icon = {
   clean: () => <svg viewBox="0 0 24 24" {...P}><path d="M14 3l-4 9M7 12h8l2 9H5zM9 16v5M13 16v5" /></svg>,
   news: () => <svg viewBox="0 0 24 24" {...P}><path d="M4 5h13v14H6a2 2 0 01-2-2zM17 9h3v8a2 2 0 01-2 2M7 9h7M7 12h7M7 15h4" /></svg>,
   paw: () => <svg viewBox="0 0 24 24" {...P}><ellipse cx="12" cy="16" rx="4.2" ry="3.4" /><circle cx="6" cy="10.5" r="1.8" /><circle cx="9.6" cy="6.6" r="1.8" /><circle cx="14.4" cy="6.6" r="1.8" /><circle cx="18" cy="10.5" r="1.8" /></svg>,
+  season: () => <svg viewBox="0 0 24 24" {...P}><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>,
   site: () => <svg viewBox="0 0 24 24" {...P}><path d="M2 20h20M4 20V9h5v11M15 20V4h5v16M9 13h6" /></svg>,
   turnL: () => <svg viewBox="0 0 24 24" {...P}><path d="M4 4v6h6M4.5 10A8 8 0 1112 20" /></svg>,
   turnR: () => <svg viewBox="0 0 24 24" {...P}><path d="M20 4v6h-6M19.5 10A8 8 0 1012 20" /></svg>,

@@ -370,8 +370,8 @@ export class Game {
     const across = Math.tan(THREE.MathUtils.degToRad(r.camera.fov / 2)) * Math.min(1.6, r.camera.aspect);
     r.siteCam.dist = Math.max(330, Math.min(900, (spread * 1.2) / across));
     r.clampSite(this.site);
-    // on a wide screen the site panel is on the right: centre the towers in the space left of it
-    if (r.viewSize.w > 760) r.panSite(-160, 0, this.site);
+    // the site panel is on the right except on phones held upright (styles.css): centre the towers in the space left of it
+    if (!matchMedia('(max-width: 760px) and (orientation: portrait)').matches) r.panSite(-160, 0, this.site);
     r.flyTo(this.site, 'site');
     this.emit('world');
   }
