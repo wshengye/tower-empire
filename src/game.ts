@@ -1025,7 +1025,10 @@ export class Game {
     if (!p.check.ok) return p.check.reason ?? 'Cannot build here';
     // floor the game builds for you (missing floors underneath, gaps) is in the price; say so
     const fc = p.check.floorCost ?? 0;
-    const floors = fc > 0 ? ` (incl. $${Math.round(fc).toLocaleString()} of floor)` : '';
+    // floor held up over an outdoor room's open air (data/clearance.ts) costs more: say how it's held
+    const sp = p.check.floors?.span;
+    const held = sp ? (sp.bridge && !sp.heavy ? 'resting on the towers either side' : 'on a heavy truss and columns') : '';
+    const floors = fc > 0 ? ` (incl. $${Math.round(fc).toLocaleString()} of floor${sp ? `, ${held} over the ${ROOMS[sp.over].name}` : ''})` : '';
     if (p.resize) {
       if (p.resize.removed) return `Trim ${p.resize.removed} tile${p.resize.removed > 1 ? 's' : ''} · refund $${Math.round(-p.check.cost).toLocaleString()}`;
       return `Extend ${p.resize.added} tile${p.resize.added > 1 ? 's' : ''} · $${Math.round(p.check.cost).toLocaleString()}`;

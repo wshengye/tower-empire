@@ -26,6 +26,8 @@ import * as cleaning from '../sim/cleaning';
 import { RoomFx, isAsleepHour, roomMood, type RoomMood } from './roomfx';
 import { BuildFx } from './buildfx';
 import { CoachFx } from './coachfx';
+import { LotFx } from './lotfx';
+import { CLEARANCE } from '../data/clearance';
 import { CrisisFx } from './crisisfx';
 import * as emergencies from '../sim/emergencies';
 import * as utilities from '../sim/utilities';
@@ -162,6 +164,7 @@ export class TowerView {
   private build: BuildFx;
   /** The tutorial coach's outline, and the grand opening's ribbon and confetti. */
   readonly coach: CoachFx;
+  private lotFx: LotFx;
   private crisis: CrisisFx;
   /** Where people inside rooms were drawn this frame (for picking and follow-cam). */
   private roomPos = new Map<number, THREE.Vector3>();
@@ -175,6 +178,8 @@ export class TowerView {
   private slabMat = new THREE.MeshStandardMaterial({ color: '#3d434b', roughness: 0.45, metalness: 0.25 });
   private wallMat = new THREE.MeshStandardMaterial({ color: '#b9b6b0', roughness: 0.9, metalness: 0 });
   private cladMat = new THREE.MeshStandardMaterial({ color: '#262b33', roughness: 0.35, metalness: 0.7 });
+  /** Trusses and columns holding floor up over an outdoor room's open air (data/clearance.ts). */
+  private steelMat = new THREE.MeshStandardMaterial({ color: '#56606c', roughness: 0.4, metalness: 0.6 });
   private trimMat: THREE.MeshStandardMaterial;
 
   constructor(parent: THREE.Object3D) {
@@ -184,6 +189,7 @@ export class TowerView {
     this.dirt = new DirtFx(this.group);
     this.build = new BuildFx(this.group);
     this.coach = new CoachFx(this.group);
+    this.lotFx = new LotFx(this.group);
     this.crisis = new CrisisFx(this.group);
     this.trimMat = new THREE.MeshStandardMaterial({ color: '#0d1b24', emissive: '#6fb9d8', emissiveIntensity: 0.4, roughness: 0.3 });
     patchEmissive(this.trimMat);
@@ -428,6 +434,41 @@ export class TowerView {
         }
       }
     }
+    // floor held up over an outdoor room's open air (data/clearance.ts): a steel truss under it, front and
+    // back; on heavy support, thick columns from its outer end (and every few tiles) down to the floor below.
+    // Resting on two buildings needs no columns: the towers either side carry the truss.
+    const steel: THREE.BufferGeometry[] = [];
+    const TRUSS_H = 1.1, BAR = 0.14;
+    for (const l of levels) {
+      for (const sp of w.spans(l)) {
+        const top = l * F - SLAB, bot = top - TRUSS_H, xa = sp.a * T, xb = sp.b * T;
+        for (const z of [WK - 0.2, -D + 0.2]) {
+          steel.push(box(xa, xb, top - 0.16, top, z - 0.12, z + 0.12), box(xa, xb, bot, bot + 0.2, z - 0.12, z + 0.12));
+          for (let x = sp.a; x <= sp.b; x++) steel.push(box(x * T - BAR / 2, x * T + BAR / 2, bot, top, z - 0.09, z + 0.09));
+          const len = Math.hypot(T, TRUSS_H), ang = Math.atan2(TRUSS_H, T);
+          for (let x = sp.a; x < sp.b; x++) {
+            const g = new THREE.BoxGeometry(len, BAR, BAR);
+            g.rotateZ((x - sp.a) % 2 ? -ang : ang);
+            g.translate((x + 0.5) * T, (top + bot) / 2, z);
+            steel.push(g);
+          }
+        }
+        if (sp.kind !== 'heavy') continue;
+        const leftHeld = w.hasSlab(l - 1, sp.a - 1), rightHeld = w.hasSlab(l - 1, sp.b);
+        const cols = new Set<number>(); // tile positions (centre of the column)
+        const ends = new Set<number>(); // the outer ends: columns front and back there, the rest at the back only (so the room stays in view)
+        const E = CLEARANCE.COLUMN_EVERY;
+        if (!rightHeld) { ends.add(sp.b - 0.25); for (let c = sp.b - 0.25; c > sp.a + (leftHeld ? 1 : 0); c -= E) cols.add(c); }
+        if (!leftHeld) { ends.add(sp.a + 0.25); for (let c = sp.a + 0.25; c < sp.b - (rightHeld ? 1 : 0); c += E) cols.add(c); }
+        for (const c of cols) {
+          // down to the first floor under it (the outdoor room's), or the ground
+          const tx = Math.min(sp.b - 1, Math.max(sp.a, Math.floor(c)));
+          let foot = 0;
+          for (let m = l - 1; m >= 0; m--) if (w.hasSlab(m, tx)) { foot = m * F; break; }
+          for (const z of ends.has(c) ? [WK - 0.55, -D + 0.55] : [-D + 0.55]) steel.push(box(c * T - 0.35, c * T + 0.35, foot, bot, z - 0.35, z + 0.35));
+        }
+      }
+    }
     const add = (geos: THREE.BufferGeometry[], mat: THREE.Material, shadow = false) => {
       if (!geos.length) return;
       const m = new THREE.Mesh(mergeGeometries(geos, false)!, mat);
@@ -436,6 +477,7 @@ export class TowerView {
       geos.forEach((g) => g.dispose());
     };
     add(slabs, this.slabMat, true);
+    add(steel, this.steelMat, true);
     add(walls, this.wallMat, true);
     add(clad, this.cladMat);
     add(trims, this.trimMat);
@@ -614,6 +656,7 @@ export class TowerView {
     this.fx.update(dt, this.personAnim.getElapsed(), view.dist < 200);
     this.crisis.update(w, this.personAnim.getElapsed(), view.dist);
     this.build.updateGuide(w, this.buildMode);
+    this.lotFx.update(w);
     this.coach.update(dt, this.personAnim.getElapsed());
     const ss = this.selectedStrip !== null ? (this.stripPreview ?? w.strips.get(this.selectedStrip)) : undefined;
     this.build.setHandles(ss ? this.selectedStrip : null, ss?.x0, ss?.x1);

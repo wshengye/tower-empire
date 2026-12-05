@@ -7,7 +7,7 @@
  *    floor, ▲ ▼ for a lift), dragged to stretch it before building
  */
 import * as THREE from 'three';
-import { BALANCE, LAND } from '../data/balance';
+import { BALANCE } from '../data/balance';
 import type { World } from '../sim/world';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, SLAB = BALANCE.SLAB_M, WK = BALANCE.WALKWAY_M;
@@ -50,7 +50,6 @@ export class BuildFx {
   private guide = new THREE.Group();
   private guideKey = '';
   private labels = new Map<number, THREE.SpriteMaterial>();
-  private saleMat?: THREE.SpriteMaterial;
   private lineMat = new THREE.LineDashedMaterial({ color: GUIDE, dashSize: 0.9, gapSize: 0.6, transparent: true, opacity: 0.85, depthTest: false });
   private tickMat = new THREE.LineBasicMaterial({ color: GUIDE, transparent: true, opacity: 0.45, depthTest: false });
   private fillMat = new THREE.MeshBasicMaterial({ color: GUIDE, transparent: true, opacity: 0.07, depthTest: false, depthWrite: false });
@@ -139,16 +138,7 @@ export class BuildFx {
     // the edges of your land, and the plots next door you could buy (Build → Land)
     const top = (Math.max(w.floorsAbove, 3) + 2) * F;
     for (const x of [w.lot.x0 * T, w.lot.x1 * T]) dashed.push(x, 0, z, x, top, z);
-    for (const side of ['left', 'right'] as const) {
-      if (w.plotCost(side) === null) continue;
-      this.saleMat ??= new THREE.SpriteMaterial({ map: labelTexture('For sale', 256), depthTest: false, toneMapped: false });
-      const s = new THREE.Sprite(this.saleMat);
-      const plotW = LAND.PLOT_TILES * T;
-      s.position.set(side === 'left' ? w.lot.x0 * T - plotW / 2 : w.lot.x1 * T + plotW / 2, 2.2, z);
-      s.scale.set(6.4, 1.6, 1);
-      s.renderOrder = 8;
-      this.guide.add(s);
-    }
+    // (the plots next door carry a "For sale" board all the time: render/lotfx.ts)
     if (dashed.length) {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(dashed, 3));

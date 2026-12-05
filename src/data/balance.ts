@@ -215,7 +215,8 @@ export const VISITOR_DAYS = {
  */
 export const LAND = {
   PLOT_TILES: 10,
-  MAX_PLOTS: 4,
+  /** Plots for sale on each side (10 = up to 200 m more on each side: 560 m of land in all). */
+  MAX_PLOTS: 10,
   FIRST_PLOT_COST: 40_000,
   PLOT_COST_GROWTH: 1.35,
 };

@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 33,
+    date: '5 Dec 2026',
+    title: 'Build over your terraces, and more land',
+    items: [
+      'Outdoor rooms no longer block the sky forever. Keep the 3 floors above a terrace, pool, park or playground empty, and you can build over it from the 4th floor up.',
+      'A floor that reaches out over one stands on a heavy steel truss and columns. Between twin towers it can rest on both towers instead. Either way that stretch of floor costs more to build.',
+      'The Drone Port and the Sky Pavilion still need open sky all the way up.',
+      'Your land now shows all the time: a soft line at each edge, and a "For sale" board with the price on the plot next door. There are 10 plots for sale on each side now (up to 560 m of land).',
+    ],
+  },
+  {
     id: 32,
     date: '4 Dec 2026',
     title: 'The tutorial coach and your grand opening',

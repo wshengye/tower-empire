@@ -7,6 +7,8 @@
  * What businesses sell, and their staff, are in business.ts.
  */
 
+import { CLEARANCE } from './clearance';
+
 export type RoomKind =
   | 'lobby'
   | 'skyLobby'
@@ -117,7 +119,7 @@ export type FloorRule =
   | 'lobbyLevel' // the ground floor or a sky lobby floor (15, 30, 45 …)
   | 'basement' // B1 and below
   | 'street' // the ground floor or a basement (the rubbish truck has to reach it)
-  | 'roof' // floor 1 and up, with open sky above: nothing may be built over it (a landing pad, a terrace)
+  | 'roof' // floor 1 and up, with open sky above (a terrace; floors can go higher up, data/clearance.ts)
   | 'plaza' // the street plaza: the ground floor beside the tower, with open sky above (from ★1)
   | 'open' // either of the two above: the street plaza or any roof (a Dog Run)
   | 'bridge'; // only across the open air between twin towers (data/twin.ts)
@@ -660,10 +662,10 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
   },
   // Milestone 8: outdoors. Open to the sky, so the season and the weather matter (OUTDOOR in data/seasons.ts):
   // busier in summer, quieter in winter, shut in storms. The plaza is the ground floor beside the tower;
-  // terraces and rooftop rooms go on any roof or setback. Nothing can be built above them.
+  // terraces and rooftop rooms go on any roof or setback. The 3 floors above them stay empty (data/clearance.ts).
   pocketPark: {
     kind: 'pocketPark', name: 'Pocket Park', group: 'Outdoors', outdoor: true,
-    blurb: 'A patch of lawn, trees and benches on the street beside your tower, free to all. Homes and offices nearby count it as green space, and passers-by stop in. Ground floor, out in the open: nothing can be built above it. You pay for the gardener.',
+    blurb: 'A patch of lawn, trees and benches on the street beside your tower, free to all. Homes and offices nearby count it as green space, and passers-by stop in. Ground floor, out in the open: the 3 floors above it stay empty, but you can build over it higher up. You pay for the gardener.',
     category: 'leisure', asset: 'pocket_park', tiles: 6, unlockStar: 1, floorRule: 'plaza',
     cost: 2_500, upkeep: 10, rent: 0, capacity: 14, hours: [6, 22], stayMinutes: 20,
     noise: 1, noiseSensitivity: 0, draw: 0.6, color: '#7cc576',
@@ -677,28 +679,28 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
   },
   terraceCafe: {
     kind: 'terraceCafe', name: 'Terrace Café', group: 'Outdoors', outdoor: true,
-    blurb: 'Bistro tables under parasols on a roof terrace, with a coffee cart. Lovely in summer, quiet in winter, and empty in the rain. Build it on any roof or setback: it needs open sky, so nothing can go above it. Draws more visitors the higher it is.',
+    blurb: 'Bistro tables under parasols on a roof terrace, with a coffee cart. Lovely in summer, quiet in winter, and empty in the rain. Build it on any roof or setback: it needs open sky, so the 3 floors above it stay empty. Draws more visitors the higher it is.',
     category: 'food', asset: 'terrace_cafe', tiles: 6, unlockStar: 2, floorRule: 'roof',
     cost: 4_500, upkeep: 4, rent: 55, rentPerCustomer: 1.1, capacity: 12, hours: [8, 21], stayMinutes: 40,
     targetCustomers: 35, noise: 8, noiseSensitivity: 0, draw: 1.4, drawPerFloor: 0.04, color: '#d98b5f',
   },
   terraceGarden: {
     kind: 'terraceGarden', name: 'Terrace Garden', group: 'Outdoors', outdoor: true,
-    blurb: 'Raised planters, a pergola and sun loungers on a roof terrace, free to all. Homes and offices that can reach it count it as green space. Needs open sky: build it on a roof or setback. You pay for the gardener.',
+    blurb: 'Raised planters, a pergola and sun loungers on a roof terrace, free to all. Homes and offices that can reach it count it as green space. Needs open sky (the 3 floors above it stay empty): build it on a roof or setback. You pay for the gardener.',
     category: 'leisure', asset: 'terrace_garden', tiles: 6, unlockStar: 2, floorRule: 'roof',
     cost: 5_000, upkeep: 16, rent: 0, capacity: 12, hours: [7, 21], stayMinutes: 25,
     noise: 1, noiseSensitivity: 0, draw: 0.8, drawPerFloor: 0.03, color: '#5fae6b',
   },
   rooftopPool: {
     kind: 'rooftopPool', name: 'Rooftop Pool', group: 'Outdoors', outdoor: true,
-    blurb: 'A pool with a view, sun loungers and a cabana bar. Packed in summer (even more in a heatwave), and closed all winter. Counts as a gym for the tower. Needs open sky: build it on a roof. Draws more visitors the higher it is.',
+    blurb: 'A pool with a view, sun loungers and a cabana bar. Packed in summer (even more in a heatwave), and closed all winter. Counts as a gym for the tower. Needs open sky (the 3 floors above it stay empty): build it on a roof. Draws more visitors the higher it is.',
     category: 'leisure', asset: 'rooftop_pool', tiles: 14, unlockStar: 3, floorRule: 'roof',
     cost: 22_000, upkeep: 20, rent: 170, rentPerCustomer: 1.4, capacity: 28, hours: [8, 21], stayMinutes: 75,
     targetCustomers: 70, noise: 10, noiseSensitivity: 0, draw: 3.5, drawPerFloor: 0.04, color: '#4cc3e0',
   },
   openAirCinema: {
     kind: 'openAirCinema', name: 'Open-Air Cinema', group: 'Outdoors', outdoor: true,
-    blurb: 'A big screen, deck chairs and string lights on the roof: one film every evening. A summer favourite; rain or snow cancels the show. Needs open sky: build it on a roof.',
+    blurb: 'A big screen, deck chairs and string lights on the roof: one film every evening. A summer favourite; rain or snow cancels the show. Needs open sky (the 3 floors above it stay empty): build it on a roof.',
     category: 'leisure', asset: 'open_air_cinema', tiles: 16, unlockStar: 3, floorRule: 'roof',
     cost: 16_000, upkeep: 12, rent: 150, rentPerCustomer: 0.9, capacity: 36, hours: [19, 24], stayMinutes: 120,
     targetCustomers: 80, noise: 12, noiseSensitivity: 0, draw: 3, drawPerFloor: 0.03, color: '#6a5acd',
@@ -793,8 +795,13 @@ export const isHotelRoom = (k: RoomKind) => k === 'hotelStandard' || k === 'hote
 export const isFunctionRoom = (k: RoomKind) => k === 'conferenceRoom' || k === 'ballroom' || k === 'expoHall' || k === 'skyArena';
 /** The big event venues (Milestone 4): one of them is needed for ★5. */
 export const isEventVenue = (k: RoomKind) => k === 'expoHall' || k === 'skyArena';
-/** Needs open sky: nothing may be built above it (a landing pad, the glass crown, terraces, the plaza). */
+/** Needs open sky above it (a landing pad, the glass crown, terraces, the plaza): see skyClearance. */
 export const needsSky = (k: RoomKind) => ROOMS[k].floorRule === 'roof' || ROOMS[k].floorRule === 'plaza' || ROOMS[k].floorRule === 'open';
+/**
+ * Empty floors a room needs above it (data/clearance.ts): 0 for indoor rooms, CLEARANCE.FLOORS for
+ * outdoor rooms (floors can be built higher up), Infinity for the Drone Port and Sky Pavilion.
+ */
+export const skyClearance = (k: RoomKind): number => (!needsSky(k) ? 0 : CLEARANCE.FULL_SKY.includes(k) ? Infinity : CLEARANCE.FLOORS);
 /** Open to the weather (terraces, the plaza, rooftop rooms). */
 export const isOutdoor = (k: RoomKind) => !!ROOMS[k].outdoor;
 /** Free green space the tower runs itself (Sky Garden, Pocket Park, Terrace Garden). */

@@ -1,5 +1,6 @@
 import { BALANCE, LAND, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, needsSky, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, needsSky, skyClearance, type RoomKind } from '../data/rooms';
+import { CLEARANCE } from '../data/clearance';
 import { DEPTH, TRANSPORT, sharesDepth, transportWidth, type TransportKind } from '../data/transport';
 import * as depth from './depth';
 import { MinHeap } from './heap';
@@ -61,7 +62,12 @@ export interface FloorPlan {
   add: Map<number, Strip>;
   tiles: number;
   cost: number;
+  /** Floor held up over an outdoor room's open air (data/clearance.ts): tiles of each kind, and the room it's over. */
+  span?: { heavy: number; bridge: number; over: RoomKind };
 }
+
+/** How floor over open air is held up: resting on buildings on both sides, or by a truss and columns from one side. */
+export type SpanKind = 'bridge' | 'heavy';
 /** No floor to build (a Sky Bridge brings its own deck). */
 const NO_FLOORS = (): FloorPlan => ({ add: new Map(), tiles: 0, cost: 0 });
 
@@ -423,6 +429,19 @@ export class World {
     return null;
   }
 
+  /** An outdoor room at (level, x): is there floor too close above it (data/clearance.ts)? Why, or null. */
+  private skyOver(kind: RoomKind, level: number, x: number): string | null {
+    const need = skyClearance(kind), w = ROOMS[kind].tiles;
+    for (let i = x; i < x + w; i++) {
+      for (const l of this.strips.keys()) {
+        if (l <= level || l - level > need || !this.hasSlab(l, i)) continue;
+        if (Number.isFinite(need)) return `Needs open sky: the ${need} floors above it must be empty`;
+        return level === 0 ? 'Needs open sky: build it beside the tower, where nothing is above' : 'Needs open sky: nothing can be built above it';
+      }
+    }
+    return null;
+  }
+
   /**
    * The floor to build so every level in `need` has floor across its range [x0, x1): it fills any gap to
    * the floor already there, then builds whatever holds it up: floors underneath down to the ground,
@@ -445,6 +464,17 @@ export class World {
     for (const [l, [a, b]] of need) ask(l, Math.max(this.lot.x0, a), Math.min(this.lot.x1, b));
     const top = Math.max(0, ...want.keys()), bottom = Math.min(-1, ...want.keys());
     const twin = this.twinOpen();
+    const wanted = (l: number, x: number) => !!want.get(l)?.some(([a, b]) => x >= a && x < b);
+    // floor high enough over an outdoor room is held up over its open air instead of standing on floors below
+    const over = (l: number, x: number): RoomKind | null => {
+      if (l < 1) return null;
+      for (let m = l - 1; m >= 0; m--) {
+        const r = this.roomAt(m, x);
+        if (r && needsSky(r.kind)) return l - 1 - m >= skyClearance(r.kind) ? r.kind : null;
+        if (this.hasSlab(m, x) || wanted(m, x)) return null;
+      }
+      return null;
+    };
     // open air between twin towers already there, by floor: a twin tower carries on up over it
     const gaps: [number, Seg][] = [];
     if (twin) for (const [l, s] of this.strips) if (s.gap) gaps.push([l, s.gap]);
@@ -462,33 +492,107 @@ export class World {
       const added = newTiles(before, after);
       if (!added.length) return;
       plan.add.set(l, stripOf(after));
+      // what holds the new tiles up: the floor below (upper floors) or the level above (deeper basements),
+      // or, over an outdoor room's open air, a structure of its own (priced per tile)
+      const support = l > 0 ? l - 1 : l < -1 ? l + 1 : null;
+      const held: [number, number, RoomKind][] = [];
       for (const [a, b] of added) {
         plan.tiles += b - a;
-        plan.cost += (b - a) * (l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
+        let x = a;
+        while (x < b) {
+          const room = over(l, x);
+          let e = x + 1;
+          while (e < b && (over(l, e) === null) === (room === null)) e++;
+          if (room) held.push([x, e, room]);
+          else {
+            plan.cost += (e - x) * (l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST);
+            if (support !== null) ask(support, x, e);
+          }
+          x = e;
+        }
       }
-      // what holds the new tiles up: the floor below (upper floors) or the level above (deeper basements)
-      const support = l > 0 ? l - 1 : l < -1 ? l + 1 : null;
-      if (support === null) return;
-      for (const [a, b] of added) ask(support, a, b);
+      // priced once the floor this build adds beside it is known: towers on both sides carry it as a bridge
+      for (const [x, e, room] of held) {
+        const side = (i: number) => this.hasSlab(l - 1, i) || wanted(l - 1, i);
+        const kind: SpanKind = side(x - 1) && side(e) ? 'bridge' : 'heavy';
+        plan.span ??= { heavy: 0, bridge: 0, over: room };
+        plan.span[kind] += e - x;
+        plan.cost += (e - x) * (kind === 'bridge' ? CLEARANCE.BRIDGE_TILE : CLEARANCE.HEAVY_TILE);
+      }
     };
     for (let l = top; l >= 0; l--) visit(l);
     for (let l = bottom; l <= -1; l++) visit(l);
     return plan;
   }
 
-  /** Floor that would roof over a Drone Port (its landing pad needs open sky): why it can't be built, or null. */
+  /** Floor that would roof in an outdoor room (too close above it, data/clearance.ts): why it can't be built, or null. */
   skyBlock(plan: FloorPlan): string | null {
-    for (const [l, r] of plan.add) {
-      const g = this.grid.get(l - 1);
-      if (!g) continue;
-      for (const [a, b] of newTiles(segsOf(this.strips.get(l)), segsOf(r))) {
+    const added = new Map<number, Seg[]>();
+    for (const [l, r] of plan.add) added.set(l, newTiles(segsOf(this.strips.get(l)), segsOf(r)));
+    for (const [l, segs] of added) {
+      for (const [a, b] of segs) {
         for (let x = a; x < b; x++) {
-          const room = g.get(x) ? this.rooms.get(g.get(x)) : undefined;
-          if (room && needsSky(room.kind)) return `The ${ROOMS[room.kind].name} below needs open sky`;
+          const k = this.roofedRoom(l, x);
+          if (!k) continue;
+          // floor built only to hold up a tile above it (past the outdoor room's edge, say): say that's what's in the way
+          const holds = !!added.get(l + 1)?.some(([c, d]) => x >= c && x < d);
+          if (!holds) return this.roofsIn(l, x);
+          const need = skyClearance(k);
+          return `Floors under it would roof in the ${ROOMS[k].name}${Number.isFinite(need) ? ` (it needs ${need} clear floors)` : ''}`;
         }
       }
     }
     return null;
+  }
+
+  /** The outdoor room that floor at (l, x) would be too close above, with only open air between, or null. */
+  private roofedRoom(l: number, x: number): RoomKind | null {
+    for (let m = l - 1; m >= 0; m--) {
+      const r = this.roomAt(m, x);
+      if (r && needsSky(r.kind)) return l - 1 - m >= skyClearance(r.kind) ? null : r.kind;
+      if (this.hasSlab(m, x)) return null;
+    }
+    return null;
+  }
+
+  /** Would floor at (l, x) be too close above an outdoor room? Why, or null. */
+  roofsIn(l: number, x: number): string | null {
+    const k = this.roofedRoom(l, x);
+    if (!k) return null;
+    const need = skyClearance(k);
+    return Number.isFinite(need) ? `The ${ROOMS[k].name} below needs open sky: ${need} empty floors above it` : `The ${ROOMS[k].name} below needs open sky`;
+  }
+
+  /** Is there floor anywhere above (level, x)? (Higher than the floor right above means floor held up over open air.) */
+  floorOver(level: number, x: number): boolean {
+    for (const l of this.strips.keys()) if (l > level && this.hasSlab(l, x)) return true;
+    return false;
+  }
+
+  /**
+   * Floor over open air on level l, tiles [a, b): resting on buildings on both sides (floor on the level
+   * below just outside each end), or held from one side by a truss and columns.
+   */
+  spanKind(l: number, a: number, b: number): SpanKind {
+    return this.hasSlab(l - 1, a - 1) && this.hasSlab(l - 1, b) ? 'bridge' : 'heavy';
+  }
+
+  /** The stretches of floor on level l held up over open air (not standing on the floor below), with how. */
+  spans(l: number): { a: number; b: number; kind: SpanKind }[] {
+    const out: { a: number; b: number; kind: SpanKind }[] = [];
+    if (l < 1) return out;
+    for (const [s0, s1] of segsOf(this.strips.get(l))) {
+      let x = s0;
+      while (x < s1) {
+        const open = (i: number) => this.hasSlab(l, i) && !this.hasSlab(l - 1, i) && this.roomAt(l, i)?.kind !== 'skyBridge';
+        if (!open(x)) { x++; continue; }
+        let e = x + 1;
+        while (e < s1 && open(e)) e++;
+        out.push({ a: x, b: e, kind: this.spanKind(l, x, e) });
+        x = e;
+      }
+    }
+    return out;
   }
 
   private applyFloors(plan: FloorPlan) {
@@ -514,10 +618,11 @@ export class World {
       if (p && newTiles(segsOf(s), segsOf(p)).length) return 0; // had floor it doesn't have now
       const g = this.grid.get(l), tg = this.tgrid.get(l), ag = this.agrid.get(l);
       for (const [a, b] of newTiles(segsOf(p), segsOf(s))) {
-        for (let x = a; x < b; x++) {
-          if (g?.get(x) || tg?.get(x) || ag?.get(x)) return 0;
-          refund += l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
-        }
+        for (let x = a; x < b; x++) if (g?.get(x) || tg?.get(x) || ag?.get(x)) return 0;
+        // floor held up over open air (data/clearance.ts) is refunded at the price it was built for
+        const held = new Set<number>();
+        for (const sp of this.spans(l)) for (let x = Math.max(a, sp.a); x < Math.min(b, sp.b); x++) { held.add(x); refund += sp.kind === 'bridge' ? CLEARANCE.BRIDGE_TILE : CLEARANCE.HEAVY_TILE; }
+        for (let x = a; x < b; x++) if (!held.has(x)) refund += l < 0 ? BALANCE.DIG_COST : BALANCE.SLAB_COST;
       }
     }
     for (const [l, p] of changes) {
@@ -547,22 +652,22 @@ export class World {
         const st = this.strips.get(level);
         for (let i = x; i < x + def.tiles; i++) {
           if (level < 1 || !inGap(st, i)) return { ok: false, reason: 'Sky Bridges go across the open air between twin towers', cost: 0 };
-          const below = this.roomAt(level - 1, i);
-          if (below && needsSky(below.kind)) return { ok: false, reason: `The ${ROOMS[below.kind].name} below needs open sky`, cost: 0 };
+          const why = this.roofsIn(level, i);
+          if (why) return { ok: false, reason: why, cost: 0 };
         }
         break;
       }
       case 'roof':
         if (level < 1) return { ok: false, reason: 'Floor 1 and above', cost: 0 };
-        for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(level + 1, i)) return { ok: false, reason: 'Needs open sky: nothing can be built above it', cost: 0 };
+        { const why = this.skyOver(kind, level, x); if (why) return { ok: false, reason: why, cost: 0 }; }
         break;
       case 'plaza':
         if (level !== 0) return { ok: false, reason: 'Street level only: the ground floor beside the tower', cost: 0 };
-        for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(1, i)) return { ok: false, reason: 'Needs open sky: build it beside the tower, where nothing is above', cost: 0 };
+        { const why = this.skyOver(kind, level, x); if (why) return { ok: false, reason: why, cost: 0 }; }
         break;
       case 'open':
         if (level < 0) return { ok: false, reason: 'The street plaza or a roof: it needs open sky', cost: 0 };
-        for (let i = x; i < x + def.tiles; i++) if (this.hasSlab(level + 1, i)) return { ok: false, reason: level === 0 ? 'Needs open sky: build it beside the tower, where nothing is above' : 'Needs open sky: nothing can be built above it', cost: 0 };
+        { const why = this.skyOver(kind, level, x); if (why) return { ok: false, reason: why, cost: 0 }; }
         break;
     }
     if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street' && def.floorRule !== 'plaza' && def.floorRule !== 'open') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
@@ -646,6 +751,7 @@ export class World {
         if (r && !isHall(r.kind)) return { ok: false, reason: `${ROOMS[r.kind].name} is in the way`, cost: 0, ...res };
         if (tg?.get(x) || ag?.get(x)) return { ok: false, reason: 'Stairs, an escalator or a lift stand there', cost: 0, ...res };
         if (level >= 0 && this.hasSlab(level + 1, x)) return { ok: false, reason: 'The floor above rests on it', cost: 0, ...res };
+        if (level >= 0 && this.floorOver(level, x)) return { ok: false, reason: 'The supports of a floor above stand on it', cost: 0, ...res };
         if (level < 0 && this.hasSlab(level - 1, x)) return { ok: false, reason: 'The basement below needs it', cost: 0, ...res };
         cost -= tileCost * BALANCE.DEMOLISH_REFUND;
         if (r) cost -= ROOMS[r.kind].cost * BALANCE.DEMOLISH_REFUND;
