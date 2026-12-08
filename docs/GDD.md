@@ -440,4 +440,16 @@ Population counts residents plus office workers (plus hotel guests from Mileston
     - A side-on track whose camera follows the leader and pulls back to keep the field in shot. Horses and jockeys are drawn in their silks, and yours is marked.
     - A running-order strip, commentary (the start, slow starters, leader changes, halfway, traffic, the home straight, the winner by a margin), Skip, and a results table with racing margins (head, ½ L … a distance).
     - About 24 s whatever the distance. With reduced motion it opens on the result. "Watch again" is in Results.
-  - Next: stage 2.
+- **Racing stage 2: leagues and careers (9 Dec 2026).** Same files.
+  - Up and down: at a season's end, the top 2 go up a division and the bottom 2 go down. Division 5 can't go down; Division 1 can't go up. A stable that never ran isn't promoted.
+    - The new division draws new rivals from its band (RIVAL), with its own purse and entry fee.
+    - The note at the season's end says promoted or relegated. The table marks the zones with ▲/▼ and a coloured place number.
+  - Horses you may own: 1, 1, 2, 2, 3 for Divisions 5 … 1 (MAX_HORSES), and 3 stalls per Stable Block. Relegated stables keep their horses but can't buy more. One runner per stable per race.
+  - The Skyline Cup: Division 1's last race of winter, for 3× the purse. It's recorded in `cups`, and shown in "Your stable's record" with retired horses.
+  - Ageing: a year per 120 days. From 6 a horse loses 0.03 from each stat a day, 0.06 at 7 (rounded to 0.01, or the loss would round away). At 8 it retires: a riding school pays 25% of its value, and it joins the record. The horse card says "at its peak" or "past its best".
+  - The Stable Block's own upgrades (new effects `tiring`, `injury`, `heal`, `allWeather` in data/upgrades.ts; the best over your Stable Blocks counts, racing.stableBonus):
+    - horse walker ($12k): hard work tires 20% less;
+    - all-weather gallops ($28k, big): hard work goes ahead in storms and snow;
+    - vet box and pool ($22k, big): injuries −30%, healing 30% sooner.
+    Without the gallops, storms and snow (NO_HARD_WORK_IN, seasons on) turn hard sessions into a canter.
+  - Next: stage 3.

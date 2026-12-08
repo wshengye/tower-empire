@@ -97,6 +97,7 @@ function StableTab({ w, goAuction }: { w: World; goAuction: () => void }) {
     <>
       {!built && <NoStable />}
       {s.horses.map((h) => <HorseCard key={h.id} w={w} h={h} />)}
+      {s.horses.length > 0 && <p class="small muted">Horses: {s.horses.length} of {racing.maxHorses(w)} in Division {s.division}{s.division > 1 ? ` (${RACING.MAX_HORSES[s.division - 2]} in Division ${s.division - 1})` : ''}.{racing.stallsFree(w) > 0 && s.horses.length ? ' A stall is free: see the auction.' : ''}</p>}
       {!s.horses.length && (
         <section>
           <p class="small muted">No horses yet. Find one at the auction: what it can do now is on show, but how good it could become is the scout's guess.</p>
@@ -116,6 +117,15 @@ function StableTab({ w, goAuction }: { w: World; goAuction: () => void }) {
         </ul>
         <p class="small muted">Wages are paid each day you own a horse.</p>
       </section>
+      {(s.cups.length > 0 || s.retired.length > 0) && (
+        <section>
+          <h4>Your stable's record</h4>
+          <ul class="breakdown">
+            {s.cups.map((c) => <li key={`c${c.season}`}><span>🏆 {RACING.CUP.NAME}, year {Math.floor(c.season / 4) + 1}</span><b>{c.horse}</b></li>)}
+            {s.retired.map((r) => <li key={`r${r.name}`}><span>{r.name} (retired at {r.age})</span><b>{r.wins} win{r.wins === 1 ? '' : 's'} · {money(r.earnings)}</b></li>)}
+          </ul>
+        </section>
+      )}
       <section>
         <h4>Your colours</h4>
         <div class="silks-pick" role="radiogroup" aria-label="Racing colours">
@@ -140,14 +150,14 @@ function HorseCard({ w, h }: { w: World; h: Horse }) {
     racing.sell(w, h.id);
     audio.play('click');
   };
-  const last = h.lastSession === 'injured' ? 'healing' : h.lastSession === 'race' ? 'an easy morning before the race' : h.lastSession ? SESSION(h.lastSession).name.toLowerCase() : '';
+  const last = h.lastSession === 'injured' ? 'healing' : h.lastSession === 'race' ? 'an easy morning before the race' : h.lastSession === 'weather' ? 'a canter (too stormy for hard work: all-weather gallops would fix that)' : h.lastSession ? SESSION(h.lastSession).name.toLowerCase() : '';
   return (
     <section class="horse-card">
       <div class="horse-head">
         <Silks c={racing.silksOf(w)} size={26} />
         <div>
           <div class="horse-name">{h.name}</div>
-          <div class="small muted">{age}-year-old · {h.runs ? `${h.runs} run${h.runs === 1 ? '' : 's'}, ${h.wins} win${h.wins === 1 ? '' : 's'}, ${money(h.earnings)} won` : 'not raced yet'} · form {formText(h.form)}</div>
+          <div class="small muted">{age}-year-old{age >= RACING.AGEING.RETIRE_AT - 2 ? ` (${age >= RACING.AGEING.RETIRE_AT - 1 ? 'past its best' : 'at its peak'}, retires at ${RACING.AGEING.RETIRE_AT})` : ''} · {h.runs ? `${h.runs} run${h.runs === 1 ? '' : 's'}, ${h.wins} win${h.wins === 1 ? '' : 's'}, ${money(h.earnings)} won` : 'not raced yet'} · form {formText(h.form)}</div>
         </div>
       </div>
       {hurt
@@ -204,8 +214,8 @@ function RacesTab({ w }: { w: World }) {
         <section class="race-card">
           <h4>Next race · {card.n} of {RACES_PER_SEASON}</h4>
           <div class="rc-title">
-            <b>The {RACING.DISTANCES[card.distance].name.toLowerCase()} at {RACING.COURSE}</b>
-            <span class="small muted">{WEEKDAY_NAMES[weekdayOf(card.day * DAY)]} {hourText(RACING.RACES.HOUR)} ({daysText(card.day - dayOf(w.t))}) · {RACING.DISTANCES[card.distance].metres.toLocaleString()} m · {WEATHER[card.weather].emoji} {RACING.GROUND_NAME[card.ground]} ground · purse {money(racing.purse(w))}</span>
+            <b>{racing.isCup(w, card) ? `🏆 The ${RACING.CUP.NAME}` : `The ${RACING.DISTANCES[card.distance].name.toLowerCase()} at ${RACING.COURSE}`}</b>
+            <span class="small muted">{WEEKDAY_NAMES[weekdayOf(card.day * DAY)]} {hourText(RACING.RACES.HOUR)} ({daysText(card.day - dayOf(w.t))}) · {RACING.DISTANCES[card.distance].metres.toLocaleString()} m · {WEATHER[card.weather].emoji} {RACING.GROUND_NAME[card.ground]} ground · purse {money(racing.purse(w, card))}</span>
           </div>
           <ul class="field">
             {card.rivals.slice(0, entry ? RACING.RACES.RUNNERS - 1 : RACING.RACES.RUNNERS).map((i) => {
@@ -253,16 +263,16 @@ function RacesTab({ w }: { w: World }) {
           <thead><tr><th>#</th><th style={{ textAlign: 'left' }}>Stable</th><th>Runs</th><th>Wins</th><th>Pts</th></tr></thead>
           <tbody>
             {table.map((r, i) => (
-              <tr key={r.stable} class={r.stable === -1 ? 'you' : ''}>
-                <td>{i + 1}</td>
+              <tr key={r.stable} class={`${r.stable === -1 ? 'you' : ''}${i < RACING.LEAGUE.UP && s.division > 1 ? ' up' : ''}${i >= table.length - RACING.LEAGUE.DOWN && s.division < 5 ? ' down' : ''}`}>
+                <td>{i + 1}{i < RACING.LEAGUE.UP && s.division > 1 ? ' ▲' : i >= table.length - RACING.LEAGUE.DOWN && s.division < 5 ? ' ▼' : ''}</td>
                 <td style={{ textAlign: 'left' }}><Silks c={r.stable === -1 ? racing.silksOf(w) : RACING.RIVALS[r.stable].silks as [string, string]} size={13} /> {racing.stableName(w, r.stable)}</td>
                 <td>{r.runs}</td><td>{r.wins}</td><td><b>{r.points}</b></td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p class="small muted">Points for 1st to 8th: {RACING.POINTS.join(', ')}. The first four win prize money. Moving up and down the divisions comes with the next racing update.</p>
-        {s.lastSeason && <p class="small">Last season: {racing.ordinal(s.lastSeason.place)} in Division {s.lastSeason.division}, {s.lastSeason.points} points.</p>}
+        <p class="small muted">Points for 1st to 8th: {RACING.POINTS.join(', ')}. The first four win prize money. When the season ends, {s.division === 5 ? `the top ${RACING.LEAGUE.UP} go up to Division 4` : s.division === 1 ? `the bottom ${RACING.LEAGUE.DOWN} go down to Division 2` : `the top ${RACING.LEAGUE.UP} go up and the bottom ${RACING.LEAGUE.DOWN} go down`}.{s.division === 1 ? ` Winter ends with the ${RACING.CUP.NAME}, for ${RACING.CUP.PURSE_MUL}× the purse.` : ''}</p>
+        {s.lastSeason && <p class="small">Last season: {racing.ordinal(s.lastSeason.place)} in Division {s.lastSeason.division}, {s.lastSeason.points} points{s.lastSeason.moved === 'up' ? ', promoted' : s.lastSeason.moved === 'down' ? ', relegated' : ''}.</p>}
       </section>
       {s.results.length > 0 && (
         <section>
@@ -322,7 +332,7 @@ export function StableSection({ w }: { w: World }) {
       {s.horses.length
         ? <ul class="breakdown">{s.horses.map((h) => <li key={h.id}><span>{h.name}</span><b>{racing.injured(w, h) ? 'Injured' : `Fitness ${Math.round(h.fitness)} · tired ${Math.round(h.tired)}`}</b></li>)}</ul>
         : <p class="small muted">No horses yet. Buy one at the auction.</p>}
-      <p class="small muted">Stalls for {RACING.STALLS} horses (you can own {RACING.MAX_HORSES} for now). Care costs {money(RACING.CARE_PER_DAY)} a day per horse.</p>
+      <p class="small muted">Stalls for {RACING.STALLS} horses. In Division {s.division} you may own {racing.maxHorses(w)}. Care costs {money(RACING.CARE_PER_DAY)} a day per horse. Its upgrades help training.</p>
       <button class="wide" onClick={() => game.openPanel('racing')}>Open the Racing panel</button>
     </section>
   );
@@ -462,7 +472,7 @@ export function RaceView({ res }: { res: RaceResult }) {
       <div class="rv-head">
         <div>
           <div class="event-tag">Race {res.n} · {RACING.COURSE}</div>
-          <h2>The {RACING.DISTANCES[res.distance].name.toLowerCase()}</h2>
+          <h2>{res.n === RACES_PER_SEASON && w.racing.division === 1 && seasons.seasonOfIndex(Math.floor(res.id / 100)) === RACING.CUP.SEASON ? `🏆 The ${RACING.CUP.NAME}` : `The ${RACING.DISTANCES[res.distance].name.toLowerCase()}`}</h2>
           <div class="small muted">{metres.toLocaleString()} m · {WEATHER[res.weather].emoji} {RACING.GROUND_NAME[res.ground]} ground · Division {w.racing.division}</div>
         </div>
         {!done && <button onClick={skip}>Skip</button>}

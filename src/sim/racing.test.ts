@@ -4,6 +4,8 @@ import { RACING, RACES_PER_SEASON, STATS } from '../data/racing';
 import { at, dayOf } from './time';
 import { Rng } from './rng';
 import * as racing from './racing';
+import * as units from './units';
+import * as seasons from './seasons';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
 
@@ -212,5 +214,108 @@ describe('saving and being away', () => {
     expect(w.racing.lastDay).toBe(dayOf(w.t));
     expect(w.racing.results.length).toBe(3);
     expect(h.runs).toBe(1);
+  });
+});
+
+describe('climbing the divisions (stage 2)', () => {
+  const yourRow = (w: World) => w.racing.table.find((r) => r.stable === -1)!;
+
+  it('the top two go up and the bottom two go down; more horses as you climb', () => {
+    const w = tower();
+    goTo(w, 0, 8);
+    expect(racing.maxHorses(w)).toBe(1);
+    Object.assign(yourRow(w), { runs: 10, points: 100, wins: 10 });
+    goTo(w, 30, 1);
+    expect(w.racing.division).toBe(4);
+    expect(w.racing.lastSeason?.moved).toBe('up');
+    expect(racing.purse(w)).toBe(RACING.DIVISION.PURSE[3]);
+    expect(racing.entryFee(w)).toBe(RACING.DIVISION.ENTRY_FEE[3]);
+    // Division 4's rivals are better
+    const avg = w.racing.rivals.reduce((t, r) => t + r.stats.speed, 0) / w.racing.rivals.length;
+    expect(avg).toBeGreaterThanOrEqual(RACING.DIVISION.RIVAL[3][0]);
+    // bottom of Division 4: back down
+    for (const r of w.racing.table) r.points = 20;
+    Object.assign(yourRow(w), { runs: 10, points: 0, wins: 0 });
+    goTo(w, 60, 1);
+    expect(w.racing.division).toBe(5);
+    expect(w.racing.lastSeason?.moved).toBe('down');
+    // bottom of Division 5: nowhere lower
+    for (const r of w.racing.table) r.points = 20;
+    Object.assign(yourRow(w), { runs: 10, points: 0, wins: 0 });
+    goTo(w, 90, 1);
+    expect(w.racing.division).toBe(5);
+    w.racing.division = 3;
+    expect(racing.maxHorses(w)).toBe(2);
+    w.racing.division = 1;
+    expect(racing.maxHorses(w)).toBe(3);
+  });
+
+  it('a stable that never ran isn\'t promoted, even top of an empty table', () => {
+    const w = tower();
+    goTo(w, 0, 8);
+    for (const r of w.racing.table) r.points = 0;
+    goTo(w, 30, 1);
+    expect(w.racing.division).toBe(5);
+  });
+
+  it('the Skyline Cup: Division 1\'s last race of winter, for three times the purse', () => {
+    const w = tower();
+    goTo(w, 0, 8);
+    w.racing.division = 1;
+    expect(racing.isCup(w, { season: 3, n: RACES_PER_SEASON })).toBe(true);
+    expect(racing.isCup(w, { season: 0, n: RACES_PER_SEASON })).toBe(false);
+    expect(racing.isCup(w, { season: 3, n: 9 })).toBe(false);
+    expect(racing.purse(w, { season: 3, n: RACES_PER_SEASON })).toBe(RACING.DIVISION.PURSE[0] * RACING.CUP.PURSE_MUL);
+    w.racing.division = 2;
+    expect(racing.isCup(w, { season: 3, n: RACES_PER_SEASON })).toBe(false);
+  });
+
+  it('horses age: from 6 they slowly lose what they have, and at 8 they retire', () => {
+    const w = tower();
+    const h = withHorse(w);
+    h.age = 6; h.boughtDay = 0;
+    const speed = h.stats.speed;
+    racing.setPlan(w, h.id, Array(7).fill('rest'));
+    goTo(w, 1, 1);
+    expect(h.stats.speed).toBeCloseTo(speed - RACING.AGEING.DECLINE[6], 5);
+    h.age = 8;
+    const funds = w.funds;
+    goTo(w, 2, 1);
+    expect(w.racing.horses).toHaveLength(0);
+    expect(w.racing.retired[0].name).toBe(h.name);
+    expect(w.funds).toBeGreaterThan(funds - racing.dailyCost(w) - 1000);
+    expect(w.notices.some((n) => /retired/.test(n.text))).toBe(true);
+  });
+});
+
+describe('the Stable Block\'s upgrades (stage 2)', () => {
+  const stable = (w: World) => [...w.rooms.values()].find((r) => r.kind === 'stableBlock')!;
+
+  it('a horse walker means hard work tires less', () => {
+    const tiredAfter = (walker: boolean) => {
+      const w = tower();
+      const h = withHorse(w);
+      if (walker) expect(units.install(w, stable(w), 'stableBlock.walker')).toBeNull();
+      racing.setPlan(w, h.id, Array(7).fill('gallops'));
+      h.tired = 0; h.injuredUntil = undefined;
+      goTo(w, 1, 1);
+      return h.tired;
+    };
+    expect(tiredAfter(true)).toBeLessThan(tiredAfter(false));
+  });
+
+  it('storms and snow stop hard work, unless you have all-weather gallops', () => {
+    for (const gallops of [false, true]) {
+      const w = tower();
+      w.seasonsOn = true;
+      const h = withHorse(w);
+      if (gallops) expect(units.install(w, stable(w), 'stableBlock.gallops')).toBeNull();
+      racing.setPlan(w, h.id, Array(7).fill('gallops'));
+      let day = 1;
+      while (!RACING.NO_HARD_WORK_IN.includes(seasons.weatherOn(w, day)) && day < 400) day++;
+      expect(day).toBeLessThan(400);
+      for (let d = 1; d <= day; d++) { h.injuredUntil = undefined; h.tired = 0; goTo(w, d, 1); }
+      expect(h.lastSession).toBe(gallops ? 'gallops' : 'weather');
+    }
   });
 });

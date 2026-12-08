@@ -18,6 +18,7 @@ import { Rng } from './rng';
 import type { World } from './world';
 import * as progress from './progress';
 import * as seasons from './seasons';
+import * as upg from './upgrades';
 
 // ───────────────────────── types ─────────────────────────
 export type Stats = Record<Stat, number>;
@@ -52,7 +53,7 @@ export interface Horse {
   /** Its last few finishing places, latest last. */
   form: number[];
   /** Yesterday's session, for the panel. */
-  lastSession?: SessionId | 'race' | 'injured';
+  lastSession?: SessionId | 'race' | 'injured' | 'weather';
 }
 
 /** A rival stable's runner this season. */
@@ -108,13 +109,17 @@ export interface RacingState {
   ran: number[];
   results: RaceResult[];
   /** How the last season went. */
-  lastSeason?: { season: number; place: number; points: number; division: number };
+  lastSeason?: { season: number; place: number; points: number; division: number; moved?: 'up' | 'down' };
+  /** Horses that have retired: your stable's record. */
+  retired: { name: string; runs: number; wins: number; earnings: number; age: number }[];
+  /** Cups won: the season and the horse. */
+  cups: { season: number; horse: string }[];
   nextId: number;
 }
 
 export const freshState = (): RacingState => ({
   started: false, horses: [], trainer: 'groom', silks: 0, division: 5, season: -1, rivals: [], table: [],
-  lots: [], auctionDay: 0, lastDay: -1, ran: [], results: [], nextId: 1,
+  lots: [], auctionDay: 0, lastDay: -1, ran: [], results: [], retired: [], cups: [], nextId: 1,
 });
 export const isDefault = (s: RacingState) => !s.started;
 export const fromSave = (d?: Partial<RacingState>): RacingState => ({ ...freshState(), ...(d ? JSON.parse(JSON.stringify(d)) : {}) });
@@ -132,15 +137,26 @@ function seedOf(w: World): number { return ((w.site.season?.seed ?? 0) ^ 0x7ace7
 function rngFor(w: World, salt: number): Rng { return new Rng((seedOf(w) ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0); }
 
 export const stablesBuilt = (w: World) => w.towers.reduce((n, t) => n + [...t.rooms.values()].filter((r) => r.kind === 'stableBlock' && !r.noAccess).length, 0);
-export const stallsFree = (w: World) => Math.min(RACING.MAX_HORSES, stablesBuilt(w) * RACING.STALLS) - st(w).horses.length;
-export const ageOf = (w: World, h: Horse) => h.age + Math.floor((dayOf(w.t) - h.boughtDay) / (SEASON.DAYS * 4));
+/** How many horses you may own: by your division, and the stalls you've built. */
+export const maxHorses = (w: World) => RACING.MAX_HORSES[div(w)];
+export const stallsFree = (w: World) => Math.min(maxHorses(w), stablesBuilt(w) * RACING.STALLS) - st(w).horses.length;
+export const ageOf = (w: World, h: Horse) => ageOn(h, dayOf(w.t));
+const ageOn = (h: Horse, day: number) => h.age + Math.floor((day - h.boughtDay) / RACING.AGEING.YEAR_DAYS);
+/** The best of an upgrade effect over your Stable Blocks (data/upgrades.ts: tiring, injury, heal, allWeather). */
+export function stableBonus(w: World, key: 'tiring' | 'injury' | 'heal' | 'allWeather'): number {
+  let best = 0;
+  for (const t of w.towers) for (const r of t.rooms.values()) if (r.kind === 'stableBlock' && !r.noAccess) best = Math.max(best, upg.bonus(r, key));
+  return best;
+}
 export const injured = (w: World, h: Horse) => h.injuredUntil !== undefined && h.injuredUntil > dayOf(w.t);
 export const silksOf = (w: World): [string, string] => RACING.SILKS[st(w).silks] ?? RACING.SILKS[0];
 export const youName = (w: World) => `${w.site.name} Racing`;
 export const stableName = (w: World, i: number) => (i < 0 ? youName(w) : RACING.RIVALS[i]?.name ?? 'A rival');
 export const rivalOf = (w: World, i: number) => st(w).rivals.find((r) => r.stable === i);
 const div = (w: World) => clamp(st(w).division, 1, 5) - 1;
-export const purse = (w: World) => RACING.DIVISION.PURSE[div(w)];
+/** Division 1's last race of winter is the Cup. */
+export const isCup = (w: World, card: { season: number; n: number }) => st(w).division === 1 && card.n === RACES_PER_SEASON && seasons.seasonOfIndex(card.season) === RACING.CUP.SEASON;
+export const purse = (w: World, card?: { season: number; n: number }) => RACING.DIVISION.PURSE[div(w)] * (card && isCup(w, card) ? RACING.CUP.PURSE_MUL : 1);
 export const entryFee = (w: World) => RACING.DIVISION.ENTRY_FEE[div(w)];
 
 function horseName(rng: Rng, taken: Set<string>): string {
@@ -233,9 +249,17 @@ export const yourPlace = (w: World) => standings(w).findIndex((r) => r.stable ==
 function endSeason(w: World) {
   const s = st(w);
   if (s.season < 0 || !s.table.length) return;
-  const place = yourPlace(w), you = s.table.find((r) => r.stable === -1)!;
-  s.lastSeason = { season: s.season, place, points: you.points, division: s.division };
-  if (you.runs) w.notify(place <= 3 ? 'good' : 'info', `🏇 The racing season is over: ${youName(w)} finished ${ordinal(place)} of ${s.table.length} in Division ${s.division}, with ${you.points} points. A new season starts today.`, {});
+  const place = yourPlace(w), you = s.table.find((r) => r.stable === -1)!, n = s.table.length;
+  const up = you.runs > 0 && place <= RACING.LEAGUE.UP && s.division > 1;
+  const down = place > n - RACING.LEAGUE.DOWN && s.division < 5;
+  s.lastSeason = { season: s.season, place, points: you.points, division: s.division, moved: up ? 'up' : down ? 'down' : undefined };
+  const was = s.division;
+  if (up) s.division--;
+  else if (down) s.division++;
+  const head = `🏇 The racing season is over: ${youName(w)} finished ${ordinal(place)} of ${n} in Division ${was}, with ${you.points} points.`;
+  if (up) w.notify('good', `${head} Promoted to Division ${s.division}! Bigger purses, tougher rivals${maxHorses(w) > RACING.MAX_HORSES[was - 1] ? `, and room for ${maxHorses(w)} horses` : ''}.`, {});
+  else if (down) w.notify('warn', `${head} Relegated to Division ${s.division}.${s.horses.length > maxHorses(w) ? ' You keep your horses, but can\'t buy more until you climb back.' : ''}`, {});
+  else if (you.runs) w.notify(place <= 3 ? 'good' : 'info', `${head} A new season starts today.`, {});
 }
 
 /** Open the stable: first rivals, the first auction. */
@@ -292,7 +316,10 @@ export function cannotBuy(w: World, i: number): string | null {
   const lot = st(w).lots[i];
   if (!lot) return 'Already sold';
   if (!stablesBuilt(w)) return 'Build a Stable Block first (Build → Leisure)';
-  if (stallsFree(w) <= 0) return RACING.MAX_HORSES === 1 ? 'You can own one horse for now' : 'Your stalls are full';
+  if (stallsFree(w) <= 0) {
+    if (st(w).horses.length >= maxHorses(w)) return `Division ${st(w).division} stables can own ${maxHorses(w) === 1 ? 'one horse' : `${maxHorses(w)} horses`}${st(w).division > 1 ? ': climb the divisions for more' : ''}`;
+    return 'Your stalls are full: build another Stable Block';
+  }
   if (w.funds < lot.price) return 'Not enough funds';
   return null;
 }
@@ -343,13 +370,15 @@ export const dailyCost = (w: World) => st(w).horses.length * RACING.CARE_PER_DAY
 function train(w: World, h: Horse, day: number, raceToday: boolean, rng: Rng) {
   const H = RACING.HORSE, T = TRAINER(st(w).trainer);
   if (h.injuredUntil !== undefined) {
-    if (h.injuredUntil > day) { h.tired = 0; h.fitness = clamp(h.fitness - RACING.INJURY.FITNESS_LOSS); h.lastSession = 'injured'; return; }
+    if (h.injuredUntil > day) { h.tired = 0; h.fitness = clamp(h.fitness - RACING.INJURY.FITNESS_LOSS * (1 - stableBonus(w, 'heal'))); h.lastSession = 'injured'; return; }
     h.injuredUntil = undefined;
     w.notify('good', `🏇 ${h.name} is fit again and back in training.`, {});
   }
   if (raceToday) { h.tired = clamp(h.tired - 10); h.lastSession = 'race'; h.restRun = 0; return; }
-  const sess = SESSION(h.plan[weekdayOf(day * DAY)] ?? 'rest');
+  let sess = SESSION(h.plan[weekdayOf(day * DAY)] ?? 'rest');
   h.lastSession = sess.id;
+  // storms and snow stop hard work outdoors, unless you've all-weather gallops
+  if (sess.hard && seasons.on(w) && RACING.NO_HARD_WORK_IN.includes(seasons.weatherOn(w, day)) && !stableBonus(w, 'allWeather')) { sess = SESSION('canter'); h.lastSession = 'weather'; }
   if (sess.id === 'rest') {
     h.restRun++;
     h.tired = clamp(h.tired + sess.tired * T.rest);
@@ -367,18 +396,39 @@ function train(w: World, h: Horse, day: number, raceToday: boolean, rng: Rng) {
     h.stats[k] = r1(Math.min(h.cap[k], h.stats[k] + g * mul * Math.min(1, room / 12) * (0.75 + 0.5 * rng.next())));
   }
   h.fitness = clamp(h.fitness + sess.fitness);
-  h.tired = clamp(h.tired + sess.tired * (sess.hard ? T.hardTired : 1));
-  if (sess.hard && rng.chance(RACING.INJURY.HARD * T.injury * Math.pow(h.tired / 100, 2))) hurt(w, h, day, rng, `in ${sess.name.toLowerCase()}`);
+  h.tired = clamp(h.tired + sess.tired * (sess.hard ? T.hardTired * (1 - stableBonus(w, 'tiring')) : 1));
+  if (sess.hard && rng.chance(RACING.INJURY.HARD * T.injury * (1 - stableBonus(w, 'injury')) * Math.pow(h.tired / 100, 2))) hurt(w, h, day, rng, `in ${sess.name.toLowerCase()}`);
 }
 
 function hurt(w: World, h: Horse, day: number, rng: Rng, where: string) {
   const I = RACING.INJURY;
-  const days = rng.int(I.DAYS[0], I.DAYS[1]), vet = Math.round(rng.range(I.VET[0], I.VET[1]) / 50) * 50;
+  const days = Math.max(3, Math.round(rng.int(I.DAYS[0], I.DAYS[1]) * (1 - stableBonus(w, 'heal')))), vet = Math.round(rng.range(I.VET[0], I.VET[1]) / 50) * 50;
   h.injuredUntil = day + days;
   w.charge(vet, 'Racing');
   if (st(w).entry?.horse === h.id) st(w).entry = undefined;
   const weeks = Math.max(1, Math.round(days / 7));
   w.notify('warn', `🏇 ${h.name} was hurt ${where}: out for about ${weeks} week${weeks === 1 ? '' : 's'}. The vet's bill was $${vet.toLocaleString()}. Tired horses on hard work get hurt more often.`, {});
+}
+
+/** Older horses slowly lose what they have, and retire at RETIRE_AT (a riding school takes them on). */
+function age(w: World, day: number) {
+  const s = st(w), A = RACING.AGEING;
+  for (const h of [...s.horses]) {
+    const years = ageOn(h, day);
+    if (years >= A.RETIRE_AT) {
+      const price = roundPrice(valueOf(h) * A.RIDING_SCHOOL);
+      w.funds += price;
+      w.ledger.income['Racing'] = (w.ledger.income['Racing'] ?? 0) + price;
+      s.retired.push({ name: h.name, runs: h.runs, wins: h.wins, earnings: h.earnings, age: years });
+      s.horses = s.horses.filter((x) => x !== h);
+      if (s.entry?.horse === h.id) s.entry = undefined;
+      w.notify('info', `🏇 ${h.name} has retired at ${years}, after ${h.runs} run${h.runs === 1 ? '' : 's'} and ${h.wins} win${h.wins === 1 ? '' : 's'}. A riding school paid $${price.toLocaleString()} to take it on.`, {});
+      continue;
+    }
+    const loss = A.DECLINE[Math.min(years, A.RETIRE_AT - 1)] ?? 0;
+    if (loss) for (const k of STATS) h.stats[k] = Math.round(Math.max(0, h.stats[k] - loss) * 100) / 100; // finer than r1, or the small daily loss rounds away
+    if (ageOn(h, day - 1) < years && years === A.RETIRE_AT - 1) w.notify('info', `🏇 ${h.name} is ${years}: past its best now, and it retires at ${A.RETIRE_AT}.`, { toast: false });
+  }
 }
 
 /** The stable's day, at midnight: bills, training, the auction, the race card. */
@@ -387,6 +437,7 @@ function newDay(w: World, day: number) {
   if (seasonOf(day) !== s.season) { endSeason(w); startSeason(w, seasonOf(day)); }
   const cost = dailyCost(w);
   if (cost) w.charge(cost, 'Racing');
+  age(w, day);
   const n = raceOnDay(day), rng = rngFor(w, day * 5 + 11);
   for (const h of s.horses) train(w, h, day, n !== null && s.entry?.race === raceId(seasonOf(day), n) && s.entry.horse === h.id, rng);
   if (day >= s.auctionDay) {
@@ -538,7 +589,8 @@ function runRace(w: World, card: RaceCard, live: boolean): RaceResult {
   const mine = runners.find((r) => r.stable === -1);
   const h = mine ? s.horses.find((x) => x.id === mine.horse) : undefined;
   if (mine && h) {
-    const fee = entryFee(w), prize = Math.round(purse(w) * (RACING.PRIZE_SHARE[mine.place - 1] ?? 0));
+    const fee = entryFee(w), prize = Math.round(purse(w, card) * (RACING.PRIZE_SHARE[mine.place - 1] ?? 0));
+    if (mine.place === 1 && isCup(w, card)) { s.cups.push({ season: card.season, horse: h.name }); w.notify('good', `🏆 ${h.name} won the ${RACING.CUP.NAME}!`, { toast: live ? false : undefined }); }
     w.charge(fee, 'Racing');
     if (prize) { w.funds += prize; w.ledger.income['Racing'] = (w.ledger.income['Racing'] ?? 0) + prize; }
     h.runs++; if (mine.place === 1) h.wins++; h.earnings += prize; h.form = [...h.form, mine.place].slice(-5);
@@ -554,7 +606,7 @@ function runRace(w: World, card: RaceCard, live: boolean): RaceResult {
     }
     res.you = { place: mine.place, prize, fee, horse: h.id };
     const rng = rngFor(w, card.id * 101 + 8);
-    if (rng.chance((RACING.INJURY.RACE_BASE + RACING.INJURY.RACE_TIRED * Math.pow(h.tired / 100, 2)) * TRAINER(s.trainer).injury)) { hurt(w, h, card.day, rng, 'in the race'); res.you.injured = true; }
+    if (rng.chance((RACING.INJURY.RACE_BASE + RACING.INJURY.RACE_TIRED * Math.pow(h.tired / 100, 2)) * TRAINER(s.trainer).injury * (1 - stableBonus(w, 'injury')))) { hurt(w, h, card.day, rng, 'in the race'); res.you.injured = true; }
     const winner = runners[0];
     const line = mine.place === 1
       ? `🏆 ${h.name} won the ${RACING.DISTANCES[card.distance].name.toLowerCase()} at ${RACING.COURSE}! +$${prize.toLocaleString()}.`

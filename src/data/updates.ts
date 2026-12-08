@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 45,
+    date: '9 Dec 2026',
+    title: 'Racing: climb the divisions',
+    items: [
+      'Racing seasons now count: finish in the top two and your stable goes up a division, finish in the bottom two and it goes down. Higher divisions race for bigger purses against better horses.',
+      'Own more horses as you climb: two from Division 3, three in Division 1, so you can rest one while another races.',
+      'Division 1 ends each winter with the Skyline Cup, for three times the usual purse.',
+      'Horses age: they peak at about 4 or 5, slow down from 6 and retire at 8. Retired horses and cups won stay in your stable\'s record.',
+      'The Stable Block has its own upgrades: a horse walker (hard work tires less), all-weather gallops (train through storms and snow, which otherwise rule out hard work) and a vet box with a pool (fewer injuries, quicker healing).',
+    ],
+  },
+  {
     id: 44,
     date: '9 Dec 2026',
     title: 'Racing: buy, train and race a racehorse',

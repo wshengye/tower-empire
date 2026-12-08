@@ -35,6 +35,10 @@
  *             (1 + reach)); for a Sky Link or Underground Concourse, the crossing is quicker
  *   weather   share of an outdoor place's bad-weather or quiet-season loss won back (0.5 = half)
  *   safety    share: a Security HQ cuts bar trouble and thefts this much more
+ *   tiring    share: a Stable Block's horses tire this much less from hard work (data/racing.ts)
+ *   injury    share: … get hurt this much less often
+ *   heal      share: … heal this much sooner when hurt
+ *   allWeather  1: hard work goes ahead in storms and snow
  *   upkeep    extra running cost a day ($); below 0 saves that much
  *
  * `look`: what you see in the room once it's in (render/upgradefx.ts): potted plants, warm pendant
@@ -59,6 +63,10 @@ export interface UpgradeEffects {
   reach?: number;
   weather?: number;
   safety?: number;
+  tiring?: number;
+  injury?: number;
+  heal?: number;
+  allWeather?: number;
 }
 
 export interface UpgradeDef extends UpgradeEffects {
@@ -391,6 +399,11 @@ const BY_KIND: Partial<Record<RoomKind, Own[]>> = {
   openAirCinema: [
     { id: 'rainCanopy', name: 'Rain canopy', blurb: 'A sail over the seats: showers don\'t stop the film.', cost: 6_000, upkeep: 1, big: true, weather: 0.45, look: 'canopy' },
     { id: 'deckChairs', name: 'Deck chairs and blankets', blurb: 'More seats, and warm ones.', cost: 1_500, upkeep: 0.5, big: false, cap: 0.2 },
+  ],
+  stableBlock: [
+    { id: 'walker', name: 'Horse walker', blurb: 'A covered carousel that walks horses cool after hard work.', cost: 12_000, upkeep: 8, big: false, tiring: 0.2, look: 'canopy' },
+    { id: 'gallops', name: 'All-weather gallops', blurb: 'A synthetic track that never freezes or floods.', cost: 28_000, upkeep: 15, big: true, allWeather: 1 },
+    { id: 'vetBox', name: 'Vet box and pool', blurb: 'A treatment room and a horse pool for gentle work.', cost: 22_000, upkeep: 12, big: true, injury: 0.3, heal: 0.3, look: 'tech' },
   ],
   dogRun: [
     { id: 'agility', name: 'Agility course', blurb: 'Jumps, tunnels and weave poles: owners come from further away.', cost: 900, upkeep: 0.5, big: false, reach: 0.2 },

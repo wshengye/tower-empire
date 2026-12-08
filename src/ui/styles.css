@@ -664,6 +664,11 @@ button.wide { width: 100%; margin-top: 4px; padding: 10px 12px; }
 .field .f-style { width: 40px; text-align: right; font-size: 12px; color: var(--text-2); }
 .seg.tactics { margin: 4px 0 6px; }
 .league tr.you td { color: #ffd34d; }
+.league tr.up td:first-child { color: var(--good); }
+.league tr.down td:first-child { color: var(--bad); }
+.league td:first-child { white-space: nowrap; }
+.league th:first-child { text-align: left; }
+.league th:nth-child(2), .league td:nth-child(2) { padding-left: 8px; }
 .league td:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
 .results { list-style: none; margin: 0; padding: 0; font-size: 13px; }
 .results li { display: grid; gap: 1px; padding: 6px 0; border-bottom: 1px dashed var(--line); }

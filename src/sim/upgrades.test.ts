@@ -41,17 +41,18 @@ function meaningful(k: RoomKind, key: keyof UpgradeDef): boolean {
     case 'reach': return !!AMENITY_OF[k] || isTowerLink(k);
     case 'weather': return isOutdoor(k);
     case 'safety': return k === 'securityHq';
+    case 'tiring': case 'injury': case 'heal': case 'allWeather': return k === 'stableBlock';
     default: return true;
   }
 }
-const EFFECTS: (keyof UpgradeDef)[] = ['rent', 'sat', 'noise', 'speed', 'price', 'footfall', 'quality', 'draw', 'cap', 'output', 'reach', 'weather', 'safety'];
+const EFFECTS: (keyof UpgradeDef)[] = ['rent', 'sat', 'noise', 'speed', 'price', 'footfall', 'quality', 'draw', 'cap', 'output', 'reach', 'weather', 'safety', 'tiring', 'injury', 'heal', 'allWeather'];
 
 describe('the upgrade catalogue (data/upgrades.ts)', () => {
   it('every kind of room has 2–3 of its own, about 200 in all, with unique ids', () => {
     const ids = new Set(UPGRADES.map((u) => u.id));
     expect(ids.size).toBe(UPGRADES.length);
     expect(UPGRADES.length).toBeGreaterThanOrEqual(200);
-    const skip: RoomKind[] = ['lobby', 'skyLobby', 'skyBridge', 'stableBlock']; // the Stable Block's own upgrades come with the next racing update
+    const skip: RoomKind[] = ['lobby', 'skyLobby', 'skyBridge'];
     for (const k of Object.keys(ROOMS) as RoomKind[]) {
       const own = UPGRADES.filter((u) => u.kind === k).length;
       if (skip.includes(k)) expect(own, k).toBe(0);

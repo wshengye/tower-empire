@@ -78,6 +78,10 @@ function effects(r: Room, u: UpgradeDef): string {
   if (u.reach) out.push(isTowerLink(k) ? `crossing ${Math.round((1 - 1 / (1 + u.reach)) * 100)}% quicker` : `counts as ${Math.round((1 - 1 / (1 + u.reach)) * 100)}% nearer`);
   if (u.weather) out.push(`wins back ${Math.round(u.weather * 100)}% of a poor day's loss`);
   if (u.safety) out.push(`trouble and thefts −${Math.round(u.safety * 100)}%`);
+  if (u.tiring) out.push(`hard work tires horses ${Math.round(u.tiring * 100)}% less`);
+  if (u.injury) out.push(`injuries −${Math.round(u.injury * 100)}%`);
+  if (u.heal) out.push(`injured horses heal ${Math.round(u.heal * 100)}% sooner`);
+  if (u.allWeather) out.push('hard work goes ahead in storms and snow');
   if (u.upkeep) out.push(u.upkeep < 0 ? `saves ${dollars(-u.upkeep)}/day` : `${dollars(u.upkeep)}/day upkeep`);
   return out.join(' · ');
 }

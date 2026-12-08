@@ -4,7 +4,11 @@
  *
  * HOW IT WORKS
  *   1. Build a Stable Block on the street beside your tower (Build → Leisure → Racing). It has stalls
- *      for STALLS horses; for now you can own MAX_HORSES at a time.
+ *      for STALLS horses. How many you may own goes by your division (MAX_HORSES): one at the bottom,
+ *      two from Division 3, three in Division 1. Its own upgrades (data/upgrades.ts) help training: a
+ *      horse walker (hard work tires less), all-weather gallops (hard work goes ahead in storms and
+ *      snow, which otherwise turn it into a canter) and a vet box with a pool (fewer injuries, quicker
+ *      healing).
  *   2. Buy a horse at the AUCTION (Racing panel). A few horses come up every AUCTION.EVERY_DAYS days.
  *      You see what each one can do now (Speed, Stamina, Nerve, 0–100). How good it could become is
  *      hidden: the scout's report gives a range for each, which narrows every time it races. The price
@@ -29,8 +33,14 @@
  *   6. Everything here is site-wide (it's your stable, not one tower's) and runs at your first tower.
  *
  * DIVISIONS: five, from Division 5 (where you start) up to Division 1. Each has DIVISION.STABLES
- * stables: yours and made-up rivals (RIVALS). For now you race in Division 5; moving up and down comes
- * with the next racing update.
+ * stables: yours and made-up rivals (RIVALS). When a season ends, the top LEAGUE.UP go up a division
+ * and the bottom LEAGUE.DOWN go down: bigger purses, tougher rivals and dearer entry fees the higher
+ * you climb. In Division 1 the last race of winter is the CUP, for CUP.PURSE_MUL × the purse.
+ *
+ * AGEING: a horse is a year older every AGEING.YEAR_DAYS days. Young horses learn faster (AGE_GAIN);
+ * from AGEING.DECLINE ages they slowly lose what they have, and at AGEING.RETIRE_AT they retire (a
+ * riding school pays AGEING.RIDING_SCHOOL of what they'd fetch). Retired horses stay in your stable's
+ * record.
  *
  * TO EDIT: change the numbers below. Money is in dollars, times in game days and hours.
  */
@@ -84,9 +94,22 @@ export interface TrainerDef {
 export const RACING = {
   /** The star rank racing opens at (also in data/levels.ts FEATURE_STAR). */
   STAR: 3,
-  /** Stalls in a Stable Block, and how many horses you may own for now. */
+  /** Stalls in a Stable Block, and how many horses you may own in Division 1 … 5. */
   STALLS: 3,
-  MAX_HORSES: 1,
+  MAX_HORSES: [3, 2, 2, 1, 1],
+  /** When a season ends: how many go up and how many go down. */
+  LEAGUE: { UP: 2, DOWN: 2 },
+  /** Division 1's last race of winter. */
+  CUP: { NAME: 'Skyline Cup', PURSE_MUL: 3, SEASON: 'winter' },
+  AGEING: {
+    YEAR_DAYS: 120,
+    /** Points lost from each stat a day, by age (from 6). */
+    DECLINE: { 6: 0.03, 7: 0.06 } as Record<number, number>,
+    RETIRE_AT: 8,
+    RIDING_SCHOOL: 0.25,
+  },
+  /** Weather that stops hard work outdoors (it becomes a canter) without all-weather gallops. */
+  NO_HARD_WORK_IN: ['storm', 'snow'] as Weather[],
   /** The racecourse (made up). */
   COURSE: 'Skyline Park',
   /** Each horse's care (feed, farrier, vet checks) per day. */
