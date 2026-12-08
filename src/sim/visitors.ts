@@ -60,14 +60,15 @@ export function todayReasons(w: World): { label: string; mul: number }[] {
   return out;
 }
 
-let nowCache = { minute: -1, size: -1, n: 0 };
+const nowCaches = new WeakMap<World, { minute: number; size: number; n: number }>();
 /** Visitors in the tower right now (on their way in, in a lift, or in a shop or attraction). */
 export function inTowerNow(w: World): number {
   const minute = Math.floor(w.t / MIN);
-  if (minute === nowCache.minute && w.persons.size === nowCache.size) return nowCache.n;
+  const c = nowCaches.get(w);
+  if (c && minute === c.minute && w.persons.size === c.size) return c.n;
   let n = 0;
   for (const p of w.persons.values()) if (p.kind === 'visitor' && p.where !== 'outside') n++;
-  nowCache = { minute, size: w.persons.size, n };
+  nowCaches.set(w, { minute, size: w.persons.size, n });
   return n;
 }
 

@@ -5,6 +5,8 @@ import { BALANCE, LAND } from '../data/balance';
 import { SITE } from '../data/site';
 import { reqStatus } from './economy';
 import * as loans from './loans';
+import * as people from './people';
+import * as visitors from './visitors';
 import { crossingSeconds, footprint, fromSite, groundSeconds, landBlocked, overlaps, toSite } from './site';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
@@ -66,6 +68,22 @@ describe('the site plan (data/site.ts)', () => {
     expect(w.notices[0].text).toBe('Tower 2: Hello');
     expect(w.notices[0].tower).toBe(t.towerId);
     expect(t.notices).toBe(w.notices);
+  });
+
+  it('each tower draws its own visitors: a new, empty tower doesn\'t leave the first with none', () => {
+    const w = first();
+    ok(w.placeRoom('cafe', 1, 46));
+    const cafe = w.roomAt(1, 46)!;
+    cafe.status = 'occupied';
+    w.stateVersion++;
+    const t = w.addTower(FACING) as World;
+    w.t = at(2, 12); t.t = w.t; // midday, both towers on the same game minute
+    w.visitorCarry = 0; t.visitorCarry = 0;
+    // the site steps the other towers first, then the first one, all in the same minute
+    for (let i = 0; i < 20; i++) { people.spawnVisitors(t, 1); people.spawnVisitors(w, 1); }
+    expect(t.visitorCarry).toBe(0); // nothing open there yet
+    expect(w.visitorCarry).toBeGreaterThan(0);
+    expect(visitors.inTowerNow(t)).toBe(0);
   });
 
   it('runs on one clock, and the day ends once for the site: one loan repayment, one go at the stars', () => {

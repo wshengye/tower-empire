@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 41,
+    date: '9 Dec 2026',
+    title: 'Fixed: no visitors after adding a second tower',
+    items: [
+      'Fixed a bug where your first tower got no visitors at all once you added a second tower. Its shops, cafés and attractions were left with no customers.',
+      'Each tower now draws its own visitors from its own open venues. A new, empty tower no longer takes the first tower\'s visitors away.',
+      'Saved games are fixed too: visitors come back as soon as you play.',
+    ],
+  },
+  {
     id: 40,
     date: '8 Dec 2026',
     title: 'Booms, slumps and planning permission',

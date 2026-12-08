@@ -972,7 +972,8 @@ function visitorTimeFactor(h: number): number {
   return 0;
 }
 
-let drawCache = { minute: -1, draw: 0, access: 1 };
+/** Each tower's draw and access, worked out once a game minute (one per tower: a site's towers step in the same minute). */
+const drawCaches = new WeakMap<World, { minute: number; draw: number; access: number }>();
 
 /** How strongly a venue pulls visitors in (a Sky Bar pulls harder the higher it is; a posh tenant, Brass Spoons or `draw` upgrades pull harder still). */
 export function drawOf(r: Room): number {
@@ -982,6 +983,7 @@ export function drawOf(r: Room): number {
 
 export function spawnVisitors(w: World, dt: number) {
   const minute = Math.floor(w.t / MIN);
+  let drawCache = drawCaches.get(w) ?? { minute: -1, draw: 0, access: 1 };
   if (minute !== drawCache.minute) {
     const h = hourOf(w.t);
     // the best Metro Station and Car Park count (their `draw` upgrades too), and up to DRONES.ACCESS_PORTS air-taxi pads
@@ -1008,6 +1010,7 @@ export function spawnVisitors(w: World, dt: number) {
       + (car ? parking.accessBonus(w) * car : carAcross ? parking.accessBonus(carAcross.tower) * SITE.SHARED_ACCESS : 0)
       + pads.sort((a, b) => b - a).slice(0, DRONES.ACCESS_PORTS).reduce((t, v) => t + v, 0) * DRONES.ACCESS;
     drawCache = { minute, draw, access };
+    drawCaches.set(w, drawCache);
   }
   if (drawCache.draw <= 0) return;
   const h = hourOf(w.t);
