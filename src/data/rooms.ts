@@ -111,7 +111,9 @@ export type RoomKind =
   | 'toyStore'
   | 'jewellery'
   | 'beautyStore'
-  | 'departmentStore';
+  | 'departmentStore'
+  // racing (data/racing.ts)
+  | 'stableBlock';
 
 export type RoomCategory = 'core' | 'work' | 'living' | 'hotel' | 'food' | 'retail' | 'services' | 'leisure' | 'transit' | 'utility';
 
@@ -745,6 +747,13 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     cost: 1_800, upkeep: 6, rent: 0, capacity: 3, hours: [5, 24], stayMinutes: 8,
     noise: 3, noiseSensitivity: 0, draw: 0, color: '#9ccf6a',
   },
+  stableBlock: {
+    kind: 'stableBlock', name: 'Stable Block', group: 'Racing', outdoor: true,
+    blurb: 'Stalls for up to 3 racehorses, a tack room and a sand paddock, on the street beside your tower. Buy horses at the auction, train them and race them up the leagues in the Racing panel. Ground floor, out in the open.',
+    category: 'leisure', asset: 'stable_block', tiles: 10, unlockStar: 3, floorRule: 'plaza',
+    cost: 60_000, upkeep: 80, rent: 0, capacity: 3,
+    noise: 2, noiseSensitivity: 0, draw: 0, color: '#a8763e',
+  },
   dogRun: {
     kind: 'dogRun', name: 'Dog Run', group: 'Pets', outdoor: true,
     blurb: 'A fenced run with turf, agility jumps, a tunnel and a water fountain, free to all dog owners. Dogs walked here are happy dogs. Build it on the street plaza or any roof: it needs open sky. Counts toward a Pet-Friendly Certificate (Gold needs one). Busier in summer, shut in storms.',
@@ -849,4 +858,4 @@ export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
 /** Rooms that join this tower to another on the site (data/site.ts): tap one to pick which tower. */
 export const isTowerLink = (k: RoomKind) => k === 'skyLink' || k === 'concourse';
 /** Rooms the tower runs itself (no tenants, never for lease). */
-export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'playground' || k === 'skyBridge' || k === 'skyLink' || k === 'concourse' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => k === 'stableBlock' || isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'playground' || k === 'skyBridge' || k === 'skyLink' || k === 'concourse' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

@@ -33,6 +33,7 @@ import { maglevMaxCars } from '../sim/lifts';
 import { LIFT_SERVICE, clockHour } from '../data/liftService';
 import { CrewRoomSection, CrisisCallout } from './EventView';
 import { CarRows } from './ServiceView';
+import { StableSection } from './RacingView';
 import { tenantsFor } from '../data/tenants';
 import { FrontDeskSection, HotelRoomSection, hotelPill } from './HotelView';
 import { FunctionRoomSection, attendeeLabel, functionPill } from './FunctionsView';
@@ -120,7 +121,8 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {hotelRoom && <HotelRoomSection w={w} r={r} />}
       {r.kind === 'frontDesk' && <FrontDeskSection w={w} r={r} />}
       {fnRoom && <FunctionRoomSection w={w} r={r} />}
-      {isOutdoor(r.kind) && <OutdoorSection w={w} kind={r.kind} />}
+      {isOutdoor(r.kind) && r.kind !== 'stableBlock' && <OutdoorSection w={w} kind={r.kind} />}
+      {r.kind === 'stableBlock' && <StableSection w={w} />}
       {isGreenSpace(r.kind) && (
         <section>
           <h4>Green space</h4>

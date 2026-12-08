@@ -419,4 +419,25 @@ Population counts residents plus office workers (plus hotel guests from Mileston
     1. Stables, horses and racing: the auction, training, Division 5 races and the race view.
     2. Leagues and careers: five divisions, moving up and down, the Cup, more horses, ageing, retiring and selling, and the stable's upgrades.
     3. What it gives the tower: fans, sponsors, trophies, reputation and race reports.
-  - Next: stage 1.
+- **Racing stage 1: horses and racing (9 Dec 2026).** Numbers in data/racing.ts; logic in sim/racing.ts; UI in ui/RacingView.tsx (Racing panel, Stable Block section, the race view); tests in sim/racing.test.ts. Star feature `racing` (★3). Site-wide: `World.racing` points at the first tower's state, which is saved there; racing.hourly runs from the first tower's hourly tick, and racing.catchUp from offline.catchUp.
+  - Stable Block (`stableBlock`): ★3, $60k, $80/day, 10 tiles, street plaza, tower-run. It has 3 stalls; you may own 1 horse for now (MAX_HORSES). Its own upgrades come in stage 2 (it's skipped in the upgrade-catalogue test). Model: blender/tower_assets/rooms_racing.py.
+  - Horses: Speed, Stamina and Nerve, with hidden ceilings and the scout's ranges (±18, narrowing by 3 a race to ±3). A hidden best distance and ground: shown after 2 races at the best distance (or 4 in all), and after one race on firm or soft. Fitness and tiredness run 0–100. A horse ages a year every 120 days; young horses learn faster (AGE_GAIN).
+  - Auction: 3 horses every 5 days, aged 2–4. Each stat now is 26–46, plus room to grow of 6–44 (skewed low). The price is 60 × value^1.6 × 0.85–1.2, where value is 60% now and 40% the scout's guess. Selling gets 85% of the value (60% if injured).
+  - Training: one session a day from a 7-day plan (Rest, Canter, Gallops, Long work, Schooling, with ready-made plans). Gains scale with room to grow (full at 12+), age, tiredness, the trainer and luck.
+    - An injury from hard work has a 12% × (tiredness/100)² chance. It lasts 7–42 days, with a $1.5k–$6k vet bill.
+    - A race adds 25 tiredness; the race-day morning is easy.
+    - Bills each day: $40 care per horse, plus the trainer's wage.
+    - Trainers: the head groom (free, ×0.85 gains), Moira Quill (Gallops +35%, hard work tires more), Tobias Wren (Long work +35%, Schooling −25%), Priya Okafor (half the injury risk, better rest, −5% gains) and Dex Halloran (+2% on race day, $170/day).
+  - Races:
+    - 10 a season, on days 3, 6 … 30 at 3pm at Skyline Park. The card is out as soon as the previous race is over.
+    - The distance is a 1000 m sprint, a 1600 m mile or a 2400 m long race. The ground comes from that day's weather (rain, storm or snow: soft; clear or heat: firm). Each card has 8 runners.
+    - Enter with a tactic (front, stalk or late). The trainer gives a read on your chances, made from abilities before luck.
+    - The simulation runs 12 stretches. Speed = 15.2 + 0.026 × ability, where ability is the stats weighted for the distance × fit × fitness × tiredness × race-day bonus. Luck: day form ±1.4%, stretches ±0.8%. Low nerve risks a slow start, and late runners risk getting stuck in traffic. Pace: each front-runner over 2 costs front-runners 0.5% of their late speed and gives late runners the same.
+    - Calibrated so a horse 10 points better than an 8-runner field wins about 40%, and one 15 points better about 56%. Margins are realistic: in an even field the top three are 1–3 lengths apart.
+    - The same race always runs the same way, seeded from the site.
+  - League: Division 5 with 10 stables (you and 9 of 12 made-up rivals). Points for 1st to 8th are 10, 8, 6, 5, 4, 3, 2, 1. The first four share the purse: 60%, 20%, 12% and 8%. The Division 5 purse is $9k, with a $400 entry fee. Rivals' horses start at 34–50 and gain 0.08 a day. The season ends with a note of your final place, and a new table starts. Moving up and down comes in stage 2.
+  - The race view: a TV-style broadcast in a modal, with the game paused.
+    - A side-on track whose camera follows the leader and pulls back to keep the field in shot. Horses and jockeys are drawn in their silks, and yours is marked.
+    - A running-order strip, commentary (the start, slow starters, leader changes, halfway, traffic, the home straight, the winner by a margin), Skip, and a results table with racing margins (head, ½ L … a distance).
+    - About 24 s whatever the distance. With reduced motion it opens on the result. "Watch again" is in Results.
+  - Next: stage 2.

@@ -18,15 +18,17 @@ import { Coach, CoachTip } from './CoachView';
 import { LevelUpCard } from './LevelView';
 import { SeasonPanel } from './SeasonView';
 import { PetsPanel } from './PetsView';
+import { RacingPanel } from './RacingView';
+import * as racing from '../sim/racing';
 import * as pets from '../sim/pets';
 import * as tutorial from '../sim/tutorial';
 import { Icon } from './Icons';
 import { isCramped, isMobile, PHONE_QUERY, useGame, useMedia, useRailSlots, useSwipeDown } from './hooks';
 
-type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'season' | 'press' | 'pets' | 'menu' | 'feed' | null;
+type PanelId = 'build' | 'overlays' | 'finance' | 'cleaning' | 'ranks' | 'season' | 'press' | 'pets' | 'racing' | 'menu' | 'feed' | null;
 
 const TITLES: Record<Exclude<PanelId, null>, string> = {
-  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', season: 'Season', press: 'Press', pets: 'Pets', menu: 'Menu', feed: 'Advisor',
+  build: 'Build', overlays: 'Views', finance: 'Finances', cleaning: 'Cleaning', ranks: 'Star rank', season: 'Season', press: 'Press', pets: 'Pets', racing: 'Racing', menu: 'Menu', feed: 'Advisor',
 };
 
 function ToolLabel() {
@@ -172,6 +174,7 @@ export function App() {
     { id: 'ranks', icon: <Icon.star />, label: 'Rank' },
     { id: 'press', icon: <Icon.news />, label: 'Press' },
     ...(pets.isOpen(g.world) ? [{ id: 'pets', icon: <Icon.paw />, label: 'Pets' } as Extra] : []),
+    ...(racing.on(g.site) ? [{ id: 'racing', icon: <Icon.horseshoe />, label: 'Racing' } as Extra] : []),
     { id: 'feed', icon: <Icon.bell />, label: 'Advisor' },
     { id: 'undo', icon: <Icon.undo />, label: 'Undo' },
   ];
@@ -250,6 +253,7 @@ export function App() {
           {panel === 'season' && <SeasonPanel />}
           {panel === 'press' && <PressPanel />}
           {panel === 'pets' && <PetsPanel />}
+          {panel === 'racing' && <RacingPanel />}
           {panel === 'menu' && <MenuPanel />}
           {panel === 'feed' && <Feed />}
         </section>

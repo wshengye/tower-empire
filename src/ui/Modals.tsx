@@ -7,6 +7,7 @@ import { Stars } from './TopBar';
 import { ago, money, useGame } from './hooks';
 import { ArticleView } from './PressView';
 import { EventCard } from './EventView';
+import { RaceView } from './RacingView';
 import * as tutorial from '../sim/tutorial';
 import { TUTORIAL } from '../data/tutorial';
 import { SeasonCard } from './SeasonView';
@@ -14,10 +15,10 @@ import { CloudTowers, EmailCode, freeSlot } from './SignIn';
 import { cloud } from '../save/cloud';
 import { game } from '../game';
 
-function Modal({ children, onClose }: { children: preact.ComponentChildren; onClose?: () => void }) {
+function Modal({ children, onClose, cls }: { children: preact.ComponentChildren; onClose?: () => void; cls?: string }) {
   return (
     <div class="modal-back" onClick={(e) => { if (e.target === e.currentTarget) onClose?.(); }}>
-      <div class="modal panel" role="dialog" aria-modal="true">{children}</div>
+      <div class={`modal panel${cls ? ` ${cls}` : ''}`} role="dialog" aria-modal="true">{children}</div>
     </div>
   );
 }
@@ -104,6 +105,13 @@ export function Modals() {
       <Modal onClose={() => g.closeArticle()}>
         <ArticleView a={g.article} />
         <div class="row"><button class="primary" onClick={() => g.closeArticle()}>Back to the tower</button></div>
+      </Modal>
+    );
+  }
+  if (g.race) {
+    return (
+      <Modal cls="race-modal">
+        <RaceView res={g.race} />
       </Modal>
     );
   }

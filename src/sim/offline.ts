@@ -28,6 +28,7 @@ import * as functions from './functions';
 import * as seasons from './seasons';
 import * as structure from './structure';
 import * as city from './city';
+import * as racing from './racing';
 
 export interface AwayReport {
   realSeconds: number;
@@ -113,6 +114,13 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   income += till.income; expenses += till.expenses;
   w.funds += income - expenses;
   w.t += days * DAY;
+  // your racehorses trained, and raced if you'd entered one (the stable pays its own bills and takes its prizes)
+  if (!w.host) {
+    const before = w.funds;
+    racing.catchUp(w, w.t - days * DAY, w.t);
+    const d = w.funds - before;
+    if (d > 0) income += d; else expenses -= d;
+  }
   // a tenant who opened while you were away: satisfaction from that first estimate, not a blank day
   for (const id of fresh) { const r = w.rooms.get(id); if (r && isVenue(r.kind)) r.sat = economy.computeSat(w, r).total; }
   waste.afterAway(w);

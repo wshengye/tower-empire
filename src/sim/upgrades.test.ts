@@ -51,7 +51,7 @@ describe('the upgrade catalogue (data/upgrades.ts)', () => {
     const ids = new Set(UPGRADES.map((u) => u.id));
     expect(ids.size).toBe(UPGRADES.length);
     expect(UPGRADES.length).toBeGreaterThanOrEqual(200);
-    const skip: RoomKind[] = ['lobby', 'skyLobby', 'skyBridge'];
+    const skip: RoomKind[] = ['lobby', 'skyLobby', 'skyBridge', 'stableBlock']; // the Stable Block's own upgrades come with the next racing update
     for (const k of Object.keys(ROOMS) as RoomKind[]) {
       const own = UPGRADES.filter((u) => u.kind === k).length;
       if (skip.includes(k)) expect(own, k).toBe(0);

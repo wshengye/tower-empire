@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 44,
+    date: '9 Dec 2026',
+    title: 'Racing: buy, train and race a racehorse',
+    items: [
+      'From ★3, build a Stable Block on the street beside your tower (Build → Leisure → Racing) and open the new Racing panel.',
+      'Buy a horse at the auction. You see what it can do now. How good it could become is only the scout\'s guess, so a bargain can turn out a star and a dear one a dud.',
+      'Train it with a weekly plan: Gallops for Speed, Long work for Stamina, Schooling for Nerve, and rest days. Hard work tires a horse, and a tired horse can get hurt. Hire a trainer for their speciality.',
+      'Race at Skyline Park every 3 days. Check the distance, the ground (rain makes it soft) and the rivals, pick a tactic, then watch the race. The first four win prize money and points in the Division 5 table.',
+      'Nothing\'s certain: the best horse wins often, not always. Moving up the divisions comes with the next racing update.',
+    ],
+  },
+  {
     id: 43,
     date: '9 Dec 2026',
     title: 'Fixed: emergencies in your other towers',

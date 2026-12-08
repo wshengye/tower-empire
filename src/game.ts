@@ -9,6 +9,7 @@ import { ROOMS, isHall, type RoomKind } from './data/rooms';
 import { TRANSPORT, type TransportKind } from './data/transport';
 import { World, levelName, type Check, type FloorPlan, type SaveData } from './sim/world';
 import type { Article } from './sim/types';
+import type { RaceResult } from './sim/racing';
 import * as reviews from './sim/reviews';
 import * as incidents from './sim/incidents';
 import { catchUpSite, type AwayReport } from './sim/offline';
@@ -104,6 +105,8 @@ export class Game {
   private laterUpdate = 0;
   /** An article open for reading (the game waits while it's open). */
   article: Article | null = null;
+  /** A race to watch (your horse ran): shown over the tower, the game paused. */
+  race: RaceResult | null = null;
   /** The event card is tucked away so you can look at the tower (the game stays paused). */
   peekEvent = false;
   /** The floating marker over the mystery shopper (set by the UI). */
@@ -301,6 +304,7 @@ export class Game {
     this.placement = null;
     this.awayReport = null;
     this.article = null;
+    this.race = null;
     this.gameOver = null;
     this.levelUp = null;
     if (fromSave?.savedAt) {
@@ -328,6 +332,7 @@ export class Game {
         if (type === 'construct') { this.saveState = 'dirty'; this.listenTowers(); }
         if (type === 'notice') this.emit('notice');
         if (type === 'article') { this.article = payload as Article; this.emit('ui'); }
+        if (type === 'race') { this.race = payload as RaceResult; this.emit('ui'); }
         if (type === 'event') { this.peekEvent = false; this.emit('ui'); }
         // the other towers' lifts and tills are out of earshot
         if (t === this.world || t === this.site) this.sound.onWorldEvent(type, payload);
@@ -661,7 +666,7 @@ export class Game {
   follow(pid: number | null) { this.following = pid; this.emit(); }
 
   /** A side panel something outside the toolbar asked to open (a coach tip's "Show me"); App picks it up. */
-  panelReq: 'finance' | 'ranks' | 'cleaning' | 'pets' | 'season' | 'build' | 'press' | null = null;
+  panelReq: 'finance' | 'ranks' | 'cleaning' | 'pets' | 'season' | 'build' | 'press' | 'racing' | null = null;
   openPanel(p: NonNullable<Game['panelReq']>) { this.panelReq = p; this.emit('ui'); }
 
   setOverlay(o: Overlay) {
@@ -1152,7 +1157,7 @@ export class Game {
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     const w = this.world, site = this.site;
-    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !site.cardTower && !this.welcoming(site) && !tutorial.holdsClock(site)) site.advance(dt * this.speed);
+    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !this.race && !site.cardTower && !this.welcoming(site) && !tutorial.holdsClock(site)) site.advance(dt * this.speed);
     // keyboard panning
     const k = this.panKeys, r = this.renderer;
     if (this.inSite) {
@@ -1176,7 +1181,7 @@ export class Game {
     this.coachMarks(w);
     r.render(site, w, this.placing ? { place: this.placing.place, ok: !this.placing.reason } : null);
     this.placeCriticTag();
-    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.whatsNew || !!this.gameOver || !!this.article || !!site.cardTower, this.speed);
+    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.whatsNew || !!this.gameOver || !!this.article || !!this.race || !!site.cardTower, this.speed);
     // UI refresh ~6 Hz
     this.uiTimer += dt;
     if (this.uiTimer > 0.16) { this.uiTimer = 0; this.emit('tick'); }
@@ -1213,6 +1218,7 @@ export class Game {
   }
 
   closeArticle() { this.article = null; this.emit('ui'); }
+  closeRace() { this.race = null; this.emit('ui'); }
 
   // ───────────────────────── event cards ─────────────────────────
   // the card can be any tower's (an emergency in your second tower is that tower's card)

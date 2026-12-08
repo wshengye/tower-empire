@@ -40,6 +40,7 @@ import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
 import { STRUCTURE } from '../data/structure';
 import * as city from './city';
+import * as racing from './racing';
 import { TWIN } from '../data/twin';
 import { inGap, joinFloor, newTiles, sameStrip, segsOf, stripOf, tilesOf, type Seg } from './floors';
 import { TUTORIAL } from '../data/tutorial';
@@ -175,6 +176,8 @@ export interface SaveData {
   parking?: Partial<parking.ParkingState>;
   /** The food guide (absent on saves from before it). */
   guide?: Partial<guide.GuideState>;
+  /** Your racehorses and the league (sim/racing.ts); the first tower's only. */
+  racing?: Partial<racing.RacingState>;
 }
 
 export class World {
@@ -206,6 +209,7 @@ export class World {
   private _bankruptDays = 0;
   private _gameOver = false;
   private _notices: Notice[] = [];
+  private _racing: racing.RacingState = racing.freshState();
   private _season: SeasonState = { seed: 0, index: 0, goals: [], count: {}, festivalOffered: -1, festivalUntil: 0, snow: 0 };
   private _seasonsOn = World.seasonsDefault;
   private _loan: Loan | null = null;
@@ -240,6 +244,9 @@ export class World {
   get season(): SeasonState { return this.host ? this.host.season : this._season; }
   set season(v: SeasonState) { if (this.host) this.host.season = v; else this._season = v; }
   /** Seasons change demand and weather (tests switch this off so nothing else shifts). */
+  /** The site's racing stable (kept on the first tower). */
+  get racing(): racing.RacingState { return this.host ? this.host.racing : this._racing; }
+  set racing(v: racing.RacingState) { if (this.host) this.host.racing = v; else this._racing = v; }
   get seasonsOn(): boolean { return this.host ? this.host.seasonsOn : this._seasonsOn; }
   set seasonsOn(v: boolean) { if (this.host) this.host.seasonsOn = v; else this._seasonsOn = v; }
   /** The bank loan being repaid, if any (see sim/loans.ts). */
@@ -1510,7 +1517,7 @@ export class World {
       if (this.lastHour >= 0) {
         economy.hourly(this); hotels.hourly(this); functions.hourly(this); reviews.hourly(this); emergencies.hourly(this); visitors.hourly(this); pets.hourly(this); guide.hourly(this);
         // event cards and the season's festival come to the site's first tower
-        if (!this.host) { incidents.hourly(this); seasons.hourly(this); }
+        if (!this.host) { incidents.hourly(this); seasons.hourly(this); racing.hourly(this); }
       }
       this.lastHour = hour;
     }
@@ -1586,6 +1593,7 @@ export class World {
       ...(pets.isDefault(this.pets) ? {} : { pets: pets.fromSave(this.pets) }),
       ...(parking.isDefault(this.parking) ? {} : { parking: parking.fromSave(this.parking) }),
       ...(guide.isDefault(this.guide) ? {} : { guide: guide.fromSave(this.guide) }),
+      ...(this.host || racing.isDefault(this.racing) ? {} : { racing: racing.toSave(this.racing) }),
       ...(this.sandbox ? { sandbox: true } : {}),
       ...(this.annex.length ? { annex: this.annex.map((a) => ({ id: a.towerId, place: { ...a.place }, data: a.toSave() })) } : {}),
     };
@@ -1601,6 +1609,7 @@ export class World {
     w.pets = pets.fromSave(d.pets);
     w.parking = parking.fromSave(d.parking);
     w.guide = guide.fromSave(d.guide);
+    w.racing = racing.fromSave(d.racing);
     for (const [l, x0, x1, g0, g1] of d.strips) { w.strips.set(l, g0 !== undefined && g1 !== undefined ? { x0, x1, gap: [g0, g1] } : { x0, x1 }); w.gridFor(l, w.grid); w.gridFor(l, w.tgrid); w.gridFor(l, w.agrid); }
     for (const r of d.rooms) {
       const room: Room = { ...r, inside: 0, parked: 0 };

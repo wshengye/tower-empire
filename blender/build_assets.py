@@ -190,6 +190,8 @@ ASSETS = {
     # Pets update (rooms_pets.py); dog_run is open-air like the Milestone 8 rooms
     "pet_relief":      A("rooms_pets.pet_relief", "room", 15000, (4, 3.7, 8), thumb=True, cam=NARROW_CAM),
     "dog_run":         A("rooms_pets.dog_run", "room", 15000, (16, 3.7, 8), thumb=True, cam=dict(ROOM_CAM, el=12)),
+    # Horse racing (rooms_racing.py); the stable block is open-air like dog_run
+    "stable_block": A("rooms_racing.stable_block", "room", 15000, (20, 3.7, 8), thumb=True, cam=dict(ROOM_CAM, el=12)),
     "pet_shop":        A("rooms_pets.pet_shop", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "vet":             A("rooms_pets.vet", "room", 15000, (8, 3.7, 8), thumb=True, cam=ROOM_CAM),
     "pet_groomer":     A("rooms_pets.pet_groomer", "room", 15000, (6, 3.7, 8), thumb=True, cam=NARROW_CAM),

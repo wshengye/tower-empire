@@ -99,6 +99,8 @@ SPEC["department_store"] = (18000, (32, 3.7, 8), "corner")
 SPEC["tower_school"] = (18000, (24, 3.7, 8), "corner")
 SPEC["kids_club"] = (ROOM, (12, 3.7, 8), "corner")
 SPEC["playground"] = (ROOM, (16, 3.7, 8), "corner")
+# Horse racing (rooms_racing.py)
+SPEC["stable_block"] = (ROOM, (20, 3.7, 8), "corner")
 THUMBS = [n for n in SPEC if SPEC[n][2] in ("corner", "inside4", "cabin")
           and n not in ("facade_panel", "roof_crown")]
 # Minimum anchors per room. Keys: a type ("seat", "stand", "browse", "staff";
@@ -201,6 +203,8 @@ ROOM_ANCHORS = {
     "tower_school": _m(seat__KID=12, stand__KID=3, staff=2, staff__teacher=2, stand=2, stand__parent=2),
     "kids_club": _m(seat__KID=6, stand__KID=4, staff=1, staff__carer=1, stand=2, stand__parent=2),
     "playground": _m(stand__KID=6, seat__KID=2, seat__bench=4, stand=2, stand__parent=2),
+    # --- horse racing ---
+    "stable_block": _m(stand__groom=2),
 }
 KID_SCALE = 0.6      # the game draws kids as a 0.6-scale person (1.05 m; seated hips 0.28 m)
 LEGS_FREE = ("BIKE",)  # straddled seats: legs go either side of the frame, so only the

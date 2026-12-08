@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-08T03:12:07+00:00",
+  "generated": "2026-12-08T17:14:34+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -3996,6 +3996,44 @@
         {"type": "stand", "x": 13.75, "y": 0.032, "z": -1.25, "yaw": 60.0, "tag": "dog"},
         {"type": "stand", "x": 10.65, "y": 0.03, "z": -3.55, "yaw": 180.0, "tag": "dog"},
         {"type": "stand", "x": 12.6, "y": 0.03, "z": -5.3, "yaw": -45.0, "tag": "dog"}
+      ]
+    },
+    "stable_block": {
+      "file": "models/stable_block.glb",
+      "tris": 13312,
+      "size": [
+        20.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_lamp",
+        "brass",
+        "concrete_dark",
+        "hair",
+        "leather_tan",
+        "leaves_dark",
+        "metal_black",
+        "metal_brushed",
+        "od_aqua",
+        "od_cobble",
+        "od_red",
+        "paint_white",
+        "rc_bay",
+        "rc_chestnut",
+        "rc_dark",
+        "rc_door",
+        "rc_grey",
+        "rc_hay",
+        "rc_roof",
+        "rc_sand",
+        "rc_timber",
+        "stone_warm"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 2.3, "y": 0.01, "z": -3.75, "yaw": 175.0, "tag": "groom"},
+        {"type": "stand", "x": 9.05, "y": 0.01, "z": -3.25, "yaw": 70.0, "tag": "groom"},
+        {"type": "stand", "x": 11.75, "y": 0.01, "z": -2.25, "yaw": 90.0, "tag": "groom"}
       ]
     },
     "pet_shop": {

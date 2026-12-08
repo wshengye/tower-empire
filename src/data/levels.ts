@@ -103,7 +103,7 @@ export const LEVELS: LevelDef[] = [
 ];
 
 /** Systems that switch on at a star. */
-export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'weather' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave' | 'doubleDeck' | 'economy' | 'planning';
+export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'weather' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave' | 'doubleDeck' | 'economy' | 'planning' | 'racing';
 
 export const FEATURE_STAR: Record<Feature, number> = {
   /** Event cards: tenant drama, city news, offers and gambles. */
@@ -132,6 +132,8 @@ export const FEATURE_STAR: Record<Feature, number> = {
   economy: 3,
   /** Planning permission above 40 floors (data/city.ts). */
   planning: 3,
+  /** Racehorses: a Stable Block, the auction, training and races (data/racing.ts). */
+  racing: 3,
 };
 
 /** From ★4, bar trouble and thefts come this many times as often (a Security HQ still cuts them). */
@@ -157,6 +159,7 @@ export const STAR_CHANGES: Record<number, string[]> = {
     'Festivals: once a season the city invites your tower to join its festival, for crowds of visitors.',
     'Booms and slumps: the city\'s economy rises and falls, moving rents, tenants and visitors. The Metro Ledger warns you a few days ahead (Press panel).',
     'Planning permission: above 40 floors the city wants a public plaza, affordable homes or a transit upgrade first (Rank panel).',
+    'Racing: build a Stable Block, buy a racehorse at the auction, train it and race it at Skyline Park (Racing panel).',
   ],
   4: [
     'Crime grows: trouble at the bar and thefts come twice as often. A Security HQ cuts them back.',
