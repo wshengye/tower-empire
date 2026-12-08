@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-08T17:14:34+00:00",
+  "generated": "2026-12-08T17:37:04+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -5059,6 +5059,37 @@
         "EMIT_warm",
         "metal_black",
         "screen_bezel"
+      ]
+    },
+    "lobby_trophy_cabinet": {
+      "file": "models/lobby_trophy_cabinet.glb",
+      "tris": 676,
+      "size": [
+        1.8,
+        2.3,
+        0.5
+      ],
+      "materials": [
+        "EMIT_warm",
+        "GLASS_tc_case",
+        "GLASS_tc_shelf",
+        "brass",
+        "tc_felt",
+        "walnut",
+        "wood_dark"
+      ]
+    },
+    "lobby_trophy_cup": {
+      "file": "models/lobby_trophy_cup.glb",
+      "tris": 868,
+      "size": [
+        0.239,
+        0.42,
+        0.16
+      ],
+      "materials": [
+        "gold",
+        "stone_dark"
       ]
     },
     "elevator_shaft": {

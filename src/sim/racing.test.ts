@@ -6,6 +6,7 @@ import { Rng } from './rng';
 import * as racing from './racing';
 import * as units from './units';
 import * as seasons from './seasons';
+import * as visitors from './visitors';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
 
@@ -317,5 +318,82 @@ describe('the Stable Block\'s upgrades (stage 2)', () => {
       for (let d = 1; d <= day; d++) { h.injuredUntil = undefined; h.tired = 0; goTo(w, d, 1); }
       expect(h.lastSession).toBe(gallops ? 'gallops' : 'weather');
     }
+  });
+});
+
+describe('what racing gives the tower (stage 3)', () => {
+  const yourRow = (w: World) => w.racing.table.find((r) => r.stable === -1)!;
+
+  it('a race day with your runner brings fans to the tower; a win brings a party the next day', () => {
+    const w = tower();
+    const h = withHorse(w);
+    const card = racing.nextCard(w)!;
+    goTo(w, card.day, 9);
+    expect(racing.fans(w).raceDay).toBe(0); // not entered
+    expect(racing.enter(w, h.id, 'stalk')).toBeNull();
+    expect(racing.fans(w).raceDay).toBe(RACING.FANS.RACE_DAY[4]);
+    expect(racing.visitorMul(w)).toBeCloseTo(1 + RACING.FANS.RACE_DAY[4]);
+    expect(visitors.todayReasons(w).some((r) => /Race day/.test(r.label))).toBe(true);
+    w.racing.lastWin = { day: card.day, big: false };
+    goTo(w, card.day + 1, 9);
+    expect(racing.fans(w).party).toBe(RACING.FANS.WIN_PARTY[4]);
+    goTo(w, card.day + 2, 9);
+    expect(racing.fans(w).party).toBe(0);
+  });
+
+  it('a win lifts every tower\'s reputation and makes the racing column', () => {
+    const w = tower();
+    const h = withHorse(w);
+    for (const k of STATS) { h.stats[k] = 99; h.cap[k] = 99; }
+    h.fitness = 100; h.tired = 0; h.dist = racing.nextCard(w)!.distance; h.ground = 'any';
+    for (const r of w.racing.rivals) r.stats = { speed: 15, stamina: 15, nerve: 15 };
+    racing.enter(w, h.id, 'stalk');
+    const rep = w.reputation;
+    goTo(w, racing.nextCard(w)!.day, RACING.RACES.HOUR);
+    expect(w.racing.results[0].you?.place).toBe(1);
+    expect(w.reputation).toBe(rep + RACING.REPUTATION.WIN);
+    expect(w.racing.reports.at(-1)?.headline).toMatch(h.name);
+    expect(w.racing.lastWin?.day).toBe(w.racing.results[0].day);
+  });
+
+  it('sponsors from Division 3: paid every day, and a bonus for a top-half finish', () => {
+    const w = tower();
+    goTo(w, 0, 8);
+    expect(w.racing.sponsor).toBeUndefined();
+    w.racing.division = 3;
+    const third = () => { w.racing.table.forEach((r, i) => { r.points = 50 - i * 5; r.runs = 10; }); Object.assign(yourRow(w), { points: 38, runs: 10 }); }; // rivals 45, 40, 35 …: you're 3rd
+    third();
+    goTo(w, 30, 1); // third: stays in Division 3, and a sponsor signs on
+    expect(w.racing.division).toBe(3);
+    const sp = w.racing.sponsor!;
+    expect(sp.perDay).toBe(RACING.SPONSORS.PER_DAY[2]);
+    const funds = w.funds;
+    goTo(w, 31, 1);
+    expect(w.funds - funds).toBe(sp.perDay);
+    third();
+    const before = w.funds;
+    goTo(w, 60, 1);
+    expect(w.funds - before).toBe(sp.bonus + RACING.SPONSORS.PER_DAY[2] * 29); // days 32 … 60 paid, and the bonus at the season's end
+    // relegated below Division 3: no sponsor
+    w.racing.division = 4;
+    w.racing.table.forEach((r) => { r.points = 30; r.runs = 10; });
+    Object.assign(yourRow(w), { points: 10, runs: 10 });
+    goTo(w, 90, 1);
+    expect(w.racing.division).toBe(5); // bottom of Division 4: relegated
+    expect(w.racing.sponsor).toBeUndefined();
+  });
+
+  it('winning your division: a trophy for the lobby cabinet, reputation, a report and a big party', () => {
+    const w = tower();
+    goTo(w, 0, 8);
+    w.racing.table.forEach((r) => { r.points = 20; r.runs = 10; });
+    Object.assign(yourRow(w), { points: 80, runs: 10, wins: 6 });
+    const rep = w.reputation;
+    goTo(w, 30, 1);
+    expect(w.racing.titles).toEqual([{ season: 0, division: 5 }]);
+    expect(racing.trophies(w)).toBe(1);
+    expect(w.reputation).toBe(rep + RACING.REPUTATION.TITLE + RACING.REPUTATION.PROMOTED);
+    expect(w.racing.reports.some((r) => /champions/.test(r.headline))).toBe(true);
+    expect(racing.fans(w).party).toBe(RACING.FANS.WIN_PARTY[3] * 2); // promoted to Division 4 by then
   });
 });

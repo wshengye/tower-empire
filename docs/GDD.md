@@ -452,4 +452,14 @@ Population counts residents plus office workers (plus hotel guests from Mileston
     - all-weather gallops ($28k, big): hard work goes ahead in storms and snow;
     - vet box and pool ($22k, big): injuries −30%, healing 30% sooner.
     Without the gallops, storms and snow (NO_HARD_WORK_IN, seasons on) turn hard sessions into a canter.
-  - Next: stage 3.
+- **Racing stage 3: what it gives the tower (9 Dec 2026).** Same files, plus render/tower.ts (the cabinet), sim/people.ts and sim/visitors.ts (fans), and ui/PressView.tsx (the column). Models: blender/tower_assets/lobby_trophies.py.
+  - Fans: racing.visitorMul multiplies every tower's visitors.
+    - A race day when you have a runner (entered, or it has run) adds +30/22/15/10/6% for Divisions 1 … 5 (FANS.RACE_DAY).
+    - The day after a win, the party adds +25/18/12/8/5% (FANS.WIN_PARTY), doubled after the Cup or a title. A title's party is on the new season's first day.
+    - Finance's "today" reasons list both.
+  - Sponsors: from Division 3, a made-up company signs on at each season's start. It pays $400/$800/$1,500 a day in Divisions 3/2/1, plus $12k/$30k/$60k for a top-half finish. Income goes to 'Racing'; the table section shows the deal.
+  - Titles: finishing first in a division season goes in `titles`. Titles and Cup wins are the trophies (racing.trophies).
+  - The trophy cabinet: in the first tower's ground lobby, near the right-hand end and clear of the media wall, against the back wall. A cup stands on its shelves for each trophy, up to 9.
+  - Reputation for every tower on the site: a win +1, a title +3, the Cup +4, promotion +2, relegation −2.
+  - The Daily Skyline's racing column (Press panel, under the Metro Ledger's): the latest 3 reports (wins with the margin and tactic, the Cup, titles, promotion, the drop). The last 8 are kept.
+- **Racing round finished.** Next: ask the user what's next.

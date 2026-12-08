@@ -234,6 +234,11 @@ ASSETS = {
                           cam=dict(az=30, el=18, lens=50, margin=0.08)),
     "lobby_media_wall": A("lobby_styles.lobby_media_wall", "prop", 3000, None, origin=BOTTOM_CENTRE, thumb=True,
                           cam=dict(az=12, el=6, lens=40, margin=0.05)),
+    # racing trophies (lobby_trophies.py): the cabinet's shelves stay empty, the game adds cups
+    "lobby_trophy_cabinet": A("lobby_trophies.lobby_trophy_cabinet", "prop", 3000, None, origin=BOTTOM_CENTRE,
+                              thumb=True, cam=dict(az=22, el=8, lens=50, margin=0.06)),
+    "lobby_trophy_cup":     A("lobby_trophies.lobby_trophy_cup", "prop", 900, None, origin=BOTTOM_CENTRE,
+                              thumb=True, cam=dict(az=24, el=14, lens=50, margin=0.08)),
     # transport
     "elevator_shaft":         A("transport.elevator_shaft", "transport", 4000, (4, 4, 8), thumb=True,
                                 cam=dict(az=6, el=5, lens=35, margin=0.04, tile_z=2),

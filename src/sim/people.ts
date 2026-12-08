@@ -34,6 +34,7 @@ import * as parking from './parking';
 import * as siteplan from './site';
 import { SITE } from '../data/site';
 import * as brands from './brands';
+import * as racing from './racing';
 import * as guide from './guide';
 import * as kids from './kids';
 import { KIDS } from '../data/kids';
@@ -1017,7 +1018,7 @@ export function spawnVisitors(w: World, dt: number) {
   const today = visitors.todayMul(w); // the weekend, and a busy or quiet day in the city
   const rep = 0.3 + (w.reputation / 100) * 1.4;
   const buzz = 1 + w.reviews.buzz + incidents.visitorBoost(w); // a recent article or event brings more visitors (or fewer)
-  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * today * buzz * seasons.visitorMul(w) * lobby.visitorMul(w) * brands.visitorMul(w);
+  const perHour = drawCache.draw * BALANCE.VISITORS_PER_DRAW * visitorTimeFactor(h) * drawCache.access * rep * today * buzz * seasons.visitorMul(w) * lobby.visitorMul(w) * brands.visitorMul(w) * racing.visitorMul(w);
   w.visitorCarry += (perHour * dt) / HOUR;
   let guard = 0;
   while (w.visitorCarry >= 1 && guard++ < 20) {

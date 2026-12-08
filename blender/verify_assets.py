@@ -101,6 +101,9 @@ SPEC["kids_club"] = (ROOM, (12, 3.7, 8), "corner")
 SPEC["playground"] = (ROOM, (16, 3.7, 8), "corner")
 # Horse racing (rooms_racing.py)
 SPEC["stable_block"] = (ROOM, (20, 3.7, 8), "corner")
+# Racing trophies (lobby_trophies.py): sizes are game axes [w, h, d]
+SPEC["lobby_trophy_cabinet"] = (3000, (1.8, 2.3, 0.5), "bottom")
+SPEC["lobby_trophy_cup"] = (900, (0.24, 0.42, 0.16), "bottom")
 THUMBS = [n for n in SPEC if SPEC[n][2] in ("corner", "inside4", "cabin")
           and n not in ("facade_panel", "roof_crown")]
 # Minimum anchors per room. Keys: a type ("seat", "stand", "browse", "staff";

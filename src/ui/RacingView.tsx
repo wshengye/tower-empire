@@ -49,6 +49,7 @@ function StatBar({ label, now, range }: { label: string; now: number; range?: [n
 }
 
 const formText = (f: number[]) => (f.length ? f.join('-') : 'no runs yet');
+const seasonName = (i: number) => { const n = seasons.seasonOfIndex(i); return `${n[0].toUpperCase()}${n.slice(1)}, year ${Math.floor(i / 4) + 1}`; };
 
 // ───────────────────────── the panel ─────────────────────────
 export function RacingPanel() {
@@ -117,13 +118,15 @@ function StableTab({ w, goAuction }: { w: World; goAuction: () => void }) {
         </ul>
         <p class="small muted">Wages are paid each day you own a horse.</p>
       </section>
-      {(s.cups.length > 0 || s.retired.length > 0) && (
+      {(s.cups.length > 0 || s.titles.length > 0 || s.retired.length > 0) && (
         <section>
           <h4>Your stable's record</h4>
           <ul class="breakdown">
             {s.cups.map((c) => <li key={`c${c.season}`}><span>🏆 {RACING.CUP.NAME}, year {Math.floor(c.season / 4) + 1}</span><b>{c.horse}</b></li>)}
+            {s.titles.map((t) => <li key={`t${t.season}`}><span>🏆 Division {t.division} champions</span><b>{seasonName(t.season)}</b></li>)}
             {s.retired.map((r) => <li key={`r${r.name}`}><span>{r.name} (retired at {r.age})</span><b>{r.wins} win{r.wins === 1 ? '' : 's'} · {money(r.earnings)}</b></li>)}
           </ul>
+          {racing.trophies(w) > 0 && <p class="small muted">Your trophies are on show in the cabinet in your lobby.</p>}
         </section>
       )}
       <section>
@@ -272,6 +275,9 @@ function RacesTab({ w }: { w: World }) {
           </tbody>
         </table>
         <p class="small muted">Points for 1st to 8th: {RACING.POINTS.join(', ')}. The first four win prize money. When the season ends, {s.division === 5 ? `the top ${RACING.LEAGUE.UP} go up to Division 4` : s.division === 1 ? `the bottom ${RACING.LEAGUE.DOWN} go down to Division 2` : `the top ${RACING.LEAGUE.UP} go up and the bottom ${RACING.LEAGUE.DOWN} go down`}.{s.division === 1 ? ` Winter ends with the ${RACING.CUP.NAME}, for ${RACING.CUP.PURSE_MUL}× the purse.` : ''}</p>
+        {s.sponsor && s.sponsor.season === s.season && <p class="small">Sponsor: <b>{s.sponsor.name}</b>, {money(s.sponsor.perDay)} a day, and {money(s.sponsor.bonus)} more for a top-half finish.</p>}
+        {!s.sponsor && s.division > RACING.SPONSORS.FROM_DIVISION && <p class="small muted">Sponsors come on board from Division {RACING.SPONSORS.FROM_DIVISION}.</p>}
+        <p class="small muted">Race days with a runner bring fans to your towers (+{Math.round(RACING.FANS.RACE_DAY[s.division - 1] * 100)}% visitors in Division {s.division}), and a win brings a party the next day.</p>
         {s.lastSeason && <p class="small">Last season: {racing.ordinal(s.lastSeason.place)} in Division {s.lastSeason.division}, {s.lastSeason.points} points{s.lastSeason.moved === 'up' ? ', promoted' : s.lastSeason.moved === 'down' ? ', relegated' : ''}.</p>}
       </section>
       {s.results.length > 0 && (
@@ -319,6 +325,21 @@ function AuctionTab({ w }: { w: World }) {
       })}
       {!s.lots.length && <p class="small muted">Nothing left at this auction. More horses {daysText(left)}.</p>}
     </>
+  );
+}
+
+// ───────────────────────── the racing column (Press panel) ─────────────────────────
+export function RacingColumn({ w }: { w: World }) {
+  useGame(['tick']);
+  const s = w.site.racing;
+  if (!racing.on(w.site) || !s.reports.length) return null;
+  return (
+    <section class="city-column racing-column">
+      <h4>Racing · {RACING.PAPER}</h4>
+      {s.reports.slice(-3).reverse().map((r, i) => (
+        <p key={`${r.day}${i}`} class={i ? 'small' : ''}><b>“{r.headline}.”</b> {r.text} <span class="muted small">Day {r.day + 1}.</span></p>
+      ))}
+    </section>
   );
 }
 

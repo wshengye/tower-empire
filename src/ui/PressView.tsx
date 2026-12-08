@@ -9,6 +9,7 @@ import { Icon } from './Icons';
 import { useGame } from './hooks';
 import { GuideSection } from './VenueView';
 import { CityColumn } from './CityView';
+import { RacingColumn } from './RacingView';
 
 /** "★★★½" for 3.5. */
 export function starText(n: number): string {
@@ -82,6 +83,7 @@ export function PressPanel() {
         </div>
       )}
       <CityColumn w={w} />
+      <RacingColumn w={w} />
       {w.reviews.buzz !== 0 && (
         <p class="muted small">Press buzz: visitors {w.reviews.buzz > 0 ? '+' : '−'}{Math.round(Math.abs(w.reviews.buzz) * 100)}% (fading day by day).</p>
       )}

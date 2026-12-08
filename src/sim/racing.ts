@@ -114,12 +114,20 @@ export interface RacingState {
   retired: { name: string; runs: number; wins: number; earnings: number; age: number }[];
   /** Cups won: the season and the horse. */
   cups: { season: number; horse: string }[];
+  /** Division titles won (finished first). */
+  titles: { season: number; division: number }[];
+  /** This season's sponsor, if any. */
+  sponsor?: { name: string; perDay: number; bonus: number; season: number };
+  /** Your last win, for the party the day after (a title or the Cup: a big one). */
+  lastWin?: { day: number; big: boolean };
+  /** The racing column's reports, newest last. */
+  reports: { day: number; headline: string; text: string; good: boolean }[];
   nextId: number;
 }
 
 export const freshState = (): RacingState => ({
   started: false, horses: [], trainer: 'groom', silks: 0, division: 5, season: -1, rivals: [], table: [],
-  lots: [], auctionDay: 0, lastDay: -1, ran: [], results: [], retired: [], cups: [], nextId: 1,
+  lots: [], auctionDay: 0, lastDay: -1, ran: [], results: [], retired: [], cups: [], titles: [], reports: [], nextId: 1,
 });
 export const isDefault = (s: RacingState) => !s.started;
 export const fromSave = (d?: Partial<RacingState>): RacingState => ({ ...freshState(), ...(d ? JSON.parse(JSON.stringify(d)) : {}) });
@@ -238,6 +246,7 @@ function startSeason(w: World, season: number) {
   s.table = [{ stable: -1, points: 0, runs: 0, wins: 0 }, ...s.rivals.map((r) => ({ stable: r.stable, points: 0, runs: 0, wins: 0 }))];
   s.ran = s.ran.filter((id) => Math.floor(id / 100) >= season);
   s.entry = undefined;
+  signSponsor(w, season);
 }
 
 /** The table, best first (points, then wins, then you ahead of a rival on a tie). */
@@ -246,7 +255,7 @@ export function standings(w: World): TableRow[] {
 }
 export const yourPlace = (w: World) => standings(w).findIndex((r) => r.stable === -1) + 1;
 
-function endSeason(w: World) {
+function endSeason(w: World, day: number) {
   const s = st(w);
   if (s.season < 0 || !s.table.length) return;
   const place = yourPlace(w), you = s.table.find((r) => r.stable === -1)!, n = s.table.length;
@@ -254,13 +263,73 @@ function endSeason(w: World) {
   const down = place > n - RACING.LEAGUE.DOWN && s.division < 5;
   s.lastSeason = { season: s.season, place, points: you.points, division: s.division, moved: up ? 'up' : down ? 'down' : undefined };
   const was = s.division;
+  if (you.runs && s.sponsor && place <= Math.floor(n / 2)) {
+    w.funds += s.sponsor.bonus;
+    w.ledger.income['Racing'] = (w.ledger.income['Racing'] ?? 0) + s.sponsor.bonus;
+    w.notify('good', `🏇 ${s.sponsor.name} paid a $${s.sponsor.bonus.toLocaleString()} bonus for a top-half finish.`, {});
+  }
+  if (you.runs && place === 1) {
+    s.titles.push({ season: s.season, division: was });
+    s.lastWin = { day: day - 1, big: true }; // the party is on the new season's first day
+    fame(w, RACING.REPUTATION.TITLE);
+    report(w, `${youName(w)} are Division ${was} champions`, `A season to remember: ${you.wins} win${you.wins === 1 ? '' : 's'} and ${you.points} points put ${youName(w)} top of Division ${was}. The trophy goes in the cabinet in the lobby.`);
+  }
+  if (up) { fame(w, RACING.REPUTATION.PROMOTED); if (place !== 1) report(w, `${youName(w)} going up`, `${ordinal(place)} in Division ${was} is enough: ${youName(w)} race in Division ${was - 1} next season.`); }
+  if (down) { fame(w, RACING.REPUTATION.RELEGATED); report(w, `Down goes ${youName(w)}`, `A hard season ends ${ordinal(place)} of ${n} in Division ${was}, and in the drop to Division ${was + 1}.`, false); }
   if (up) s.division--;
   else if (down) s.division++;
+  w.stateVersion++;
   const head = `🏇 The racing season is over: ${youName(w)} finished ${ordinal(place)} of ${n} in Division ${was}, with ${you.points} points.`;
   if (up) w.notify('good', `${head} Promoted to Division ${s.division}! Bigger purses, tougher rivals${maxHorses(w) > RACING.MAX_HORSES[was - 1] ? `, and room for ${maxHorses(w)} horses` : ''}.`, {});
   else if (down) w.notify('warn', `${head} Relegated to Division ${s.division}.${s.horses.length > maxHorses(w) ? ' You keep your horses, but can\'t buy more until you climb back.' : ''}`, {});
   else if (you.runs) w.notify(place <= 3 ? 'good' : 'info', `${head} A new season starts today.`, {});
 }
+
+/** Reputation for every tower on the site (racing fame is the site's). */
+function fame(w: World, d: number) {
+  if (!d) return;
+  for (const t of w.towers) t.reputation = clamp(t.reputation + d);
+}
+
+/** A report in the racing column (kept to the last few). */
+function report(w: World, headline: string, text: string, good = true) {
+  const s = st(w);
+  s.reports = [...s.reports, { day: dayOf(w.t), headline, text, good }].slice(-8);
+}
+
+/** From SPONSORS.FROM_DIVISION up, a sponsor signs on for the season. */
+function signSponsor(w: World, season: number) {
+  const s = st(w), S = RACING.SPONSORS;
+  s.sponsor = undefined;
+  if (s.division > S.FROM_DIVISION) return;
+  const rng = rngFor(w, season * 19 + 5);
+  const i = s.division - 1;
+  s.sponsor = { name: rng.pick(S.NAMES), perDay: S.PER_DAY[i], bonus: S.BONUS[i], season };
+  w.notify('good', `🏇 ${s.sponsor.name} is sponsoring ${youName(w)} this season: $${s.sponsor.perDay.toLocaleString()} a day, and $${s.sponsor.bonus.toLocaleString()} more if you finish in the top half.`, {});
+}
+
+/** How many trophies are in the lobby's cabinet: titles and cups. */
+export const trophies = (w: World) => st(w).titles.length + st(w).cups.length;
+
+/** The day's race, if you have a runner in it (entered, or it has run with yours). */
+function runnerToday(w: World): boolean {
+  const s = st(w), day = dayOf(w.t), n = raceOnDay(day);
+  if (n === null || !s.started) return false;
+  const id = raceId(seasonOf(day), n);
+  return s.entry?.race === id || s.results.some((r) => r.id === id && !!r.you);
+}
+
+/** Extra visitors to every tower today from racing: fans on a race day you have a runner, and the party after a win. */
+export function fans(w: World): { raceDay: number; party: number } {
+  const s = st(w);
+  if (!on(w) || !s.started) return { raceDay: 0, party: 0 };
+  const i = div(w), day = dayOf(w.t);
+  return {
+    raceDay: runnerToday(w) ? RACING.FANS.RACE_DAY[i] : 0,
+    party: s.lastWin && s.lastWin.day + 1 === day ? RACING.FANS.WIN_PARTY[i] * (s.lastWin.big ? 2 : 1) : 0,
+  };
+}
+export const visitorMul = (w: World) => { const f = fans(w.site); return 1 + f.raceDay + f.party; };
 
 /** Open the stable: first rivals, the first auction. */
 export function start(w: World) {
@@ -434,9 +503,10 @@ function age(w: World, day: number) {
 /** The stable's day, at midnight: bills, training, the auction, the race card. */
 function newDay(w: World, day: number) {
   const s = st(w);
-  if (seasonOf(day) !== s.season) { endSeason(w); startSeason(w, seasonOf(day)); }
+  if (seasonOf(day) !== s.season) { endSeason(w, day); startSeason(w, seasonOf(day)); }
   const cost = dailyCost(w);
   if (cost) w.charge(cost, 'Racing');
+  if (s.sponsor && s.sponsor.season === s.season) { w.funds += s.sponsor.perDay; w.ledger.income['Racing'] = (w.ledger.income['Racing'] ?? 0) + s.sponsor.perDay; }
   age(w, day);
   const n = raceOnDay(day), rng = rngFor(w, day * 5 + 11);
   for (const h of s.horses) train(w, h, day, n !== null && s.entry?.race === raceId(seasonOf(day), n) && s.entry.horse === h.id, rng);
@@ -605,6 +675,15 @@ function runRace(w: World, card: RaceCard, live: boolean): RaceResult {
       h.scout[k] = [Math.round(clamp(c - (c - lo) * f, h.stats[k])), Math.round(clamp(c + (hi - c) * f, h.stats[k]))];
     }
     res.you = { place: mine.place, prize, fee, horse: h.id };
+    if (mine.place === 1) {
+      const cup = isCup(w, card);
+      s.lastWin = { day: card.day, big: cup };
+      fame(w, cup ? RACING.REPUTATION.CUP : RACING.REPUTATION.WIN);
+      const second = runners[1];
+      const by = second.behind < 0.3 ? 'a short head' : second.behind < 0.75 ? 'half a length' : second.behind < 1.5 ? 'a length' : second.behind > 30 ? 'a distance' : `${Math.round(second.behind)} lengths`;
+      if (cup) report(w, `${h.name} lifts the ${RACING.CUP.NAME}!`, `The big one: ${h.name} beat ${second.name} by ${by} to win the ${RACING.CUP.NAME} at ${RACING.COURSE}, worth $${prize.toLocaleString()} to ${youName(w)}. The cup goes in the lobby's cabinet.`);
+      else report(w, `${h.name} too good at ${RACING.COURSE}`, `${h.name} (${TACTIC(mine.tactic).name.toLowerCase()}) won the ${RACING.DISTANCES[card.distance].name.toLowerCase()} on ${RACING.GROUND_NAME[card.ground].toLowerCase()} ground by ${by} from ${second.name}, for ${youName(w)} in Division ${s.division}.`);
+    }
     const rng = rngFor(w, card.id * 101 + 8);
     if (rng.chance((RACING.INJURY.RACE_BASE + RACING.INJURY.RACE_TIRED * Math.pow(h.tired / 100, 2)) * TRAINER(s.trainer).injury * (1 - stableBonus(w, 'injury')))) { hurt(w, h, card.day, rng, 'in the race'); res.you.injured = true; }
     const winner = runners[0];

@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 46,
+    date: '9 Dec 2026',
+    title: 'Racing pays off for your towers',
+    items: [
+      'Race days with a runner bring fans to all your towers: more visitors for your shops, cafés and bars, more the higher your division. A win brings a party the next day.',
+      'From Division 3, a sponsor backs your stable each season: money every day, and a bonus for a top-half finish.',
+      'Win your division or the Skyline Cup and the trophy goes on show in a cabinet in your first tower\'s lobby.',
+      'Wins, titles and promotion lift every tower\'s reputation; relegation costs a little.',
+      'The Daily Skyline now has a racing column in the Press panel, covering your wins, titles and promotions (and the bad seasons too).',
+    ],
+  },
+  {
     id: 45,
     date: '9 Dec 2026',
     title: 'Racing: climb the divisions',

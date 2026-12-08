@@ -41,6 +41,7 @@ import { DRONES } from '../data/drones';
 import type { LiftBank } from '../sim/lifts';
 import { segsOf } from '../sim/floors';
 import * as lobby from '../sim/lobby';
+import * as racing from '../sim/racing';
 import * as kids from '../sim/kids';
 import * as upg from '../sim/upgrades';
 import { UpgradeFx } from './upgradefx';
@@ -117,6 +118,10 @@ function crewPose(kind: string, at: { level: number; x: number }, k: number, n: 
 
 /** Person materials already given the walking legs (the model is shared by every tower's view). */
 const walkPatched = new WeakSet<THREE.Material>();
+
+/** The trophy cabinet's place against the lobby's back wall, and where cups stand on its shelves (x from its middle, shelf height). */
+const TROPHY_Z = -7.52;
+const TROPHY_SLOTS: [number, number][] = [0.62, 1.22, 1.82].flatMap((y) => [[-0.52, y], [0, y], [0.52, y]] as [number, number][]);
 
 export class TowerView {
   group = new THREE.Group();
@@ -334,6 +339,8 @@ export class TowerView {
       ['lobby_concierge', [3.2, 1.1, 1.2], '#5e3d27', 2], ['lobby_kiosk', [0.4, 1.3, 0.3], '#e8ecef', 16],
       ['lobby_walkway', [2, 0.1, 1.4], '#2b2f36', 160], ['lobby_media_wall', [7.6, 3.05, 0.17], '#1e1f22', 2],
       ['pet_sign', [0.5, 0.85, 0.35], '#3d7a5a', 24],
+      // the racing stable's trophies (sim/racing.ts): a cabinet against the lobby's back wall, a cup on its shelves for each
+      ['lobby_trophy_cabinet', [1.8, 2.3, 0.5], '#4a2f1f', 1], ['lobby_trophy_cup', [0.24, 0.42, 0.16], '#d4af37', TROPHY_SLOTS.length],
     ];
     const propModels = await Promise.all(props.map(([n, sz, c]) => loadModel(n, { size: sz, color: c })));
     propModels.forEach((m, i) => {
@@ -1191,11 +1198,26 @@ export class TowerView {
       const x = run(2, s0.x0 + 1, s0.x1 - 2, 1);
       if (x !== null) { put('lobby_concierge', (x + 1) * T, 0, -4.6); this.conciergeAt = new THREE.Vector3((x + 1) * T, 0, -5.5); }
     }
+    let media: number | null = null;
     if (s0 && lobby.has(w, 'media')) {
       const mid = Math.round((s0.x0 + s0.x1) / 2) - 2;
       let x: number | null = null;
       for (let d = 0; d < s0.x1 - s0.x0 && x === null; d++) x = run(4, mid + d, mid + d, 1) ?? run(4, mid - d, mid - d, 1);
-      if (x !== null) put('lobby_media_wall', (x + 2) * T, 0, -7.72);
+      if (x !== null) { put('lobby_media_wall', (x + 2) * T, 0, -7.72); media = x; }
+    }
+    // the trophy cabinet: the first tower's lobby, near its right-hand end, clear of the media wall
+    const cups = !w.host && s0 ? Math.min(TROPHY_SLOTS.length, racing.trophies(w)) : 0;
+    if (cups > 0 && s0) {
+      let x: number | null = null;
+      for (let c = s0.x1 - 2; c >= s0.x0 + 1 && x === null; c--) {
+        if (media !== null && c >= media - 1 && c <= media + 4) continue;
+        x = run(1, c, c, 1);
+      }
+      if (x !== null) {
+        const cx = (x + 0.5) * T;
+        put('lobby_trophy_cabinet', cx, 0, TROPHY_Z);
+        for (let i = 0; i < cups; i++) put('lobby_trophy_cup', cx + TROPHY_SLOTS[i][0], TROPHY_SLOTS[i][1], TROPHY_Z - 0.036); // the middle of the shelf's depth (blender/tower_assets/lobby_trophies.py)
+      }
     }
     if (lobby.has(w, 'robots')) {
       for (const l of levels) { const s = w.strips.get(l)!; this.robotLanes.push({ level: l, xa: (s.x0 + 1) * T, xb: (s.x1 - 1) * T, n: l === 0 ? 2 : 1 }); }

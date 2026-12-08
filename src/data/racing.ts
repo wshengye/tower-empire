@@ -37,6 +37,18 @@
  * and the bottom LEAGUE.DOWN go down: bigger purses, tougher rivals and dearer entry fees the higher
  * you climb. In Division 1 the last race of winter is the CUP, for CUP.PURSE_MUL × the purse.
  *
+ * WHAT IT GIVES THE TOWER
+ *   • Fans: on a race day when you have a runner, more visitors come to every tower on your site
+ *     (FANS.RACE_DAY, by division), and the day after a win there's a party (FANS.WIN_PARTY; double
+ *     after a title or the Cup).
+ *   • Sponsors: from Division SPONSORS.FROM_DIVISION up, a (made-up) company sponsors your stable each
+ *     season: SPONSORS.PER_DAY every day, and SPONSORS.BONUS if you finish in the top half.
+ *   • Trophies: winning your division (a title) or the Cup puts a trophy in the cabinet in your first
+ *     tower's lobby.
+ *   • Reputation: wins, titles, the Cup and promotion lift every tower's reputation a little
+ *     (REPUTATION); relegation costs some.
+ *   • Race reports: PAPER's racing column (Press panel) covers your wins, titles, promotions and the drop.
+ *
  * AGEING: a horse is a year older every AGEING.YEAR_DAYS days. Young horses learn faster (AGE_GAIN);
  * from AGEING.DECLINE ages they slowly lose what they have, and at AGEING.RETIRE_AT they retire (a
  * riding school pays AGEING.RIDING_SCHOOL of what they'd fetch). Retired horses stay in your stable's
@@ -108,6 +120,23 @@ export const RACING = {
     RETIRE_AT: 8,
     RIDING_SCHOOL: 0.25,
   },
+  FANS: {
+    /** + visitors to every tower on a race day you have a runner, in Division 1 … 5 (0.3 = +30%). */
+    RACE_DAY: [0.3, 0.22, 0.15, 0.1, 0.06],
+    /** + visitors the day after a win (double after a title or the Cup). */
+    WIN_PARTY: [0.25, 0.18, 0.12, 0.08, 0.05],
+  },
+  SPONSORS: {
+    FROM_DIVISION: 3,
+    /** What a sponsor pays a day, and the bonus for a top-half finish, in Division 1 … 3. */
+    PER_DAY: [1_500, 800, 400],
+    BONUS: [60_000, 30_000, 12_000],
+    NAMES: ['Thistlecombe Insurance', 'Orrin Motors', 'Pellucid Water', 'Corvane Bank', 'Hartwell & Sloane', 'Brindle Coffee Co.', 'Quaymark Shipping', 'Sable & Finch'],
+  },
+  /** Reputation points for every tower on the site. */
+  REPUTATION: { WIN: 1, CUP: 4, TITLE: 3, PROMOTED: 2, RELEGATED: -2 },
+  /** The paper with the racing column (one of the made-up papers in data/reviews.ts). */
+  PAPER: 'The Daily Skyline',
   /** Weather that stops hard work outdoors (it becomes a canter) without all-weather gallops. */
   NO_HARD_WORK_IN: ['storm', 'snow'] as Weather[],
   /** The racecourse (made up). */

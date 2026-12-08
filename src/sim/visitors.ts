@@ -10,6 +10,7 @@ import type { World } from './world';
 import * as seasons from './seasons';
 import * as incidents from './incidents';
 import * as city from './city';
+import * as racing from './racing';
 
 export interface VisitorDay {
   /** × visitors from the city's mood today. */
@@ -55,6 +56,9 @@ export function todayReasons(w: World): { label: string; mul: number }[] {
     const wx = seasons.weather(w);
     if (seasons.trouble(w) && Math.abs(WEATHER[wx].visitors - 1) >= 0.03) out.push({ label: WEATHER[wx].name, mul: WEATHER[wx].visitors });
   }
+  const fans = racing.fans(w.site);
+  if (fans.raceDay) out.push({ label: 'Race day: your runner brings fans', mul: 1 + fans.raceDay });
+  if (fans.party) out.push({ label: 'Celebrating a racing win', mul: 1 + fans.party });
   const buzz = w.reviews.buzz + incidents.visitorBoost(w);
   if (Math.abs(buzz) >= 0.03) out.push({ label: buzz > 0 ? 'Press buzz and events' : 'Bad press', mul: 1 + buzz });
   return out;
