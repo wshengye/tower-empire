@@ -24,6 +24,7 @@ import { cleanerPose, dogSpots, eventStaffTags, homePool, kidPose, kidSpots, kid
 import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
 import * as structure from '../sim/structure';
+import * as neighbours from '../sim/neighbours';
 import { RoomFx, isAsleepHour, roomMood, type RoomMood } from './roomfx';
 import { BuildFx } from './buildfx';
 import { CoachFx } from './coachfx';
@@ -638,7 +639,7 @@ export class TowerView {
     for (const im of this.rooms.values()) im.end();
     this.placeLobbyProps(w, outside);
     this.fx.rebuild(moods);
-    this.upgradeFx.rebuild(w.rooms.values());
+    this.upgradeFx.rebuild(w.rooms.values(), neighbours.halls(w));
     this.crown?.end(); this.shaft?.end(); this.maglevShaft?.end(); this.stairs?.end(); this.escalator?.end();
   }
 

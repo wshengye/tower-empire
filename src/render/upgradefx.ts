@@ -8,6 +8,7 @@
  *  - tech:     an equipment rack with blinking lights, back right
  *  - canopy:   a fabric canopy on four poles over the space (outdoor rooms)
  *  - fountain: a round stone basin with a jet of water
+ * Food halls (sim/neighbours.ts) get festoon lights strung along their front, across every member.
  * A room shows each look once, however many of its upgrades have it. All pieces are instanced, so
  * a tower full of upgrades costs a handful of draw calls.
  */
@@ -22,7 +23,10 @@ const ROOM_H = F - BALANCE.SLAB_M;
 /** Back-wall props stand just in front of the wall. */
 const BACK = -D + 0.4;
 
-type PartKey = 'pot' | 'leaf' | 'cord' | 'bulb' | 'bezel' | 'screen' | 'frame' | 'canvas' | 'neon' | 'rack' | 'led' | 'canopy' | 'pole' | 'basin' | 'water' | 'jet';
+type PartKey = 'pot' | 'leaf' | 'cord' | 'bulb' | 'bezel' | 'screen' | 'frame' | 'canvas' | 'neon' | 'rack' | 'led' | 'canopy' | 'pole' | 'basin' | 'water' | 'jet' | 'wire' | 'festoon';
+
+/** A food hall's span along one floor (tiles), for its festoon lights. */
+export interface HallSpan { level: number; x0: number; x1: number }
 
 const ART = ['#c8553d', '#2a7f7a', '#3d5a80', '#d08c2f', '#7b4b94', '#4f772d'];
 const NEON = ['#ff3d9a', '#22d3ee', '#a855f7', '#fb923c'];
@@ -50,10 +54,13 @@ function parts(): Record<PartKey, { geo: THREE.BufferGeometry; mat: THREE.Materi
     basin: { geo: up(new THREE.CylinderGeometry(0.72, 0.78, 0.36, 18), 0.18), mat: std('#b9b2a5') },
     water: { geo: up(new THREE.CylinderGeometry(0.64, 0.64, 0.03, 18), 0.34), mat: new THREE.MeshStandardMaterial({ color: '#3fa7d6', emissive: '#1d6f9e', emissiveIntensity: 0.35, roughness: 0.1, metalness: 0.2 }) },
     jet: { geo: up(new THREE.CylinderGeometry(0.03, 0.07, 0.8, 8), 0.4), mat: new THREE.MeshStandardMaterial({ color: '#cfefff', transparent: true, opacity: 0.6, roughness: 0.05 }) },
+    wire: { geo: new THREE.BoxGeometry(1, 0.025, 0.025), mat: std('#1c1c1c') },
+    festoon: { geo: new THREE.SphereGeometry(0.085, 8, 6), mat: new THREE.MeshBasicMaterial({ color: '#ffd38a', toneMapped: false }) },
   };
 }
 
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpV = new THREE.Vector3(), tmpS = new THREE.Vector3(), tmpC = new THREE.Color();
+const Z = new THREE.Vector3(0, 0, 1);
 
 interface Put { m: THREE.Matrix4; color?: string }
 
@@ -76,19 +83,19 @@ export class UpgradeFx {
   }
 
   /** Lay out every room's upgrade props (called when the rooms are redrawn; cheap when nothing changed). */
-  rebuild(rooms: Iterable<Room>) {
+  rebuild(rooms: Iterable<Room>, halls: HallSpan[] = []) {
     const list: { r: Room; looks: Set<UpgradeLook> }[] = [];
     for (const r of rooms) {
       if (!r.upgrades?.length) continue;
       const looks = UpgradeFx.looksOf(r);
       if (looks.size) list.push({ r, looks });
     }
-    const key = list.map(({ r, looks }) => `${r.id}:${r.x}:${r.level}:${r.w}:${[...looks].join(',')}`).join('|');
+    const key = list.map(({ r, looks }) => `${r.id}:${r.x}:${r.level}:${r.w}:${[...looks].join(',')}`).join('|') + '#' + halls.map((h) => `${h.level}:${h.x0}:${h.x1}`).join('|');
     if (key === this.key) return;
     this.key = key;
     const out = new Map<PartKey, Put[]>();
-    const put = (k: PartKey, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, color?: string) => {
-      tmpM.compose(tmpV.set(x, y, z), tmpQ.identity(), tmpS.set(sx, sy, sz));
+    const put = (k: PartKey, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, color?: string, rz = 0) => {
+      tmpM.compose(tmpV.set(x, y, z), rz ? tmpQ.setFromAxisAngle(Z, rz) : tmpQ.identity(), tmpS.set(sx, sy, sz));
       let a = out.get(k); if (!a) { a = []; out.set(k, a); }
       a.push({ m: tmpM.clone(), color });
     };
@@ -131,6 +138,18 @@ export class UpgradeFx {
       if (looks.has('fountain')) {
         const x = W >= 6 ? x0 + W * 0.66 : mid;
         put('basin', x, y0, -3.8); put('water', x, y0, -3.8); put('jet', x, y0 + 0.35, -3.8);
+      }
+    }
+    // food halls: a sagging string of warm bulbs along the front, hung every few metres
+    for (const hl of halls) {
+      const x0 = hl.x0 * T + 0.3, x1 = hl.x1 * T - 0.3, top = hl.level * F + ROOM_H - 0.2, z = -0.7;
+      const spans = Math.max(1, Math.round((x1 - x0) / 4)), sw = (x1 - x0) / spans, sag = 0.38;
+      const yAt = (x: number) => { const t = ((x - x0) % sw) / sw; return top - sag * Math.sin(Math.PI * t); };
+      const step = sw / 6;
+      for (let i = 0; i < spans * 6; i++) {
+        const a = x0 + i * step, b = a + step, ya = yAt(a), yb = i % 6 === 5 ? top : yAt(b);
+        put('wire', (a + b) / 2, (ya + yb) / 2, z, Math.hypot(b - a, yb - ya), 1, 1, undefined, Math.atan2(yb - ya, b - a));
+        put('festoon', a + step / 2, (ya + yb) / 2 - 0.1, z);
       }
     }
     for (const k of Object.keys(this.defs) as PartKey[]) {

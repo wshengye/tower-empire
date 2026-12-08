@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 39,
+    date: '8 Dec 2026',
+    title: 'Neighbours matter: food halls and anchor stores',
+    items: [
+      'Food halls: three or more cafés, restaurants or bars side by side on a floor (with gaps of up to 3 tiles) make a food hall. Each one gets more custom, up to 30% more, and the hall draws visitors in from the street. You\'ll see festoon lights strung across it.',
+      'Anchor stores: a Supermarket, Department Store, Cinema or Food Court lifts the shops, services and leisure places on its floor (+25% custom) and up to 2 floors away (+13%).',
+      'Shopkeepers notice: an empty unit that would join a food hall or sit by an anchor leases sooner.',
+      'Offices like a café, bakery or bubble tea on their own floor, and homes like a corner shop on theirs. Homes right next door to a restaurant put up with the cooking smells.',
+      'A shop\'s or restaurant\'s panel now has a Neighbours section saying what\'s helping it.',
+    ],
+  },
+  {
     id: 38,
     date: '8 Dec 2026',
     title: 'Tall towers need holding up, and rooms wear out',

@@ -32,6 +32,7 @@ import * as kids from './kids';
 import * as parking from './parking';
 import * as brands from './brands';
 import * as structure from './structure';
+import * as neighbours from './neighbours';
 
 const T = BALANCE.TILE_M;
 
@@ -159,6 +160,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
     if (park) parts.push(park);
     const choice = brands.tenantSat(w, r);
     if (choice) parts.push(choice);
+    parts.push(...neighbours.satParts(w, r));
     if (isHome(r.kind)) parts.push({ label: 'Height & view', value: Math.round(Math.min(15, Math.max(0, r.level) * 0.5)) });
     else parts.push({ label: 'Prestige address', value: Math.round(Math.min(8, Math.max(0, r.level) * 0.25)) });
     // amenities this tenant cares about (the three that matter most are listed; the rest are summed)
@@ -197,7 +199,8 @@ export function hourly(w: World) {
     if (isVenue(r.kind)) {
       // shopkeepers want foot traffic: workers, residents, or a transit hub
       const pop = w.population;
-      p = BALANCE.LEASE_CHANCE_PER_HOUR * 1.5 * tier.lease * repF * Math.min(1.5, 0.35 + pop / 60);
+      // …and like to open in a food hall or beside an anchor store (data/neighbours.ts)
+      p = BALANCE.LEASE_CHANCE_PER_HOUR * 1.5 * tier.lease * repF * Math.min(1.5, 0.35 + pop / 60) * neighbours.leaseMul(w, r);
     } else {
       const d = computeSat(w, r, 80).total;
       p = BALANCE.LEASE_CHANCE_PER_HOUR * Math.max(0.05, Math.min(2, (d / 60) ** 2)) * tier.lease * repF * pets.leaseMul(w, r);

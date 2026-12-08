@@ -24,6 +24,7 @@ import * as cleaning from '../sim/cleaning';
 import * as units from '../sim/units';
 import { AmenitySection, UpgradeSection } from './UnitView';
 import { ConditionSection, StructureSection } from './StructureView';
+import { NeighbourSection } from './NeighbourView';
 import { CleanSection, JanitorSection } from './CleaningView';
 import { CLEANING } from '../data/cleaning';
 import { CREWS } from '../data/emergencies';
@@ -115,6 +116,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         </section>
       )}
       {tenant && <AmenitySection w={w} r={r} />}
+      <NeighbourSection w={w} r={r} />
       {hotelRoom && <HotelRoomSection w={w} r={r} />}
       {r.kind === 'frontDesk' && <FrontDeskSection w={w} r={r} />}
       {fnRoom && <FunctionRoomSection w={w} r={r} />}

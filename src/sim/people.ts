@@ -38,6 +38,7 @@ import * as guide from './guide';
 import * as kids from './kids';
 import { KIDS } from '../data/kids';
 import * as upg from './upgrades';
+import * as neighbours from './neighbours';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -621,7 +622,7 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
     if (free <= 0) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c > maxCost) continue;
-    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r) * seasons.venueMul(w, r.kind, upg.bonus(r, 'weather')) * guide.pull(w, r);
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r) * seasons.venueMul(w, r.kind, upg.bonus(r, 'weather')) * guide.pull(w, r) * neighbours.pull(w, r);
     cands.push({ room: r, weight, cost: c });
     total += weight;
   }
@@ -993,7 +994,8 @@ export function spawnVisitors(w: World, dt: number) {
         // the third Burger Joint brings fewer new visitors than the first (data/brands.ts VARIETY)
         const nth = (seen.get(r.kind) ?? 0) + 1;
         seen.set(r.kind, nth);
-        draw += drawOf(r) * seasons.outdoorMul(w, r.kind, undefined, upg.bonus(r, 'weather')) * brands.duplicateMul(nth);
+        // a food hall draws visitors in from the street too (data/neighbours.ts)
+        draw += (drawOf(r) + neighbours.drawBonus(w, r)) * seasons.outdoorMul(w, r.kind, undefined, upg.bonus(r, 'weather')) * brands.duplicateMul(nth);
       }
       if (r.kind === 'metro') metro = Math.max(metro, upg.mul(r, 'draw'));
       if (r.kind === 'carPark') car = Math.max(car, upg.mul(r, 'draw'));

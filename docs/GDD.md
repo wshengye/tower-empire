@@ -355,4 +355,10 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - Old saves get `structGrace` (10 days) before swaying counts; rooms start at 0 wear. Offline upkeep now includes upgrade upkeep.
   - UI: the Condition view (Views) colours rooms by wear, marks swaying floors with a purple band and lists trusses, swaying floors, the damper and the refurbishing bill. Truss and damper panels say what they hold up. Daily advisor notes for swaying floors and a missing damper.
   - Models: rooms_structure.py (`outrigger`: yellow X-braced truss with gusset plates, risers and a safety rail; `wind_damper`: a gold steel ball on cables with hydraulic dampers, a railing and a monitoring desk).
-- **Next:** release 4, neighbours & anchors.
+- **Release 4: neighbours & anchors (8 Dec 2026).** Numbers in data/neighbours.ts; logic in sim/neighbours.ts (cached on stateVersion); UI in ui/NeighbourView.tsx; festoon lights in render/upgradefx.ts; tests in sim/neighbours.test.ts. "Trading" = leased, or run and not closed, and reachable. "Same floor" = same tower on a split floor (World.amenityKey).
+  - Food halls: food venues on one floor with gaps of at most 3 tiles form a run; with 3+ trading it's a food hall. Each trading member's venue-choice weight × (1 + 0.08 per other trading member, at most +30%), and each adds 0.3 draw to the tower's visitors. Festoon lights hang along the hall's front.
+  - Anchors (Supermarket, Department Store, Cinema, Food Court): shops, services and leisure venues on the anchor's floor get +25% weight, up to 2 floors away +12.5%; the best anchor counts.
+  - Empty units: lease chance × (1 + 1.5 × the pull they'd get) (economy.hourly).
+  - Happiness: offices +4 "Coffee on this floor" (Café, Bakery, Bubble Tea, Terrace Café trading on it); homes +3 "Corner shop on this floor" (Convenience Store); homes −3 "Cooking smells next door" when a food venue other than the coffee kinds touches them.
+  - UI: a Neighbours section on venue panels (food hall size and pull, the anchor nearby, how much sooner an empty unit leases; an anchor explains what it does).
+- **Next:** release 5, city economy & permits.
