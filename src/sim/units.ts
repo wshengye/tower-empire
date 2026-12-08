@@ -5,9 +5,9 @@
 import { AMENITY, AMENITY_NAMES, AMENITY_OF, likelyTenant, tenantById, tenantsFor, type Amenity, type TenantType } from '../data/tenants';
 import { UPGRADES, upgradeById, upgradeGroup, type UpgradeDef } from '../data/upgrades';
 import { BALANCE } from '../data/balance';
-import { ROOMS, isFunctionRoom, isHotelRoom, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHotelRoom, isTenantRoom, isTowerLink, isVenue } from '../data/rooms';
 import type { Room } from './types';
-import { crossingSeconds } from './site';
+import { concourseSeconds, crossingSeconds, groundSeconds } from './site';
 import type { World } from './world';
 import * as business from './business';
 import { segsOf } from './floors';
@@ -82,8 +82,9 @@ function amenitiesFrom(w: World, level: number): Partial<Record<Amenity, number>
 
 /**
  * Route time from each floor with homes, offices or hotel rooms to the nearest amenity of each kind.
- * A Sky Link to another tower on the site (data/site.ts) also counts that tower's places, with the
- * walk to the link and the crossing time added; nobody actually walks across.
+ * The site's other towers (data/site.ts) count too, with the trip to the way across and the crossing
+ * added: every tower is joined to the others at ground level (across the lawn, slower in bad weather),
+ * and a Sky Link or an Underground Concourse is a quicker way over. Nobody actually walks across.
  */
 export function refreshAmenities(w: World) {
   w.amenity.clear();
@@ -91,11 +92,19 @@ export function refreshAmenities(w: World) {
   const keys = new Map<number, [number, number]>();
   for (const r of w.rooms.values()) if (isTenantRoom(r.kind) || isHotelRoom(r.kind) || isFunctionRoom(r.kind)) keys.set(w.amenityKey(r.level, r.x), [r.level, r.x]);
   const by = amenityRooms(w);
-  const links: { r: Room; cross: number; there: Partial<Record<Amenity, number>> }[] = [];
+  const links: { level: number; x: number; cross: number; there: Partial<Record<Amenity, number>> }[] = [];
+  const s0 = w.strips.get(0);
+  if (s0 && w.towers.length > 1) {
+    // across the lawn, lobby to lobby: every tower has this, free
+    const wx = seasons.weather(w);
+    for (const to of w.towers) if (to !== w) links.push({ level: 0, x: (s0.x0 + s0.x1) / 2, cross: groundSeconds(w, to, wx), there: amenitiesFrom(to, 0) });
+  }
   for (const r of w.rooms.values()) {
-    if (r.kind !== 'skyLink' || r.link === undefined || r.noAccess) continue;
+    if (!isTowerLink(r.kind) || r.link === undefined || r.noAccess) continue;
     const to = w.tower(r.link);
-    if (to && to !== w) links.push({ r, cross: crossingSeconds(w, to), there: amenitiesFrom(to, r.level) });
+    if (!to || to === w) continue;
+    const cross = r.kind === 'concourse' ? concourseSeconds(w, to) : crossingSeconds(w, to);
+    links.push({ level: r.level, x: r.x + r.w / 2, cross, there: amenitiesFrom(to, r.level) });
   }
   for (const [key, [level, x]] of keys) {
     const s = w.strips.get(level);
@@ -110,7 +119,7 @@ export function refreshAmenities(w: World) {
         out[c] = best;
       }
       for (const l of links) {
-        const toLink = tree.costTo(l.r.level, (l.r.x + l.r.w / 2) * T).cost;
+        const toLink = tree.costTo(l.level, l.x * T).cost;
         if (toLink === Infinity) continue;
         for (const [c, t] of Object.entries(l.there) as [Amenity, number][]) out[c] = Math.min(out[c] ?? Infinity, toLink + l.cross + t);
       }

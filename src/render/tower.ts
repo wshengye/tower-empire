@@ -746,15 +746,19 @@ export class TowerView {
       if (b.def.sharedShafts) { this.drawMaglev(b); continue; }
       const im = b.def.expressOnly ? this.cabinX : b.def.staffOnly ? this.cabinS : this.cabin;
       for (const c of b.cars) {
-        tmpM.compose(tmpV.set(b.carX(c.idx), c.pos * F, b.carZ(c.idx)), tmpQ.identity(), tmpS.set(1, 1, CAR_SCALE_Z));
-        im.add(tmpM, c.broken ? this.brokenCabinColor : c.service ? this.serviceCabinColor : this.cabinColor);
+        const color = c.broken ? this.brokenCabinColor : c.service ? this.serviceCabinColor : this.cabinColor;
+        // a double-deck car is two cabins, one on top of the other (sim/lifts.ts)
+        for (let deck = 0; deck < b.decks; deck++) {
+          tmpM.compose(tmpV.set(b.carX(c.idx), (c.pos + deck) * F, b.carZ(c.idx)), tmpQ.identity(), tmpS.set(1, 1, CAR_SCALE_Z));
+          im.add(tmpM, color);
+        }
       }
       const row = depth.firstRow(tr), cols = depth.columns(tr);
       for (const l of b.stops) {
         for (let col = 0; col < cols; col++) {
           const x = tr.x + col * b.def.tiles, key = `${x}:${l}`;
           let open = 0;
-          for (const c of b.cars) if (depth.carSlot(tr, c.idx).col === col && Math.abs(c.pos - l) < 0.05 && c.door > open) open = c.door;
+          for (const c of b.cars) if (depth.carSlot(tr, c.idx).col === col && b.atFloor(c, l) && c.door > open) open = c.door;
           const had = doorAt.get(key);
           if (!had) doorAt.set(key, { x, l, row, staff: !!b.def.staffOnly, open });
           else {
@@ -899,14 +903,17 @@ export class TowerView {
         }
       }
       for (const c of b.cars) {
-        c.riders.forEach((pid, k) => {
+        const onDeck = [0, 0];
+        for (const pid of c.riders) {
           const p = w.persons.get(pid);
-          if (!p) return;
+          if (!p) continue;
           placed.add(pid);
+          // double-deck cars: riders getting off at the upper floor of a pair stand on the upper deck
+          const deck = b.deckOf(w, pid), k = onDeck[deck]++, y = (c.pos + deck) * F;
           const cz = b.carZ(c.idx);
-          place(p, b.carX(c.idx) + ((k % 4) - 1.5) * 0.62, c.pos * F, cz - 0.45 - Math.floor(k / 4) * 0.5, 0, false);
-          if (p.walking) putPet(dog, b.carX(c.idx) + ((k % 4) - 1.5) * 0.62 + 0.25, c.pos * F, cz - 0.2 - Math.floor(k / 4) * 0.5, -Math.PI / 2, p.home ?? p.id);
-        });
+          place(p, b.carX(c.idx) + ((k % 4) - 1.5) * 0.62, y, cz - 0.45 - Math.floor(k / 4) * 0.5, 0, false);
+          if (p.walking) putPet(dog, b.carX(c.idx) + ((k % 4) - 1.5) * 0.62 + 0.25, y, cz - 0.2 - Math.floor(k / 4) * 0.5, -Math.PI / 2, p.home ?? p.id);
+        }
       }
     }
     for (const pid of w.active) {

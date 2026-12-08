@@ -11,9 +11,19 @@
  *     tower: population is added up, and a room the checklist asks for counts in any tower. Each tower
  *     keeps its own tenants, reputation, happiness and Finances page. Event cards and the promotion
  *     review happen at your first tower.
- *   • A Sky Link (a room, from ★3) connects a tower to another one. Nobody actually walks across: the
- *     other tower's shops, cafés, gyms and green space count as in reach for this tower's people, with
- *     the crossing time added (`LINK_S` plus the walk between the towers at `WALK_MPS`).
+ *   • Every tower is joined to the others at ground level: paths run across the lawn from lobby to
+ *     lobby, free and automatic. The other tower's shops, cafés, gyms and green space count as in reach
+ *     for this tower's people, with the walk added (`GROUND_S` plus the walk between the towers), and
+ *     rain, storms, snow and heat make that walk longer (`WEATHER_MUL`), so it counts for less.
+ *   • A Sky Link (a room, from ★3) is the quicker, weatherproof way across, high up: `LINK_S` plus the
+ *     walk between the towers at `WALK_MPS`.
+ *   • An Underground Concourse (a basement room, from ★3) runs under the lawn with moving walkways:
+ *     `CONCOURSE_S` plus the distance at `CONCOURSE_MPS`, whatever the weather. It also shares stations
+ *     and parking: if its tower has no Metro Station (or no Car Park with a free space) and the tower
+ *     it goes to does, people arrive and leave through the concourse, and the tower gets `SHARED_ACCESS`
+ *     of the extra visitors that station or car park brings its own tower.
+ *   • None of these links has people actually walking across to the other tower: what's across simply
+ *     counts as in reach, with the time to get there added.
  *
  * TO EDIT: change the numbers below.
  */
@@ -40,4 +50,13 @@ export const SITE = {
    */
   LINK_S: 10,
   WALK_MPS: 4,
+  /** Ground link: seconds to get out through one lobby and in through the other (the walk between the towers is added). */
+  GROUND_S: 25,
+  /** The walk across the lawn takes this many times as long in this weather (missing = 1). */
+  WEATHER_MUL: { rain: 1.6, storm: 2.5, snow: 2, heat: 1.3 } as Partial<Record<'clear' | 'cloudy' | 'rain' | 'storm' | 'heat' | 'snow', number>>,
+  /** Underground Concourse: seconds to cross the concourse itself, and the pace under the lawn (moving walkways), in metres a second. */
+  CONCOURSE_S: 8,
+  CONCOURSE_MPS: 6,
+  /** A Metro Station or Car Park shared through a concourse brings the tower this share of the extra visitors it brings its own. */
+  SHARED_ACCESS: 0.6,
 };

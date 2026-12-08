@@ -7,7 +7,9 @@
  * tower stands at (0, 0) unturned, so the site's frame is its frame.
  */
 import { BALANCE } from '../data/balance';
+import { ROOMS } from '../data/rooms';
 import { SITE } from '../data/site';
+import type { Room } from './types';
 import type { World } from './world';
 
 export interface Placement { x: number; z: number; rot: number }
@@ -85,4 +87,47 @@ export function nextTower(site: World): { n: number; star: number; cost: number;
 export function crossingSeconds(a: World, b: World): number {
   const ca = centre(a.place, a.lot), cb = centre(b.place, b.lot);
   return SITE.LINK_S + Math.hypot(ca.x - cb.x, ca.z - cb.z) / SITE.WALK_MPS;
+}
+
+// ───────────────────────── links between towers (connections round) ─────────────────────────
+/** Seconds to walk across the lawn from this tower's lobby to that one's, in today's weather (data/site.ts). */
+export function groundSeconds(a: World, b: World, weather: string): number {
+  const ca = centre(a.place, a.lot), cb = centre(b.place, b.lot);
+  const mul = SITE.WEATHER_MUL[weather as keyof typeof SITE.WEATHER_MUL] ?? 1;
+  return (SITE.GROUND_S + Math.hypot(ca.x - cb.x, ca.z - cb.z) / SITE.WALK_MPS) * mul;
+}
+
+/** Seconds through an Underground Concourse from this tower to that one (moving walkways, no weather). */
+export function concourseSeconds(a: World, b: World): number {
+  const ca = centre(a.place, a.lot), cb = centre(b.place, b.lot);
+  return SITE.CONCOURSE_S + Math.hypot(ca.x - cb.x, ca.z - cb.z) / SITE.CONCOURSE_MPS;
+}
+
+/** A Metro Station or Car Park this tower uses through one of its Underground Concourses. */
+export interface Shared { via: Room; tower: World; room: Room }
+
+/**
+ * The Metro Station (or a Car Park with a free space) in another tower that this one reaches through
+ * one of its own Underground Concourses, when it has none of its own. Null if it has its own, or no
+ * concourse leads to one.
+ */
+export function sharedVia(w: World, kind: 'metro' | 'carPark'): Shared | null {
+  if (w.towers.length < 2) return null;
+  const usable = (t: World) => {
+    for (const r of t.rooms.values()) {
+      if (r.kind !== kind || r.noAccess) continue;
+      if (kind === 'carPark' && (r.parked ?? 0) >= ROOMS.carPark.capacity) continue;
+      return r;
+    }
+    return undefined;
+  };
+  for (const r of w.rooms.values()) if (r.kind === kind && !r.noAccess) return null;
+  for (const via of w.rooms.values()) {
+    if (via.kind !== 'concourse' || via.link === undefined || via.noAccess) continue;
+    const t = w.tower(via.link);
+    if (!t || t === w) continue;
+    const room = usable(t);
+    if (room) return { via, tower: t, room };
+  }
+  return null;
 }

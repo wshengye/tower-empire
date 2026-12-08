@@ -117,4 +117,31 @@ export function transportWidth(def: TransportDef, cars: number, rows = 1): numbe
   return sharesDepth(def) ? def.tiles * Math.ceil(cars / Math.max(1, Math.min(rows, cars))) : def.tiles;
 }
 
+/**
+ * DOUBLE-DECK CARS (from ★4). A Lift or Express Lift can switch to cars with two decks, one above the
+ * other. Each stop serves two floors at once (floors 1 and 2 together, 3 and 4, and so on, counted from
+ * the bottom of the lift), so a car makes half the stops and carries twice the people (`capacity` on
+ * each deck). The bank is no wider: it's the same shafts, with taller cars.
+ */
+export const DOUBLE_DECK = {
+  /** The star that opens them. */
+  STAR: 4,
+  /** Lifts that can have them. */
+  KINDS: ['liftStd', 'liftExpress'] as TransportKind[],
+  /** Converting costs this much per car (and each car added later costs this on top of the usual price). */
+  COST_PER_CAR: 12_000,
+  /** Extra upkeep per car a day. */
+  UPKEEP_PER_CAR: 12,
+};
+
+/** Can this lift have double-deck cars? */
+export const canDoubleDeck = (kind: TransportKind) => DOUBLE_DECK.KINDS.includes(kind);
+
+/** Upkeep a day: lifts per car (more for double-deck cars), everything else per flight. */
+export function transportUpkeep(tr: { kind: TransportKind; cars: number; decks?: number }): number {
+  const def = TRANSPORT[tr.kind];
+  if (!def.isLift) return def.upkeep;
+  return (def.upkeep + (tr.decks === 2 ? DOUBLE_DECK.UPKEEP_PER_CAR : 0)) * tr.cars;
+}
+
 export const TRANSPORT_ORDER: TransportKind[] = ['stairs', 'escalator', 'liftStd', 'liftService', 'liftExpress', 'maglev'];

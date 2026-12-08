@@ -1,10 +1,11 @@
 import { BALANCE } from '../data/balance';
-import { ROOMS, isFunctionRoom, isGreenSpace, isHall, isHome, isHotelRoom, isOffice, isOperated, isOutdoor, isPlant, isTenantRoom, isVenue } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isGreenSpace, isHall, isHome, isHotelRoom, isOffice, isOperated, isOutdoor, isPlant, isTenantRoom, isTowerLink, isVenue } from '../data/rooms';
 import { OutdoorSection } from './SeasonView';
-import { SkyLinkSection } from './SiteView';
+import { TowerLinkSection } from './SiteView';
 import * as seasons from '../sim/seasons';
 import { GeneratorSection, PlantSection, WasteSection } from './UtilitiesView';
-import { DEPTH, TRANSPORT, sharesDepth } from '../data/transport';
+import { DEPTH, DOUBLE_DECK, TRANSPORT, canDoubleDeck, sharesDepth, transportUpkeep } from '../data/transport';
+import * as progress from '../sim/progress';
 import * as depth from '../sim/depth';
 import { computeSat } from '../sim/economy';
 import { durationText, hourOf, isWeekend, MIN } from '../sim/time';
@@ -138,7 +139,7 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {r.kind === 'binStore' && <WasteSection w={w} />}
       {r.kind === 'carPark' && <CarParkSection w={w} />}
       {r.kind === 'generator' && <GeneratorSection w={w} r={r} />}
-      {r.kind === 'skyLink' && <SkyLinkSection w={w} r={r} />}
+      {isTowerLink(r.kind) && <TowerLinkSection w={w} r={r} />}
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
         {now && <div><span>Right now</span><b>{now}</b></div>}
@@ -243,7 +244,9 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
   const setSpan = (b: number, t: number) => {
     const res = w.setSpan(tr.id, b, t);
     if (!res.ok) game.showToast(res.reason ?? 'Cannot change span');
+    else if (res.floorCost) game.showToast(`Built the missing floor for the shaft (${money(res.floorCost)})`);
   };
+  const decks = tr.decks ?? 1;
   return (
     <>
       <div class="insp-head">
@@ -259,8 +262,8 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
             <div><span>Average wait</span><b class={bank.waitEMA > 35 ? 'neg' : ''}>{durationText(bank.waitEMA)} ({Math.round(bank.waitEMA)}s)</b></div>
             <div><span>Waiting now</span><b>{bank.totalWaiting()} people</b></div>
             <div><span>Riders today</span><b>{bank.servedToday}</b></div>
-            <div><span>Capacity</span><b>{def.capacity} per {def.sharedShafts ? 'cabin' : 'car'}</b></div>
-            <div><span>Upkeep</span><b>{money(def.upkeep * tr.cars)}/day</b></div>
+            <div><span>Capacity</span><b>{def.capacity * decks} per {def.sharedShafts ? 'cabin' : 'car'}{decks === 2 ? ` (${def.capacity} a deck)` : ''}</b></div>
+            <div><span>Upkeep</span><b>{money(transportUpkeep(tr))}/day</b></div>
           </section>
           {def.sharedShafts ? (
             <section>
@@ -286,9 +289,10 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
               <button onClick={() => { const r = w.setCars(tr.id, tr.cars - 1); if (!r.ok) game.showToast(r.reason ?? ''); }} disabled={tr.cars <= 1}>−</button>
               <b>{tr.cars} / {maxCars}</b>
               <button onClick={() => { const r = w.setCars(tr.id, tr.cars + 1); if (!r.ok) game.showToast(r.reason ?? ''); }} disabled={tr.cars >= maxCars}>+</button>
-              <span class="muted">{money(def.costPerCar)} per {def.sharedShafts ? 'cabin' : 'car'}</span>
+              <span class="muted">{money(def.costPerCar + (decks === 2 ? DOUBLE_DECK.COST_PER_CAR : 0))} per {def.sharedShafts ? 'cabin' : 'car'}</span>
             </div>
           </section>
+          {canDoubleDeck(tr.kind) && <DeckSection w={w} tr={tr} />}
           {sharesDepth(def) && <DepthSection w={w} tr={tr} />}
           <section>
             <h4>Span</h4>
@@ -352,6 +356,30 @@ function shaftMates(w: World, tr: Transport): Transport[] {
 }
 
 /** How deep a lift bank's cars stand (building depth: data/transport.ts DEPTH). */
+/** Single or double-deck cars (data/transport.ts DOUBLE_DECK). */
+function DeckSection({ w, tr }: { w: World; tr: Transport }) {
+  const decks = tr.decks ?? 1;
+  const open = progress.has(w, 'doubleDeck');
+  const cost = DOUBLE_DECK.COST_PER_CAR * tr.cars;
+  const choose = (n: 1 | 2) => { const r = w.setDecks(tr.id, n); if (!r.ok) game.showToast(r.reason ?? ''); };
+  return (
+    <section>
+      <h4>Decks</h4>
+      <div class="seg" role="group" aria-label="Single or double-deck cars">
+        <button class={decks === 1 ? 'on' : ''} aria-pressed={decks === 1} onClick={() => choose(1)}>Single deck</button>
+        <button class={decks === 2 ? 'on' : ''} aria-pressed={decks === 2} disabled={!open && decks === 1} onClick={() => choose(2)}>Double-deck</button>
+      </div>
+      <p class="small muted">
+        {decks === 2
+          ? `Each car has two decks: it stops for two floors at once (${levelName(tr.bottom)} and ${levelName(tr.bottom + 1)} together, and so on up), so it makes half the stops and carries twice the people. Back to single cars refunds ${money(cost * BALANCE.DEMOLISH_REFUND)}.`
+          : open
+            ? `Double-deck cars stop for two floors at once and carry twice the people, in the same shafts. ${money(DOUBLE_DECK.COST_PER_CAR)} a car (${money(cost)} for this bank), and ${money(DOUBLE_DECK.UPKEEP_PER_CAR)} more upkeep a car each day.`
+            : `Double-deck cars open at ★${DOUBLE_DECK.STAR}: each stops for two floors at once and carries twice the people, in the same shafts.`}
+      </p>
+    </section>
+  );
+}
+
 function DepthSection({ w, tr }: { w: World; tr: Transport }) {
   const def = TRANSPORT[tr.kind];
   const z0 = depth.firstRow(tr), max = depth.maxRows(tr), set = depth.depthSetting(tr), used = depth.rowsUsed(tr);
@@ -375,6 +403,7 @@ function DepthSection({ w, tr }: { w: World; tr: Transport }) {
             : 'Its cars stand side by side. Choose 2 or 3 deep and they stand one behind another, so the bank takes less room.'}
         {z0 > 0 ? ` It stands in the ${depth.rowName(z0)} row, behind the lift in front.` : ''}
         {freeBehind ? ' Another lift can stand in the rows behind: build it on top of this one.' : ''}
+        {tr.cars > used && used === DEPTH.ROWS ? ` A shaft fits ${DEPTH.ROWS} cars one behind another (the tower is 8 m deep), so cars beyond that start a new shaft beside it.${canDoubleDeck(tr.kind) && (tr.decks ?? 1) === 1 ? ' To carry more people without widening, switch to double-deck cars.' : ''}` : ''}
       </p>
       {mates.length > 0 && (
         <ul class="breakdown small">

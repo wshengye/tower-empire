@@ -31,6 +31,8 @@ import * as seasons from './seasons';
 import * as visitors from './visitors';
 import * as triptime from './triptime';
 import * as parking from './parking';
+import * as siteplan from './site';
+import { SITE } from '../data/site';
 import * as brands from './brands';
 import * as guide from './guide';
 import * as kids from './kids';
@@ -95,6 +97,28 @@ function metroStation(w: World): Room | undefined {
   return undefined;
 }
 
+/**
+ * Underground Concourse (data/site.ts): a driver whose tower has no free car park parks in the one
+ * across, and comes in through the concourse. Their bay is counted there, and they pay that tower's
+ * fee on the way out (finishExit).
+ */
+function parkAcross(p: Person, sh: siteplan.Shared, t: number) {
+  sh.room.parked = (sh.room.parked ?? 0) + 1;
+  p.parkShared = sh.tower.towerId;
+  p.parkT = t;
+  sh.tower.parking.today.cars++;
+}
+
+/** The concourse this person leaves by: back to the car they parked across, or to the metro station across. */
+function wayOutAcross(w: World, p: Person): Room | undefined {
+  if (p.parkShared !== undefined) {
+    for (const r of w.rooms.values()) if (r.kind === 'concourse' && r.link === p.parkShared && !r.noAccess) return r;
+    return undefined;
+  }
+  if (p.mode === 'metro' && !metroStation(w)) return siteplan.sharedVia(w, 'metro')?.via;
+  return undefined;
+}
+
 /** Is this shop, café or restaurant trading at hour h? (A business you run also needs its staff.) */
 export function venueOpen(w: World, r: Room, h: number): boolean {
   return business.isOpenNow(w, r, h);
@@ -155,6 +179,7 @@ export function removePerson(w: World, pid: number) {
     const cp = w.rooms.get(p.parkedAt);
     if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
   }
+  if (p.parkShared !== undefined) unparkAcross(w, p, false);
   for (const st of w.trains.values()) { const i = st.queue.indexOf(pid); if (i >= 0) st.queue.splice(i, 1); }
   for (const st of w.pads.values()) { const i = st.queue.indexOf(pid); if (i >= 0) st.queue.splice(i, 1); }
   w.persons.delete(pid);
@@ -265,12 +290,14 @@ export function goExit(w: World, p: Person, purpose: Purpose, forceStreet = fals
   if (!forceStreet && cp) opts.push({ level: cp.level, x: roomPoint(cp, p.id), dest: { kind: 'exit', via: 'car', roomId: cp.id } });
   else if (!forceStreet && p.mode === 'metro' && st) opts.push({ level: st.level, x: roomPoint(st, p.id), dest: { kind: 'exit', via: 'metro', roomId: st.id } });
   else if (!forceStreet && p.mode === 'drone' && !seasons.grounded(w)) for (const pad of dronePorts(w)) opts.push({ level: pad.level, x: roomPoint(pad, p.id), dest: { kind: 'exit', via: 'drone', roomId: pad.id } });
+  else if (!forceStreet) { const via = wayOutAcross(w, p); if (via) opts.push({ level: via.level, x: roomPoint(via, p.id), dest: { kind: 'exit', via: 'walk', roomId: via.id } }); }
   for (const s of streetSources(w)) opts.push({ level: s.level, x: s.x, dest: { kind: 'exit', via: 'walk' } });
   let best: Opt | null = null, bc = Infinity;
   for (let i = 0; i < opts.length; i++) {
     const o = opts[i];
     let c = tree.costTo(o.level, o.x).cost;
-    if (o.dest.kind === 'exit' && o.dest.via !== 'walk' && c < Infinity) c -= 1e4; // prefer own car / metro / air taxi
+    // prefer own car / metro / air taxi, or the concourse to the car or station across
+    if (o.dest.kind === 'exit' && (o.dest.via !== 'walk' || o.dest.roomId !== undefined) && c < Infinity) c -= 1e4;
     if (c < bc) { bc = c; best = o; }
   }
   if (best && startTrip(w, p, tree, best.level, best.x, best.dest, purpose)) return true;
@@ -289,6 +316,9 @@ export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose
     if (cp) {
       parking.park(w, p, cp);
       sources = [{ level: cp.level, x: roomPoint(cp, p.id), cost: 0 }];
+    } else {
+      const sh = siteplan.sharedVia(w, 'carPark');
+      if (sh) { parkAcross(p, sh, w.t); sources = [{ level: sh.via.level, x: roomPoint(sh.via, p.id), cost: 0 }]; }
     }
   } else if (p.mode === 'metro') {
     const st = metroStation(w);
@@ -297,6 +327,8 @@ export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose
       p.pending = `metro:${r.id}:${purpose}`;
       return true;
     }
+    const sh = siteplan.sharedVia(w, 'metro');
+    if (sh) sources = [{ level: sh.via.level, x: roomPoint(sh.via, p.id), cost: 0 }];
   }
   if (!sources) { sources = streetSources(w); cleaning.lobbyTraffic(w); }
   if (!sources.length) { failTrip(w, p, r); return false; }
@@ -307,6 +339,7 @@ export function arriveFromOutside(w: World, p: Person, r: Room, purpose: Purpose
     if (cp) cp.parked = Math.max(0, (cp.parked ?? 0) - 1);
     p.parkedAt = undefined;
   }
+  if (p.parkShared !== undefined) unparkAcross(w, p, false);
   failTrip(w, p, r);
   return false;
 }
@@ -375,7 +408,7 @@ function arrive(w: World, p: Person) {
       return;
     }
     recordTrip(w, p, a);
-    if (dest.via === 'walk') cleaning.lobbyTraffic(w);
+    if (dest.via === 'walk' && dest.roomId === undefined) cleaning.lobbyTraffic(w);
     finishExit(w, p);
     return;
   }
@@ -426,9 +459,19 @@ export function finishExit(w: World, p: Person) {
     p.parkedAt = undefined;
     parking.payOnExit(w, p); // drivers pay for their stay on the way out
   }
+  if (p.parkShared !== undefined) unparkAcross(w, p, true);
   // visitors, contract cleaners, crews and checked-out guests are gone for good; everyone else comes back later
   if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.kind === 'responder' || (p.kind === 'guest' && p.home === undefined)) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
   else if (p.pending && !p.pending.startsWith('metro')) p.pending = undefined;
+}
+
+/** A car parked in the tower across drives off: its bay is free again, and (if `pay`) the stay is paid to that tower. */
+function unparkAcross(w: World, p: Person, pay: boolean) {
+  const t = w.tower(p.parkShared!);
+  p.parkShared = undefined;
+  if (!t) { p.parkT = undefined; return; }
+  for (const r of t.rooms.values()) if (r.kind === 'carPark' && (r.parked ?? 0) > 0) { r.parked = (r.parked ?? 0) - 1; break; }
+  if (pay) parking.payOnExit(t, p); else p.parkT = undefined;
 }
 
 /** Put someone straight into a room, wherever they were (an emergency crew that got stuck on the way). */
@@ -516,7 +559,7 @@ export function onBoard(w: World, pid: number, bank: LiftBank, car: number) {
   a.car = car;
   bank.waitEMA = bank.waitEMA * 0.92 + waited * 0.08;
   bank.servedToday++;
-  if (w.persons.get(pid)?.critic) reviews.onBoard(w, bank.cars[car]?.riders.length ?? 1, bank.def.capacity, a.level);
+  if (w.persons.get(pid)?.critic) reviews.onBoard(w, bank.cars[car]?.riders.length ?? 1, bank.cap, a.level);
   w.ledger.waitSum += waited;
   w.ledger.waitN++;
 }
@@ -769,7 +812,7 @@ export function planDay(w: World, day: number, fromT: number) {
 
 /** Where should this person be right now (used after loading). */
 export function placeBySchedule(w: World, p: Person) {
-  p.where = 'outside'; p.roomId = undefined; p.parkedAt = undefined; p.pending = undefined;
+  p.where = 'outside'; p.roomId = undefined; p.parkedAt = undefined; p.parkShared = undefined; p.pending = undefined;
   const h = hourOf(w.t);
   const weekend = isWeekend(w.t);
   if (p.kind === 'worker') {
@@ -954,7 +997,13 @@ export function spawnVisitors(w: World, dt: number) {
       if (r.kind === 'carPark') car = true;
       if (r.kind === 'dronePort') pads++;
     }
-    drawCache = { minute, draw, access: 1 + (metro ? 0.7 : 0) + (car ? parking.accessBonus(w) : 0) + Math.min(pads, DRONES.ACCESS_PORTS) * DRONES.ACCESS };
+    // a Metro Station or Car Park across an Underground Concourse brings some of its crowd too (data/site.ts)
+    const metroAcross = !metro && siteplan.sharedVia(w, 'metro');
+    const carAcross = !car ? siteplan.sharedVia(w, 'carPark') : null;
+    const access = 1 + (metro ? 0.7 : metroAcross ? 0.7 * SITE.SHARED_ACCESS : 0)
+      + (car ? parking.accessBonus(w) : carAcross ? parking.accessBonus(carAcross.tower) * SITE.SHARED_ACCESS : 0)
+      + Math.min(pads, DRONES.ACCESS_PORTS) * DRONES.ACCESS;
+    drawCache = { minute, draw, access };
   }
   if (drawCache.draw <= 0) return;
   const h = hourOf(w.t);
@@ -978,10 +1027,13 @@ function spawnVisitor(w: World) {
   if (w.pads.size && flyIn(w)) return;
   const st = metroStation(w);
   const cp = freeCarPark(w);
+  // no station or free car park here: the ones across an Underground Concourse
+  const stAcross = !st ? siteplan.sharedVia(w, 'metro') : null;
+  const cpAcross = !cp ? siteplan.sharedVia(w, 'carPark') : null;
   const roll = w.rng.next();
-  let mode: ArrivalMode = st && roll < BALANCE.METRO_SHARE ? 'metro' : cp && roll < BALANCE.METRO_SHARE + BALANCE.CAR_SHARE ? 'car' : 'walk';
+  let mode: ArrivalMode = (st || stAcross) && roll < BALANCE.METRO_SHARE ? 'metro' : (cp || cpAcross) && roll < BALANCE.METRO_SHARE + BALANCE.CAR_SHARE ? 'car' : 'walk';
   // the parking fee puts some drivers off: the metro, on foot, or they don't come at all
-  if (mode === 'car') { const m = parking.visitorMode(w, !!st); if (!m) return; mode = m; }
+  if (mode === 'car') { const m = parking.visitorMode(cp || !cpAcross ? w : cpAcross.tower, !!(st || stAcross)); if (!m) return; mode = m; }
   if (mode === 'metro' && st) {
     const p = newPerson(w, 'visitor', { mode, plan: w.rng.chance(0.3) ? 1 : 0, pending: 'metroVisit' });
     w.trains.get(st.id)!.queue.push(p.id);
@@ -989,7 +1041,9 @@ function spawnVisitor(w: World) {
     return;
   }
   let sources: Source[];
+  const across = mode === 'car' && !cp ? cpAcross : mode === 'metro' ? stAcross : null;
   if (mode === 'car' && cp) sources = [{ level: cp.level, x: roomPoint(cp, w.nextId), cost: 0 }];
+  else if (across) sources = [{ level: across.via.level, x: roomPoint(across.via, w.nextId), cost: 0 }];
   else sources = streetSources(w);
   if (!sources.length) return;
   const tree = w.graph.search(w, sources);
@@ -997,6 +1051,7 @@ function spawnVisitor(w: World) {
   if (!v) return;
   const p = newPerson(w, 'visitor', { mode, plan: w.rng.chance(0.3) ? 1 : 0 });
   if (mode === 'car' && cp) parking.park(w, p, cp);
+  else if (mode === 'car' && cpAcross) parkAcross(p, cpAcross, w.t);
   w.ledger.visitors++;
   if (lobby.has(w, 'media')) w.income('Media wall ads', LOBBY_FX.MEDIA_AD_PER_VISITOR);
   if (!startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue')) {

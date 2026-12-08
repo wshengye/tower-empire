@@ -13,6 +13,7 @@ export type RoomKind =
   | 'lobby'
   | 'skyLobby'
   | 'skyLink'
+  | 'concourse'
   | 'officeSmall'
   | 'office'
   | 'officeExec'
@@ -654,6 +655,13 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'core', asset: 'sky_bridge_segment', tiles: 2, unlockStar: 3, floorRule: 'upper',
     cost: 25_000, upkeep: 40, rent: 0, capacity: 0, noise: 0, noiseSensitivity: 0, draw: 0, color: '#9fd8ff',
   },
+  // connections & depth round: the walkway under the lawn (data/site.ts)
+  concourse: {
+    kind: 'concourse', name: 'Underground Concourse',
+    blurb: 'A bright walkway under the lawn to another tower on your site, on any basement floor. Moving walkways and no weather, so the other tower\'s shops, cafés, gyms and green space count for more than the walk across the lawn. It shares stations and parking too: if this tower has no Metro Station or Car Park and the other one does, people arrive and leave through the concourse. Tap it to pick which tower it goes to.',
+    category: 'core', asset: 'concourse', tiles: 8, unlockStar: 3, floorRule: 'basement',
+    cost: 40_000, upkeep: 60, rent: 0, capacity: 0, noise: 2, noiseSensitivity: 0, draw: 0, color: '#9fc4d8',
+  },
   skyBridge: {
     kind: 'skyBridge', name: 'Sky Bridge',
     blurb: 'A glass walkway across the open air between your twin towers. Paint it across the whole gap on a floor and people can walk from one tower to the other there. To start a twin tower, lay Empty Floor at least 6 tiles away from your tower, on floor 1 or higher.',
@@ -785,7 +793,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
   'pocketPark', 'terraceGarden', 'rooftopPool', 'openAirCinema', 'dogRun', 'playground',
   'observationDeck', 'skyGarden', 'expoHall', 'skyArena', 'skyPavilion',
-  'skyLobby', 'skyBridge', 'skyLink', 'carPark', 'metro', 'dronePort',
+  'skyLobby', 'skyBridge', 'skyLink', 'concourse', 'carPark', 'metro', 'dronePort',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore', 'cargoHub',
 ];
 
@@ -821,5 +829,7 @@ export const isAttraction = (k: RoomKind) => k === 'observationDeck' || k === 's
 export const isBackOfHouse = (k: RoomKind) => k === 'janitor' || k === 'linenRoom' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || isPlant(k);
 /** Plant rooms: substations, pumps, comms rooms (see data/utilities.ts), and Bin Stores (data/waste.ts). */
 export const isPlant = (k: RoomKind) => ROOMS[k].category === 'utility';
+/** Rooms that join this tower to another on the site (data/site.ts): tap one to pick which tower. */
+export const isTowerLink = (k: RoomKind) => k === 'skyLink' || k === 'concourse';
 /** Rooms the tower runs itself (no tenants, never for lease). */
-export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'playground' || k === 'skyBridge' || k === 'skyLink' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';
+export const isOperated = (k: RoomKind) => isHall(k) || isEventVenue(k) || isGreenSpace(k) || isPetSpot(k) || k === 'playground' || k === 'skyBridge' || k === 'skyLink' || k === 'concourse' || k === 'carPark' || k === 'metro' || k === 'dronePort' || k === 'janitor' || k === 'maintenance' || k === 'security' || k === 'securityHq' || k === 'medicalBay' || ROOMS[k].category === 'hotel' || ROOMS[k].category === 'utility';

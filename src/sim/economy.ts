@@ -8,7 +8,7 @@ import type { RouteTree } from './routing';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
 import { XP } from '../data/levels';
 import * as progress from './progress';
-import { TRANSPORT } from '../data/transport';
+import { transportUpkeep } from '../data/transport';
 import { DAY, durationText, isWeekend } from './time';
 import type { DayStats, Room } from './types';
 import { emptyLedger, levelName, type World } from './world';
@@ -259,10 +259,7 @@ export function endOfDay(w: World, day: number) {
   if (biz.wages) cost('Wages', biz.wages);
   if (biz.stock) cost('Stock', biz.stock);
   if (biz.utilities) cost('Utilities & supplies', biz.utilities);
-  for (const tr of w.transports.values()) {
-    const def = TRANSPORT[tr.kind];
-    cost('Transport upkeep', def.upkeep * (def.isLift ? tr.cars : 1));
-  }
+  for (const tr of w.transports.values()) cost('Transport upkeep', transportUpkeep(tr));
   const lobbyCost = lobby.upkeep(w);
   if (lobbyCost) cost('Lobby upkeep', lobbyCost);
   // power, water and data the city supplied (whatever your plant rooms didn't cover)

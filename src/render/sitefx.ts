@@ -41,6 +41,24 @@ function groundRect(r: Rect, y: number, repeatM: number): THREE.BufferGeometry {
   return g;
 }
 
+/** A flat paved strip from a to b (site metres), `width` wide, for the paths across the lawn. */
+function pathStrip(a: { x: number; z: number }, b: { x: number; z: number }, width: number, y: number): THREE.BufferGeometry {
+  const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
+  const nx = (-dz / len) * (width / 2), nz = (dx / len) * (width / 2);
+  const pts = [[a.x + nx, a.z + nz], [a.x - nx, a.z - nz], [b.x - nx, b.z - nz], [b.x + nx, b.z + nz]];
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(([x, z]) => [x, y, z]), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, width / PAVE_M, 0, width / PAVE_M, len / PAVE_M, 0, len / PAVE_M], 2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0], 3));
+  g.setIndex([0, 2, 1, 0, 3, 2]);
+  return g;
+}
+
+/** Where a tower's path leaves from: the middle of its front pavement. */
+function frontOf(t: World): { x: number; z: number } {
+  return toSite(t.place, ((t.lot.x0 + t.lot.x1) / 2) * T, WK + SITE.FRONT_M);
+}
+
 function grassTexture() {
   return canvasTexture(256, 256, (c) => {
     c.fillStyle = '#6b8b55'; c.fillRect(0, 0, 256, 256);
@@ -105,6 +123,8 @@ export class SiteFx {
   private links = new THREE.Group();
   private linkKey = '';
   private linkMat = new THREE.MeshStandardMaterial({ color: '#bfe6ff', emissive: '#7dd3fc', emissiveIntensity: 0.5, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.6, depthWrite: false });
+  /** Underground Concourses: dashes on the lawn over where the walkway runs. */
+  private tunnelMat = new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   private ghost = new THREE.Group();
   private ghostBox: THREE.Mesh;
   private ghostEdges: THREE.LineSegments;
@@ -203,6 +223,12 @@ export class SiteFx {
       for (const c of [...this.pads.children]) { this.pads.remove(c); (c as THREE.Mesh).geometry.dispose(); }
       for (const t of towers) {
         const m = new THREE.Mesh(groundRect(footprint(t.place, t.lot), -0.03, PAVE_M), this.padMat);
+        m.receiveShadow = true;
+        this.pads.add(m);
+      }
+      // the ground link: a paved path across the lawn between every two towers' front doors (data/site.ts)
+      for (let i = 0; i < towers.length; i++) for (let j = i + 1; j < towers.length; j++) {
+        const m = new THREE.Mesh(pathStrip(frontOf(towers[i]), frontOf(towers[j]), 4, -0.026), this.padMat);
         m.receiveShadow = true;
         this.pads.add(m);
       }
@@ -358,18 +384,35 @@ export class SiteFx {
     }
   }
 
-  /** Sky Links: a glassy beam from the room to the tower it goes to (nobody walks across). */
+  /** Sky Links: a glassy beam from the room to the tower it goes to. Underground Concourses: dashes on the lawn over the walkway. (Nobody walks across.) */
   private updateLinks(towers: World[]) {
     const all: { from: World; level: number; x: number; to: World }[] = [];
+    const under: { from: World; x: number; to: World }[] = [];
     for (const t of towers) for (const r of t.rooms.values()) {
-      if (r.kind !== 'skyLink' || r.link === undefined) continue;
+      if ((r.kind !== 'skyLink' && r.kind !== 'concourse') || r.link === undefined) continue;
       const to = t.tower(r.link);
-      if (to && to !== t) all.push({ from: t, level: r.level, x: r.x + r.w / 2, to });
+      if (!to || to === t) continue;
+      if (r.kind === 'concourse') under.push({ from: t, x: r.x + r.w / 2, to });
+      else all.push({ from: t, level: r.level, x: r.x + r.w / 2, to });
     }
-    const key = all.map((l) => `${l.from.towerId}:${l.level}:${l.x}>${l.to.towerId}:${l.to.floorsAbove}`).join('|') + `|${towers.map((t) => `${t.place.x},${t.place.z},${t.place.rot}`).join('/')}`;
+    const key = all.map((l) => `${l.from.towerId}:${l.level}:${l.x}>${l.to.towerId}:${l.to.floorsAbove}`).join('|')
+      + `|u:${under.map((l) => `${l.from.towerId}:${l.x}>${l.to.towerId}`).join('|')}`
+      + `|${towers.map((t) => `${t.place.x},${t.place.z},${t.place.rot}`).join('/')}`;
     if (key === this.linkKey) return;
     this.linkKey = key;
     for (const c of [...this.links.children]) { this.links.remove(c); (c as THREE.Mesh).geometry.dispose(); }
+    for (const l of under) {
+      const a = toSite(l.from.place, l.x * T, -D / 2), b = centre(l.to.place, l.to.lot);
+      const len = Math.hypot(b.x - a.x, b.z - a.z);
+      const dash = 3, gap = 3;
+      for (let s = 0; s + dash <= len; s += dash + gap) {
+        const p0 = { x: a.x + ((b.x - a.x) * s) / len, z: a.z + ((b.z - a.z) * s) / len };
+        const p1 = { x: a.x + ((b.x - a.x) * (s + dash)) / len, z: a.z + ((b.z - a.z) * (s + dash)) / len };
+        const m = new THREE.Mesh(pathStrip(p0, p1, 1.4, 0.05), this.tunnelMat);
+        m.renderOrder = 3;
+        this.links.add(m);
+      }
+    }
     for (const l of all) {
       const y = l.level * F + 1.6;
       const a = toSite(l.from.place, l.x * T, WK);

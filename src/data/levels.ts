@@ -82,7 +82,7 @@ export const LEVELS: LevelDef[] = [
   { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon', 'terraceGarden', 'vet', 'kidsClub'] },
   { level: 10, xp: 8500, star: 2, unlocks: ['substation', 'waterPumps', 'commsRoom', 'escalator', 'thaiKitchen'] },
   // ★3 City Landmark
-  { level: 11, xp: 8500, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym', 'dimSum', 'skyLink'] },
+  { level: 11, xp: 8500, star: 3, starUp: true, unlocks: ['medicalBay', 'generator', 'bar', 'gym', 'dimSum', 'skyLink', 'concourse'] },
   { level: 12, xp: 12000, star: 3, unlocks: ['frontDesk', 'hotelStandard', 'hotelTwin', 'linenRoom', 'groomer'] },
   { level: 13, xp: 16000, star: 3, unlocks: ['skyLobby', 'liftExpress', 'coworking', 'trattoria', 'sushiBar', 'rooftopPool', 'school'] },
   { level: 14, xp: 21000, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare', 'sportsStore'] },
@@ -103,7 +103,7 @@ export const LEVELS: LevelDef[] = [
 ];
 
 /** Systems that switch on at a star. */
-export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'weather' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave';
+export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'weather' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave' | 'doubleDeck';
 
 export const FEATURE_STAR: Record<Feature, number> = {
   /** Event cards: tenant drama, city news, offers and gambles. */
@@ -126,6 +126,8 @@ export const FEATURE_STAR: Record<Feature, number> = {
   theft: 3,
   /** Trouble and thefts come `CRIME_WAVE_MUL` × as often. */
   crimeWave: 4,
+  /** Lifts and Express Lifts can switch to double-deck cars (data/transport.ts DOUBLE_DECK). */
+  doubleDeck: 4,
 };
 
 /** From ★4, bar trouble and thefts come this many times as often (a Security HQ still cuts them). */
@@ -152,6 +154,7 @@ export const STAR_CHANGES: Record<number, string[]> = {
   ],
   4: [
     'Crime grows: trouble at the bar and thefts come twice as often. A Security HQ cuts them back.',
+    'Double-deck lifts: tap a Lift or Express Lift to switch it to cars with two decks. Each stop serves two floors at once, so a car carries twice the people.',
     'Destinations open as you level up: an Observation Deck, an Expo Hall, a Sky Garden and the Sky Arena. Promoters start offering shows.',
   ],
   5: [

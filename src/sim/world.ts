@@ -1,7 +1,7 @@
 import { BALANCE, LAND, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, needsSky, skyClearance, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, isTowerLink, needsSky, skyClearance, type RoomKind } from '../data/rooms';
 import { CLEARANCE } from '../data/clearance';
-import { DEPTH, TRANSPORT, sharesDepth, transportWidth, type TransportKind } from '../data/transport';
+import { DEPTH, DOUBLE_DECK, TRANSPORT, canDoubleDeck, sharesDepth, transportWidth, type TransportKind } from '../data/transport';
 import * as depth from './depth';
 import { MinHeap } from './heap';
 import type { Amenity } from '../data/tenants';
@@ -734,7 +734,7 @@ export class World {
         { const why = this.skyOver(kind, level, x); if (why) return { ok: false, reason: why, cost: 0 }; }
         break;
     }
-    if (kind === 'skyLink' && this.towers.length < 2) return { ok: false, reason: 'Needs another tower on your site (Site → Add a tower)', cost: 0 };
+    if (isTowerLink(kind) && this.towers.length < 2) return { ok: false, reason: 'Needs another tower on your site (Site → Add a tower)', cost: 0 };
     if (level === 0 && def.floorRule !== 'ground' && def.floorRule !== 'commercial' && def.floorRule !== 'lobbyLevel' && def.floorRule !== 'street' && def.floorRule !== 'plaza' && def.floorRule !== 'open') return { ok: false, reason: 'Ground floor is for lobbies', cost: 0 };
     const w = def.tiles;
     if (!this.onLot(x, x + w)) return { ok: false, reason: OUTSIDE, cost: 0 };
@@ -1016,14 +1016,14 @@ export class World {
     if (!c.ok) return c;
     const strips = this.snapStrips();
     const r = this.createRoom(kind, level, x);
-    if (kind === 'skyLink') r.link = this.nearestTower()?.towerId;
+    if (isTowerLink(kind)) r.link = this.nearestTower()?.towerId;
     this.lastUndo = { kind: 'room', ids: [r.id], cost: c.cost, t: Date.now(), strips };
     this.afterConstruction();
     progress.built(this, kind);
     return c;
   }
 
-  /** The closest other tower on the site (a new Sky Link goes there). */
+  /** The closest other tower on the site (a new Sky Link or Underground Concourse goes there). */
   nearestTower(): World | undefined {
     const me = siteplan.centre(this.place, this.lot);
     let best: World | undefined, bd = Infinity;
@@ -1035,10 +1035,10 @@ export class World {
     return best;
   }
 
-  /** Point a Sky Link at another tower on the site. */
+  /** Point a Sky Link or Underground Concourse at another tower on the site. */
   setLink(roomId: number, tower: number): boolean {
     const r = this.rooms.get(roomId);
-    if (!r || r.kind !== 'skyLink' || tower === this.towerId || !this.tower(tower)) return false;
+    if (!r || !isTowerLink(r.kind) || tower === this.towerId || !this.tower(tower)) return false;
     r.link = tower;
     this.stateVersion++;
     economy.refreshAmenities(this);
@@ -1147,7 +1147,7 @@ export class World {
     if (cars > tr.cars) {
       const c = this.checkTransport(tr.kind, tr.x, tr.bottom, tr.top, cars, tr.id, keep);
       if (!c.ok) return c;
-      const add = def.costPerCar * (cars - tr.cars), floors = c.floorCost ?? 0;
+      const add = (def.costPerCar + (tr.decks === 2 ? DOUBLE_DECK.COST_PER_CAR : 0)) * (cars - tr.cars), floors = c.floorCost ?? 0;
       if (add + floors > this.funds) return { ok: false, reason: 'Not enough funds', cost: add + floors };
       this.spend(add + floors, 'Construction');
       tr.builtCost += add;
@@ -1157,9 +1157,10 @@ export class World {
       this.afterConstruction();
       return { ok: true, cost: add };
     }
-    const refund = def.costPerCar * (tr.cars - cars) * BALANCE.DEMOLISH_REFUND;
+    const per = def.costPerCar + (tr.decks === 2 ? DOUBLE_DECK.COST_PER_CAR : 0);
+    const refund = per * (tr.cars - cars) * BALANCE.DEMOLISH_REFUND;
     this.funds += refund;
-    tr.builtCost -= def.costPerCar * (tr.cars - cars);
+    tr.builtCost -= per * (tr.cars - cars);
     tr.cars = cars; tr.w = transportWidth(def, cars, keep.rows);
     this.rebuildTransportGrid();
     this.afterConstruction();
@@ -1176,15 +1177,43 @@ export class World {
     const c = this.checkTransport(tr.kind, tr.x, bottom, top, tr.cars, tr.id, { z0: depth.firstRow(tr), rows: depth.depthSetting(tr) });
     if (!c.ok) return c;
     const delta = def.costPerFloor * ((top - bottom) - (tr.top - tr.bottom));
-    if (delta > this.funds) return { ok: false, reason: 'Not enough funds', cost: delta };
+    const floors = c.floorCost ?? 0;
+    if (Math.max(0, delta) + floors > this.funds) return { ok: false, reason: 'Not enough funds', cost: Math.max(0, delta) + floors };
     if (delta > 0) this.spend(delta, 'Construction'); else this.funds += -delta * BALANCE.DEMOLISH_REFUND;
+    if (floors) this.spend(floors, 'Construction');
     tr.builtCost += delta;
     tr.bottom = bottom; tr.top = top;
+    this.buildSpan(tr);
     this.rebuildTransportGrid();
     tr.disabledStops = tr.disabledStops.filter((l) => l >= bottom && l <= top);
     if (tr.homeLevel < bottom || tr.homeLevel > top) tr.homeLevel = Math.max(bottom, Math.min(top, 0));
     this.afterConstruction();
-    return { ok: true, cost: delta };
+    return { ok: true, cost: delta + floors, ...(floors ? { floorCost: floors } : {}) };
+  }
+
+  /**
+   * Double-deck cars (data/transport.ts DOUBLE_DECK, from ★4): every car gets a second deck, so each
+   * stop serves two floors. Converting costs COST_PER_CAR a car; going back to single cars refunds half.
+   */
+  setDecks(trId: number, decks: 1 | 2): Check {
+    const tr = this.transports.get(trId);
+    if (!tr) return { ok: false, reason: 'Gone', cost: 0 };
+    if (!canDoubleDeck(tr.kind)) return { ok: false, reason: 'Only Lifts and Express Lifts can have double-deck cars', cost: 0 };
+    if (decks === (tr.decks ?? 1)) return { ok: true, cost: 0 };
+    const cost = DOUBLE_DECK.COST_PER_CAR * tr.cars;
+    if (decks === 2) {
+      if (!progress.has(this, 'doubleDeck')) return { ok: false, reason: `Double-deck cars open at ★${DOUBLE_DECK.STAR}`, cost: 0 };
+      if (cost > this.funds) return { ok: false, reason: 'Not enough funds', cost };
+      this.spend(cost, 'Construction');
+      tr.builtCost += cost;
+      tr.decks = 2;
+    } else {
+      this.funds += cost * BALANCE.DEMOLISH_REFUND;
+      tr.builtCost -= cost;
+      delete tr.decks;
+    }
+    this.afterConstruction();
+    return { ok: true, cost: decks === 2 ? cost : -cost * BALANCE.DEMOLISH_REFUND };
   }
 
   /**
@@ -1379,14 +1408,14 @@ export class World {
     economy.refreshAccess(this);
     people.revalidateAgents(this);
     tutorial.update(this);
-    // Sky Links from the site's other towers to this one count what's here (sim/units.ts)
-    for (const t of this.towers) if (t !== this && t.linksTo(this)) economy.refreshAmenities(t);
+    // the site's other towers reach this one (across the lawn, or by a Sky Link or concourse): what's here counts for them (sim/units.ts)
+    for (const t of this.towers) if (t !== this) economy.refreshAmenities(t);
     this.emit('construct');
   }
 
-  /** Does this tower have a Sky Link to that one? */
+  /** Does this tower have a Sky Link or Underground Concourse to that one? */
   linksTo(other: World): boolean {
-    for (const r of this.rooms.values()) if (r.kind === 'skyLink' && r.link === other.towerId) return true;
+    for (const r of this.rooms.values()) if (isTowerLink(r.kind) && r.link === other.towerId) return true;
     return false;
   }
 
@@ -1550,6 +1579,7 @@ export class World {
       if (room.kind === 'dronePort') w.pads.set(room.id, { phase: 'none', t: 0, queue: [], next: 0 });
     }
     for (const t of d.transports) w.transports.set(t.id, t);
+    w.repairShafts();
     w.rebuildTransportGrid();
     for (const p of d.persons) {
       if (p.pending === 'droneVisit') continue; // in the air when the game was saved: air taxi queues aren't kept
@@ -1596,6 +1626,22 @@ export class World {
     }
     if (w.annex.length) w.afterConstruction();
     return w;
+  }
+
+  /**
+   * Before the fix, extending a lift's span built no floor, so a shaft could reach floors that were
+   * never built (rooms could even go over it there). Build that floor now, free.
+   */
+  private repairShafts() {
+    for (const tr of this.transports.values()) {
+      if (!TRANSPORT[tr.kind].isLift) continue;
+      const need = new Map<number, [number, number]>();
+      for (let l = tr.bottom; l <= tr.top; l++) {
+        const segs = segsOf(this.strips.get(l));
+        if (!segs.some(([a, b]) => a <= tr.x && tr.x + tr.w <= b)) need.set(l, [tr.x, tr.x + tr.w]);
+      }
+      if (need.size) this.applyFloors(this.planFloors(need));
+    }
   }
 
   /** Version-1 saves used inflated prices: scale every amount down to real-world money. */

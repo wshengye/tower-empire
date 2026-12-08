@@ -199,6 +199,8 @@ export interface Transport {
   z0?: number;
   /** How many rows deep its cars may stand (1–3; missing = 1, the layout before depth). It uses min(rows, cars). */
   rows?: number;
+  /** Double-deck cars (data/transport.ts DOUBLE_DECK): each stop serves two floors. Missing = single deck. */
+  decks?: 2;
 }
 
 /** Staff work in a business you run; cleaners clean (in-house or on contract; housekeepers are cleaners too); responders come to emergencies; guests stay in the hotel. */
@@ -262,6 +264,8 @@ export interface Person {
   parkedAt?: number;
   /** When their car went into the car park (they pay by the hour on the way out: sim/parking.ts). */
   parkT?: number;
+  /** Parked in another tower's Car Park and came in through an Underground Concourse: that tower's id (sim/site.ts sharedVia). */
+  parkShared?: number;
   /** Staff: their Staff id. In-house cleaners: their Cleaner id. */
   job?: number;
   /** Contract cleaners (not saved; they come and go with their shift). */

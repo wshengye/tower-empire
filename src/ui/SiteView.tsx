@@ -10,6 +10,7 @@ import type { Room } from '../sim/types';
 import type { World } from '../sim/world';
 import { Icon } from './Icons';
 import { money, useGame } from './hooks';
+import { durationText } from '../sim/time';
 
 export function SiteBar() {
   const g = useGame(['ui', 'world', 'tick']);
@@ -56,18 +57,23 @@ export function SiteBar() {
           </button>
         )}
         {next.reason && <p class="small muted why">{next.reason}{!full && next.reason.startsWith('Tower') ? ` (★${next.star} on the Rank panel)` : ''}.</p>}
-        {site.towers.length > 1 && <p class="small muted">Join towers with a Sky Link (a room, from ★3): the other tower's shops, cafés, gyms and green space count as in reach.</p>}
+        {site.towers.length > 1 && <p class="small muted">Your towers are joined across the lawn: each one's shops, cafés, gyms and green space count as in reach for the other, with the walk added (longer in bad weather). A Sky Link or an Underground Concourse (rooms, from ★3) makes the crossing quicker, and a concourse also shares a Metro Station or Car Park.</p>}
       </div>
     </section>
   );
 }
 
-/** Inspector: which tower a Sky Link goes to, and how far across it is. */
-export function SkyLinkSection({ w, r }: { w: World; r: Room }) {
+/** Inspector: which tower a Sky Link or Underground Concourse goes to, how long the crossing is, and (a concourse) what it shares. */
+export function TowerLinkSection({ w, r }: { w: World; r: Room }) {
   const others = w.towers.filter((t) => t !== w);
   const to = r.link !== undefined ? w.tower(r.link) : undefined;
-  const cross = to ? siteplan.crossingSeconds(w, to) : 0;
+  const under = r.kind === 'concourse';
+  const cross = to ? (under ? siteplan.concourseSeconds(w, to) : siteplan.crossingSeconds(w, to)) : 0;
+  const lawn = to ? siteplan.groundSeconds(w, to, 'clear') : 0;
   const far = cross >= AMENITY.NONE_S ? 'Too far apart: nothing across counts.' : cross > AMENITY.FULL_S ? 'A long crossing: places across count for less.' : 'A short crossing.';
+  const metro = under ? siteplan.sharedVia(w, 'metro') : null;
+  const park = under ? siteplan.sharedVia(w, 'carPark') : null;
+  const shares = [metro?.via === r ? `${metro.tower.name}'s Metro Station` : '', park?.via === r ? `${park.tower.name}'s Car Park` : ''].filter(Boolean);
   return (
     <section>
       <h4>Goes to</h4>
@@ -76,7 +82,16 @@ export function SkyLinkSection({ w, r }: { w: World; r: Room }) {
           {others.map((t) => <button class={t === to ? 'on' : ''} aria-pressed={t === to} onClick={() => game.setLink(r.id, t.towerId)}>{t.name}</button>)}
         </div>
       ) : <p class="small">No other tower on your site any more.</p>}
-      <p class="small muted">{to ? `${far} ` : ''}Its shops, cafés, gyms and green space count as in reach for this tower's people, with the crossing added. Nobody actually walks across.</p>
+      {to && (
+        <div class="facts">
+          <div><span>Crossing</span><b>{durationText(cross)}</b></div>
+          <div><span>Across the lawn instead</span><b>{durationText(lawn)}{under ? '' : ' (longer in bad weather)'}</b></div>
+        </div>
+      )}
+      <p class="small muted">{to ? `${far} ` : ''}Its shops, cafés, gyms and green space count as in reach for this tower's people, with the crossing added{under ? ', whatever the weather' : ''}. Nobody actually walks across.</p>
+      {under && (shares.length
+        ? <p class="small">Shares {shares.join(' and ')}: people who'd come by {metro?.via === r && park?.via === r ? 'train or car' : metro?.via === r ? 'train' : 'car'} arrive and leave through here.</p>
+        : <p class="small muted">If this tower has no Metro Station or Car Park and the tower it goes to does, people arrive and leave through here.</p>)}
     </section>
   );
 }

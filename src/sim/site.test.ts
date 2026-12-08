@@ -5,7 +5,7 @@ import { BALANCE, LAND } from '../data/balance';
 import { SITE } from '../data/site';
 import { reqStatus } from './economy';
 import * as loans from './loans';
-import { crossingSeconds, footprint, fromSite, landBlocked, overlaps, toSite } from './site';
+import { crossingSeconds, footprint, fromSite, groundSeconds, landBlocked, overlaps, toSite } from './site';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
 
@@ -127,7 +127,7 @@ describe('the site plan (data/site.ts)', () => {
     expect(LAND.MAX_PLOTS).toBe(10);
   });
 
-  it('a Sky Link counts the other tower\'s café as in reach, with the crossing time added', () => {
+  it('the other tower\'s café is in reach across the lawn, and quicker by a Sky Link', () => {
     const w = first();
     const t = w.addTower(FACING) as World;
     expect(w.checkRoom('skyLink', 1, 42).ok).toBe(true);
@@ -139,12 +139,16 @@ describe('the site plan (data/site.ts)', () => {
     cafe.status = 'occupied';
     t.afterConstruction();
     const key = w.amenityKey(1, 30);
-    expect(w.amenity.get(key)?.coffee ?? Infinity).toBe(Infinity);
+    // already in reach across the lawn, lobby to lobby (the ground link)
+    const lawn = w.amenity.get(key)?.coffee ?? Infinity;
+    expect(lawn).toBeLessThan(Infinity);
+    expect(lawn).toBeGreaterThan(groundSeconds(w, t, 'clear'));
     ok(w.placeRoom('skyLink', 1, 42));
     const link = [...w.rooms.values()].find((r) => r.kind === 'skyLink')!;
     expect(link.link).toBe(t.towerId);
+    // the Sky Link is quicker
     const coffee = w.amenity.get(key)?.coffee ?? Infinity;
-    expect(coffee).toBeLessThan(Infinity);
+    expect(coffee).toBeLessThan(lawn);
     expect(coffee).toBeGreaterThan(crossingSeconds(w, t));
     // a lone tower can't have one
     expect(first().checkRoom('skyLink', 1, 42).reason).toMatch(/another tower/);

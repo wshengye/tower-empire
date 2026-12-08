@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-04T10:28:43+00:00",
+  "generated": "2026-12-08T02:13:21+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -3428,6 +3428,36 @@
         {"type": "staff", "x": 2.4, "y": 0.01, "z": -5.95, "yaw": -50.0, "tag": "loader"},
         {"type": "staff", "x": 3.4, "y": 0.01, "z": -3.95, "yaw": 0.0, "tag": "operator"},
         {"type": "staff", "x": 14.6, "y": 0.01, "z": -3.6, "yaw": 0.0, "tag": "sorter"}
+      ]
+    },
+    "concourse": {
+      "file": "models/concourse.glb",
+      "tris": 5316,
+      "size": [
+        16.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_screen",
+        "EMIT_sign_amber",
+        "EMIT_sign_blue",
+        "EMIT_strip",
+        "EMIT_stripe",
+        "ceramic",
+        "concrete_dark",
+        "grout",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "plaster_dark",
+        "screen_bezel",
+        "stone_light",
+        "tactile_yellow",
+        "tile_accent",
+        "tile_dark"
       ]
     },
     "sky_pavilion": {

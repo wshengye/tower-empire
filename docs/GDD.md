@@ -79,12 +79,14 @@ Each person is an individual record. They are only simulated as moving agents wh
 
 - Lift **banks** share one dispatcher. Hall calls go to the car with the best estimated arrival time. Idle cars return to their home floor, which defaults to the lobby.
 - **Sky lobbies** can be built on floors 15, 30, 45 and so on. They are transfer hubs between express and local lifts.
+- **Double-deck cars** (★4, standard and express lifts; data DOUBLE_DECK in transport.ts): each car serves two floors at once, so it stops half as often and carries twice the people in the same shaft. The floors pair up from the bottom; the top floor gets a halt of its own when the count is odd.
 
 ### Arrivals
 
 - **Street:** always available, at the ground-floor lobby ends.
 - **Car park** (★2, basement, 10 tiles, 40 bays): workers, residents and visitors drive if there are free bays. Cars enter by a ramp.
 - **Metro station** (★3, basement, 24 tiles): a train arrives every 15 in-game minutes and unloads a burst of people, which creates a surge. Draws many extra visitors.
+- **Underground Concourse** (★3, basement, 8 tiles): a walkway to another tower on the site. A tower with no Metro Station or Car Park uses the other tower's through it (data/site.ts).
 - **Later:** drone pads (rooftop and mid-tower), sky bridges to the twin tower.
 
 ## 9. Rooms (Milestone 1)
@@ -282,4 +284,29 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - Sky Link (★3, level 11, $25k, $40/day, 2 tiles, upper floors): picks a tower to go to (the nearest at first; tap it to change). Nobody walks across: that tower's shops, cafés, gyms and green space (its own, not through its own links) count as in reach for this tower's homes, offices and hotel rooms, with the walk to the link, LINK_S (10 s) and the distance at 4 m/s added. In the site view each link shows as a glassy beam. Twin-tower Sky Bridges are unchanged.
   - The ground: paving all round, a lawn over the site (radius 700 m) with clumps of park trees, each tower's land paved, street trees, lamps and benches beside each tower (never on another tower's land), and the city in rings beyond the site's edge. Side-on, the ground stops at the front of the tower you're in (the soil cut shows), and towers, trees and city in front of it are left out.
   - Saves: the first tower's save holds the others (annex: id, place, data). Old saves load as a site of one tower. Being away catches every tower up.
-- **Next:** ask the user for the next round.
+- **Connections & depth round (picked 8 Dec 2026):** six releases, each pushed when tested.
+  1. Lift fix, ground link, concourse, double-deck lifts.
+  2. Unique upgrades for every room kind.
+  3. Structure & ageing.
+  4. Neighbours & anchors.
+  5. City economy & permits.
+- **Release 1: towers joined (8 Dec 2026).** Numbers in data/site.ts and data/transport.ts (DOUBLE_DECK); logic in sim/site.ts (groundSeconds, concourseSeconds, sharedVia), sim/units.ts (refreshAmenities), sim/people.ts (arrivals and exits through a concourse) and sim/lifts.ts (halts); tests in sim/connections.test.ts.
+  - The lift fix: making a lift or shaft longer (setSpan) builds any floor the new span needs and charges for it (the inspector says what it cost). Loading a save repairs any shaft that reaches unbuilt floors, free (repairShafts).
+  - The ground link: every two towers on the site are joined across the lawn from the start.
+    - The other tower's shops, cafés, gyms and green space count as in reach for this tower's people, from the ground floor.
+    - The walk adds GROUND_S (25 s) plus the distance at walking pace. Rain makes it ×1.6, storm ×2.5, snow ×2 and heat ×1.3 (WEATHER_MUL); amenities refresh hourly, so a storm cuts reach that day.
+    - Nobody actually walks across. The site view draws a 4 m paved path between the towers' front pavements.
+  - Underground Concourse (★3 level 11, $40k, $60/day, 8 tiles, basement only, needs a second tower; Core group):
+    - It points at the nearest tower (tap it to change) and crosses in CONCOURSE_S (8 s) plus the distance at 6 m/s, whatever the weather.
+    - Like a Sky Link, it adds that tower's amenities.
+    - If this tower has no reachable Metro Station (or no Car Park with a free bay) and the tower it goes to has one, then:
+      - commuters, residents and visitors who'd come by train or car arrive and leave through the concourse;
+      - drivers park in that tower's car park and pay its fee to that tower;
+      - visitor access gains 60% (SHARED_ACCESS) of what the station or car park would give.
+    - The site view marks it with amber dashes over the walkway. The model is a tiled hall with a moving walkway, a tunnel mouth and a TOWER LINK sign.
+  - Double-deck cars (★4, standard and express lifts, $12k a car to convert, +$12 a day upkeep a car; half back on the way back):
+    - The bank stops at halts (bottom, bottom+2 …; the last halt covers the top floor). Each car's lower deck serves the halt and its upper deck the floor above.
+    - Calls, car calls and assignments are by halt. Riders board from either floor and get off at their own; capacity doubles.
+    - Drawn as two cabins per car, with riders on their deck. The inspector has a Decks switch.
+    - The Depth section explains that a shaft fits 3 cars one behind another, so more cars widen the bank, and suggests double-deck instead.
+- **Next:** release 2, unique upgrades for every room kind.

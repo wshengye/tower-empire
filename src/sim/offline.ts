@@ -4,7 +4,7 @@
  */
 import { BALANCE, RENT_TIERS } from '../data/balance';
 import { ROOMS, isHotelRoom, isOperated, isVenue, type RoomKind } from '../data/rooms';
-import { TRANSPORT } from '../data/transport';
+import { transportUpkeep } from '../data/transport';
 import { CLEANING } from '../data/cleaning';
 import { HOTEL } from '../data/hotel';
 import { DAY, dayOf, hourOf, isWeekend } from './time';
@@ -64,10 +64,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
     // (hotel rooms earn from guests instead, below)
     if (def.rent && !isHotelRoom(r.kind)) income += economy.fairRent(w, r).total * RENT_TIERS[r.tier].income * days;
   }
-  for (const tr of w.transports.values()) {
-    const def = TRANSPORT[tr.kind];
-    expenses += def.upkeep * (def.isLift ? tr.cars : 1) * days;
-  }
+  for (const tr of w.transports.values()) expenses += transportUpkeep(tr) * days;
   // the city's utility bill
   expenses += utilities.cityBill(w) * days;
   expenses += lobby.upkeep(w) * days;

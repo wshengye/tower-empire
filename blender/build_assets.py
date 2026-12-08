@@ -172,6 +172,8 @@ ASSETS = {
     "drone_port":      A("transit_future.drone_port", "room", 15000, (20, 3.7, 8), thumb=True, cam=WIDE_CAM,
                          thumb_extras=(("drone", (14.3, 4.0, 0.15)),)),
     "cargo_hub":       A("transit_future.cargo_hub", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
+    # connections round: the walkway under the lawn to another tower
+    "concourse":       A("rooms.concourse", "room", 15000, (16, 3.7, 8), thumb=True, cam=ROOM_CAM),
     # Milestone 6 twin tower (the sky bridge segment is with the tileable segments below)
     "sky_pavilion":    A("twin_tower.sky_pavilion", "room", 18000, (40, 3.7, 8), thumb=True,
                          cam=dict(METRO_CAM, extra_lights=VIEW_LIGHTS(40, watts=320))),

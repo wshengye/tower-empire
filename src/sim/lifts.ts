@@ -4,6 +4,10 @@
  * - The dispatcher gives each call to the car with the best estimated arrival.
  * - Cars sweep in one direction while there are requests ahead (collective control),
  *   then reverse. Idle cars return to their home floor.
+ * - Double-deck cars (data/transport.ts DOUBLE_DECK) stop at "halts": a car's position is its lower
+ *   deck, and the upper deck is the floor above, so each halt serves two floors (paired from the
+ *   bottom of the lift). Hall calls and the cars' own calls are kept by halt; queues stay by floor.
+ *   With single cars, every halt is just a floor.
  */
 import { BALANCE } from '../data/balance';
 import { EMERGENCY } from '../data/emergencies';
@@ -66,10 +70,18 @@ export class LiftBank {
   home = 0;
   /** Share of normal speed (lower in a power cut, when the cars run on backup batteries). */
   power = 1;
+  /** 2 with double-deck cars. */
+  decks = 1;
+  /** Where cars stop: the stops themselves, or with double-deck cars the lower floor of each pair. */
+  halts: number[] = [];
+  private haltSet = new Set<number>();
+  /** People a car carries (both decks). */
+  cap = 0;
 
   constructor(public tr: Transport) {
     this.def = TRANSPORT[tr.kind];
     this.home = tr.homeLevel;
+    this.cap = this.def.capacity;
   }
 
   get centerX() { return (this.tr.x + this.tr.w / 2) * BALANCE.TILE_M; }
@@ -78,7 +90,36 @@ export class LiftBank {
   /** The front of car i (0 = the landing doors; cars further back stand in the rows behind). */
   carZ(i: number) { return depth.rowFrontZ(depth.carSlot(this.tr, i).row); }
 
-  setHome(level: number) { this.home = level; }
+  setHome(level: number) { this.home = this.decks === 2 ? this.haltOf(level) : level; }
+
+  /** The halt a car stops at to serve this floor (double-deck: the lower floor of its pair; the top floor pairs with the one below it). */
+  haltOf(level: number): number {
+    if (this.decks !== 2) return level;
+    const b = this.tr.bottom;
+    return Math.max(b, Math.min(b + 2 * Math.floor((level - b) / 2), this.tr.top - 1));
+  }
+  isHalt(level: number) { return this.haltSet.has(level); }
+  /** The floors a car standing at this halt serves (with its doors open on both decks). */
+  floorsAt(halt: number): number[] {
+    if (this.decks !== 2) return [halt];
+    return [halt, halt + 1].filter((l) => this.stopSet.has(l) && this.haltOf(l) === halt);
+  }
+  /** Is a deck of this car level with the floor (for drawing the landing doors open)? */
+  atFloor(c: Car, level: number, eps = 0.05): boolean {
+    return Math.abs(c.pos - level) < eps || (this.decks === 2 && Math.abs(c.pos + 1 - level) < eps);
+  }
+  /** The deck a rider stands on: the upper one when they're getting off at the upper floor of a pair. */
+  deckOf(w: World, pid: number): 0 | 1 {
+    if (this.decks !== 2) return 0;
+    const d = people.riderDest(w, pid);
+    return d !== null && d !== this.haltOf(d) ? 1 : 0;
+  }
+  private queueAt(halt: number, dir: number): number {
+    const q = dir > 0 ? this.qUp : this.qDown;
+    let n = 0;
+    for (const l of this.floorsAt(halt)) n += q.get(l)?.length ?? 0;
+    return n;
+  }
 
   /** Recompute stops and car count after construction changes. */
   sync(w: World) {
@@ -91,7 +132,12 @@ export class LiftBank {
     }
     this.stops = stops;
     this.stopSet = new Set(stops);
-    if (!this.stopSet.has(this.home)) this.home = stops.includes(0) ? 0 : (stops[0] ?? this.tr.bottom);
+    this.decks = this.tr.decks === 2 && stops.length >= 2 ? 2 : 1;
+    this.cap = this.def.capacity * this.decks;
+    this.halts = [...new Set(stops.map((l) => this.haltOf(l)))].sort((a, b) => a - b);
+    this.haltSet = new Set(this.halts);
+    if (!this.stopSet.has(this.home) && !this.haltSet.has(this.home)) this.home = stops.includes(0) ? 0 : (stops[0] ?? this.tr.bottom);
+    this.home = this.haltOf(this.home);
     // cars
     while (this.cars.length < this.tr.cars) {
       this.cars.push({
@@ -106,7 +152,6 @@ export class LiftBank {
     if (this.tr.wear && this.tr.wear.length > this.tr.cars) this.tr.wear.length = this.tr.cars;
     // drop riders whose destination stop vanished, and queues on vanished stops
     for (const c of this.cars) {
-      for (const l of [...c.calls]) if (!this.stopSet.has(l)) c.calls.delete(l);
       for (const pid of [...c.riders]) {
         const d = people.riderDest(w, pid);
         if (d === null || !this.stopSet.has(d)) {
@@ -114,15 +159,23 @@ export class LiftBank {
           people.ejectRider(w, pid, this.nearestStop(c.pos));
         }
       }
-      if (c.pos > this.tr.top || c.pos < this.tr.bottom) { c.pos = this.home; c.v = 0; c.state = 'idle'; }
+      // a car's own calls are where its riders get off (by halt, so this also follows a switch to or from double-deck cars)
+      c.calls.clear();
+      for (const pid of c.riders) { const d = people.riderDest(w, pid); if (d !== null) c.calls.add(this.haltOf(d)); }
+      const topPos = this.decks === 2 ? this.tr.top - 1 : this.tr.top;
+      if (c.pos > topPos + 1e-6 || c.pos < this.tr.bottom) { c.pos = this.home; c.v = 0; c.state = 'idle'; }
     }
     for (const q of [this.qUp, this.qDown]) {
       for (const [l, ids] of q) {
         if (!this.stopSet.has(l)) { q.delete(l); for (const pid of ids) people.replanWaiting(w, pid); }
       }
     }
-    for (const k of [...this.assign.keys()]) if (!this.stopSet.has(keyLevel(k))) this.assign.delete(k);
+    for (const k of [...this.assign.keys()]) if (!this.haltSet.has(keyLevel(k))) this.assign.delete(k);
     for (const [k, v] of this.assign) if (v >= this.cars.length) this.assign.set(k, -1);
+    // every floor with people waiting has a hall call at its halt
+    for (const [q, dir] of [[this.qUp, 1], [this.qDown, -1]] as const) {
+      for (const l of q.keys()) { const k = key(this.haltOf(l), dir); if (!this.assign.has(k)) this.assign.set(k, -1); }
+    }
   }
 
   dispose(w: World) {
@@ -145,10 +198,10 @@ export class LiftBank {
     if (this.cars.length && this.cars.every(outOfUse)) return EMERGENCY.BROKEN_BANK_WAIT_S;
     const span = Math.max(1, this.tr.top - this.tr.bottom);
     const cars = Math.max(1, this.cars.filter((c) => !outOfUse(c)).length);
-    const roundTrip = (2 * span) / (this.def.speed * this.power) + this.stops.length * 0.6 + 4;
+    const roundTrip = (2 * span) / (this.def.speed * this.power) + this.halts.length * 0.6 + 4;
     const base = Math.max(2, roundTrip / (2 * cars));
     const q = this.queueLen(level);
-    return 0.5 * base + 0.5 * Math.min(this.waitEMA, 120) + (q / (this.def.capacity * cars)) * roundTrip;
+    return 0.5 * base + 0.5 * Math.min(this.waitEMA, 120) + (q / (this.cap * cars)) * roundTrip;
   }
 
   enqueue(pid: number, level: number, dir: 1 | -1) {
@@ -156,7 +209,7 @@ export class LiftBank {
     let a = q.get(level);
     if (!a) { a = []; q.set(level, a); }
     a.push(pid);
-    const k = key(level, dir);
+    const k = key(this.haltOf(level), dir);
     if (!this.assign.has(k)) this.assign.set(k, -1);
   }
 
@@ -200,8 +253,8 @@ export class LiftBank {
         t = (Math.abs(far - c.pos) + Math.abs(far - level)) / sp;
       }
     }
-    t += c.calls.size * 1.2 + (c.riders.length / this.def.capacity) * 4;
-    if (c.riders.length >= this.def.capacity) t += 30;
+    t += c.calls.size * 1.2 + (c.riders.length / this.cap) * 4;
+    if (c.riders.length >= this.cap) t += 30;
     return t;
   }
 
@@ -270,11 +323,11 @@ export class LiftBank {
   /** The first stop ahead that the car can still brake for. */
   private brakeTarget(c: Car, stopDist: number): number {
     let best: number | null = null;
-    for (const s of this.stops) {
+    for (const s of this.halts) {
       const d = (s - c.pos) * c.dir;
       if (d >= stopDist - c.v * 0.25 - 0.05 && (best === null || d < (best - c.pos) * c.dir)) best = s;
     }
-    if (best === null) best = c.dir > 0 ? this.stops[this.stops.length - 1] : this.stops[0];
+    if (best === null) best = c.dir > 0 ? this.halts[this.halts.length - 1] : this.halts[0];
     return best;
   }
 
@@ -364,14 +417,14 @@ export class LiftBank {
       wear[c.idx] = Math.min(1, (wear[c.idx] ?? 0) + LIFT_SERVICE.WEAR_PER_STOP);
     }
     c.calls.delete(L);
-    const hasAlight = c.riders.some((pid) => people.riderDest(w, pid) === L);
+    const hasAlight = c.riders.some((pid) => { const d = people.riderDest(w, pid); return d !== null && this.haltOf(d) === L; });
     const ahead = (dir: number) => {
       if (dir === 0) return false;
       for (const l of c.calls) if ((l - L) * dir > 0) return true;
       for (const [k, ci] of this.assign) if (ci === c.idx && (keyLevel(k) - L) * dir > 0) return true;
       return false;
     };
-    const qLen = (dir: number) => (dir > 0 ? this.qUp : this.qDown).get(L)?.length ?? 0;
+    const qLen = (dir: number) => this.queueAt(L, dir);
     let serve: -1 | 0 | 1 = 0;
     if (c.dir !== 0 && (c.riders.length > 0 && ahead(c.dir))) serve = c.dir;
     else if (c.dir !== 0 && qLen(c.dir) > 0) serve = c.dir;
@@ -401,29 +454,32 @@ export class LiftBank {
     const L = Math.round(c.pos);
     for (let i = 0; i < c.riders.length; i++) {
       const pid = c.riders[i];
-      if (people.riderDest(w, pid) === L) {
+      const d = people.riderDest(w, pid);
+      if (d !== null && this.haltOf(d) === L) {
         c.riders.splice(i, 1);
-        people.onAlight(w, pid, L, this, c.idx);
+        people.onAlight(w, pid, d, this, c.idx);
         return true;
       }
     }
     if (c.serveDir === 0) {
-      if (this.qUp.get(L)?.length) c.serveDir = 1;
-      else if (this.qDown.get(L)?.length) c.serveDir = -1;
+      if (this.queueAt(L, 1)) c.serveDir = 1;
+      else if (this.queueAt(L, -1)) c.serveDir = -1;
       else return false;
       c.dir = c.serveDir;
       this.assign.delete(key(L, c.serveDir));
     }
-    const q = (c.serveDir > 0 ? this.qUp : this.qDown).get(L);
-    if (q && q.length) {
-      if (c.riders.length >= this.def.capacity) {
+    const qs = c.serveDir > 0 ? this.qUp : this.qDown;
+    const floor = this.floorsAt(L).find((l) => qs.get(l)?.length);
+    const q = floor !== undefined ? qs.get(floor) : undefined;
+    if (q && q.length && floor !== undefined) {
+      if (c.riders.length >= this.cap) {
         this.assign.set(key(L, c.serveDir), -1); // leftover people call another car
         return false;
       }
       // destination dispatch: when more are waiting than one car can take, a car going to enough
       // parts of the tower leaves people bound elsewhere for the next car, so each car stops less
       let qi = 0;
-      if (this.cars.length > 1 && c.riders.length + q.length > this.def.capacity && lobby.dispatchAt(w, L)) {
+      if (this.cars.length > 1 && c.riders.length + q.length > this.cap && lobby.dispatchAt(w, L)) {
         const zones = new Set([...c.calls].map((z) => Math.floor(z / 5)));
         if (zones.size >= LOBBY_FX.DISPATCH_ZONES) {
           qi = q.findIndex((id) => { const d = people.riderDest(w, id); return d !== null && zones.has(Math.floor(d / 5)); });
@@ -431,11 +487,11 @@ export class LiftBank {
         }
       }
       const pid = q.splice(qi, 1)[0];
-      if (!q.length) (c.serveDir > 0 ? this.qUp : this.qDown).delete(L);
+      if (!q.length) qs.delete(floor);
       const dest = people.riderDest(w, pid);
       if (dest === null || !this.stopSet.has(dest)) { people.replanWaiting(w, pid); return true; }
       c.riders.push(pid);
-      c.calls.add(dest);
+      c.calls.add(this.haltOf(dest));
       people.onBoard(w, pid, this, c.idx);
       return true;
     }

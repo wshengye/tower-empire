@@ -935,6 +935,83 @@ def metro_station(b):
             linear_light(b, x0, x0 + 5.0, y)
 
 
+
+def concourse(b):
+    """Underground Concourse (8 tiles): a bright tiled walkway under the lawn to another tower, with a
+    moving walkway along it, a lit TOWER LINK sign and the mouth of the tunnel at the back right."""
+    from .lobby_styles import lobby_walkway
+    W = 16.0
+    shell(b, W, floor="stone_light", wall="tile_white", back="grout", ceiling="paint_grey", skirting=None)
+    # tiled back wall, with a teal band at head height
+    rows = [(0.02, 0.9, "tile_dark"), (0.9, 1.7, "tile_white"), (1.7, 2.0, "tile_accent"), (2.0, CEIL, "tile_white")]
+    cols = 20
+    cw = (W - 2 * WALL) / cols
+    g = 0.006
+    for (z0, z1, mat) in rows:
+        for i in range(cols):
+            x0 = WALL + i * cw
+            if x0 > 10.2 and x0 < 15.0 and z0 < 2.9:
+                continue   # the tunnel mouth goes here
+            b.box(mat, x0 + g, BACK - 0.02, z0 + g, x0 + cw - g, BACK, z1 - g, bevel=0)
+
+    # the tunnel mouth: a dark portal with light rings shrinking into the distance
+    px0, px1, pz1 = 10.4, 15.0, 2.9
+    b.box("metal_black", px0 - 0.15, BACK - 0.06, 0.0, px1 + 0.15, BACK, pz1 + 0.15, bevel=0.01)
+    b.box("concrete_dark", px0, BACK - 0.065, 0.01, px1, BACK - 0.06, pz1, bevel=0)
+    cx, cz = (px0 + px1) / 2, 1.25
+    for k in range(5):
+        f = 0.88 ** (k * 2 + 1)
+        hx, z0, z1 = (px1 - px0) / 2 * f, cz - (cz - 0.02) * f, cz + (pz1 - cz) * f
+        y = BACK - 0.068 - k * 0.002
+        t = 0.03 * f + 0.01
+        b.box("EMIT_strip", cx - hx, y, z1 - t, cx + hx, y + 0.002, z1, bevel=0)          # ceiling light
+        b.box("EMIT_strip", cx - hx, y, z0, cx - hx + t, y + 0.002, z1, bevel=0)          # left wall
+        b.box("EMIT_strip", cx + hx - t, y, z0, cx + hx, y + 0.002, z1, bevel=0)          # right wall
+    # the walkway carrying on into the tunnel, narrowing
+    b.poly("metal_black", [(px0 + 0.6, BACK - 0.07, 0.02), (px1 - 0.6, BACK - 0.07, 0.02),
+                           (cx + 0.3, BACK - 0.07, cz - 0.15), (cx - 0.3, BACK - 0.07, cz - 0.15)])
+    # TOWER LINK sign over the portal, and an arrow pointing in
+    b.box("metal_black", cx - 1.7, BACK - 0.1, 3.02, cx + 1.7, BACK - 0.04, 3.5, bevel=0.01)
+    b.box("EMIT_sign_blue", cx - 1.65, BACK - 0.105, 3.06, cx + 1.65, BACK - 0.1, 3.46, bevel=0)
+    b.text("plaster_dark", "TOWER LINK", cx - 0.25, BACK - 0.107, 3.26, 0.22)
+    for s in (-1, 1):
+        b.poly("plaster_dark", [(cx + 1.05, BACK - 0.108, 3.26), (cx + 1.35, BACK - 0.108, 3.26 + s * 0.13),
+                                (cx + 1.42, BACK - 0.108, 3.26 + s * 0.08), (cx + 1.17, BACK - 0.108, 3.26)])
+
+    # lit adverts on the back wall
+    for x in (2.6, 7.0):
+        b.box("metal_black", x - 1.6, BACK - 0.05, 0.95, x + 1.6, BACK - 0.02, 2.6, bevel=0.008)
+        b.box("EMIT_screen", x - 1.52, BACK - 0.055, 1.03, x + 1.52, BACK - 0.05, 2.52, bevel=0)
+    b.box("EMIT_sign_amber", 1.2, BACK - 0.058, 1.15, 3.6, BACK - 0.055, 1.45, bevel=0)
+    b.box("EMIT_stripe", 5.6, BACK - 0.058, 2.0, 8.4, BACK - 0.055, 2.3, bevel=0)
+
+    # the moving walkway along the hall, then the tactile guide line in front of it
+    for k in range(7):
+        with b.at(1.0 + 2 * k + 1.0, 5.0, 0.0):
+            lobby_walkway(b)
+    for x in (0.95, 15.05):
+        b.box("metal_brushed", x - 0.12, 4.25, 0.0, x + 0.12, 5.75, 0.95, bevel=0.02)   # end posts
+        b.box("EMIT_stripe", x - 0.125, 4.3, 0.8, x + 0.125, 5.7, 0.86, bevel=0)
+    b.box("tactile_yellow", WALL, 3.75, 0.01, W - WALL, 3.95, 0.016, bevel=0)
+
+    # columns, benches and a wayfinding totem
+    for x in (5.4, 10.6):
+        b.cyl("metal_brushed", x, 3.1, 0.0, 0.22, CEIL, n=16)
+        b.cyl("metal_dark", x, 3.1, 0.0, 0.25, 0.1, n=16, bevel=0.01)
+    for x in (2.6, 8.0, 13.4):
+        with b.at(x, 1.6, 0.0, rz=180):
+            _station_bench(b)
+    b.box("screen_bezel", 15.2, 2.0, 0.0, 15.6, 2.5, 2.1, bevel=0.02)
+    b.box("EMIT_screen", 15.19, 2.05, 1.0, 15.2, 2.45, 1.95, bevel=0)
+    b.box("EMIT_sign_blue", 15.19, 2.05, 0.4, 15.2, 2.45, 0.8, bevel=0)
+
+    # lighting
+    for y in (1.6, 3.4, 5.0, 6.6):
+        for i in range(3):
+            x0 = 0.6 + i * 5.1
+            linear_light(b, x0, x0 + 4.5, y)
+
+
 def _station_bench(b):
     for sx in (-1, 1):
         x = sx * 0.75

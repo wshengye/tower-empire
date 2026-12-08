@@ -19,6 +19,17 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 36,
+    date: '8 Dec 2026',
+    title: 'Towers joined at ground level, the Underground Concourse, double-deck lifts',
+    items: [
+      'Extending a lift or shaft up past your top floor now builds the floor it needs, and charges for it, so nothing floats or overlaps. Saved towers with a lift reaching unbuilt floors get those floors free when they load.',
+      'Towers on your site are joined across the lawn from the start, with a paved path between their front doors. Each one\'s shops, cafés, gyms and green space count as in reach for the other, with the walk added. The walk takes longer in rain, storms, snow and heat.',
+      'Underground Concourse (★3, a basement room): a walkway under the lawn to another tower. It\'s quicker than the lawn in any weather. If this tower has no Metro Station or Car Park and the other tower does, people come by train or car through the concourse. Drivers pay the other tower for parking.',
+      'Double-deck lift cars (★4): pick Double-deck in a lift\'s panel. Each car serves two floors at once (Ground and 1F, 2F and 3F, and so on up). It makes half the stops and carries twice the people in the same shaft. A shaft fits 3 cars one behind another; the lift panel now explains this.',
+    ],
+  },
+  {
     id: 35,
     date: '5 Dec 2026',
     title: 'Everything fits on your screen',
