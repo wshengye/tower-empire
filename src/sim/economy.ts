@@ -3,6 +3,7 @@
  */
 import { BALANCE, RENT_LOCATION, RENT_TIERS } from '../data/balance';
 import { AMENITY } from '../data/tenants';
+import { AGEING } from '../data/structure';
 import { ROOMS, isBackOfHouse, isFunctionRoom, isPlant, isHall, isHome, isHotelRoom, isOffice, isOperated, isTenantRoom, isVenue } from '../data/rooms';
 import type { RouteTree } from './routing';
 import { STAR_RANKS, type StarRequirement } from '../data/stars';
@@ -30,6 +31,7 @@ import * as pets from './pets';
 import * as kids from './kids';
 import * as parking from './parking';
 import * as brands from './brands';
+import * as structure from './structure';
 
 const T = BALANCE.TILE_M;
 
@@ -37,6 +39,7 @@ export interface SatPart { label: string; value: number }
 export interface SatResult { total: number; parts: SatPart[] }
 
 const operated = isOperated;
+const STRUCTURE_TIRED = AGEING.TIRED_FROM;
 
 // ───────────────────────── access & amenities ─────────────────────────
 export function refreshAccess(w: World) {
@@ -176,6 +179,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
   parts.push(...incidents.satParts(w, r));
   parts.push(...utilities.satParts(w, r));
   parts.push(...waste.satParts(w, r));
+  parts.push(...structure.satParts(w, r));
   if (r.noAccess) parts.push({ label: 'No route from the street!', value: -40 });
   const total = Math.max(0, Math.min(100, parts.reduce((s, p) => s + p.value, 0)));
   return { total, parts };
@@ -272,6 +276,10 @@ export function endOfDay(w: World, day: number) {
   const intraday = (L.income['Parking'] ?? 0) + (L.income['Metro tickets'] ?? 0) + (L.income['Hotel rooms'] ?? 0) + (L.income['Functions'] ?? 0);
   w.funds += settle + intraday;
 
+  // a day's wear (busy places age faster), before today's customer counts roll over; worn plant rooms supply less
+  structure.age(w);
+  if ([...w.rooms.values()].some((r) => isPlant(r.kind) && (r.wear ?? 0) > STRUCTURE_TIRED)) utilities.refresh(w);
+
   // satisfaction & move-outs
   let satSum = 0, satN = 0;
   for (const r of [...w.rooms.values()]) {
@@ -361,6 +369,7 @@ function advisor(w: World, stat: DayStats) {
   hotel.advise(w);
   utilities.advise(w);
   waste.advise(w);
+  structure.advise(w);
   const unhappy = [...w.rooms.values()].filter((r) => r.status === 'occupied' && !operated(r.kind) && r.sat < 40).sort((a, b) => a.sat - b.sat);
   if (unhappy.length) {
     const r = unhappy[0];

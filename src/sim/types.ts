@@ -114,6 +114,10 @@ export interface Room {
   brand?: Brand;
   /** Food quality, worked out each hour (sim/guide.ts). */
   quality?: number;
+  /** How worn it is, 0 (like new) … 100 (worn out). Missing = 0. See data/structure.ts AGEING. */
+  wear?: number;
+  /** Refurbished recently: its people are pleased until this time. */
+  refurbT?: number;
   /** Businesses you run: your price for each menu item (missing = the fair price). */
   prices?: Record<string, number>;
   biz?: BizDay;

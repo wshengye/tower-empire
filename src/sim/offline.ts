@@ -26,6 +26,7 @@ import * as loans from './loans';
 import * as hotel from './hotel';
 import * as functions from './functions';
 import * as seasons from './seasons';
+import * as structure from './structure';
 
 export interface AwayReport {
   realSeconds: number;
@@ -53,7 +54,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   let income = 0, expenses = 0, movedIn = 0, movedOut = 0;
   for (const r of w.rooms.values()) {
     const def = ROOMS[r.kind];
-    expenses += def.upkeep * days;
+    expenses += (def.upkeep + units.bonus(r, 'upkeep')) * days;
     if (r.status === 'vacant') continue;
     if (business.isRun(r)) {
       // a business you run keeps trading roughly like yesterday
@@ -116,6 +117,9 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
   waste.afterAway(w);
   pets.afterAway(w);
   liftService.afterAway(w, days);
+  // rooms wore while you were away (going by yesterday's customers), and worn plant rooms supply less
+  structure.age(w, days, true);
+  utilities.refresh(w);
   // XP: the tenants who moved in, and each day's profit (visitors aren't counted while you're away)
   const perDay = Math.min(XP.PROFIT_MAX, Math.max(0, Math.floor((income - expenses) / days / XP.PROFIT_PER)));
   progress.gain(w, XP.TENANT * movedIn + perDay * Math.floor(days), 'While you were away');

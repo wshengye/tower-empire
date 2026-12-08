@@ -19,6 +19,19 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 38,
+    date: '8 Dec 2026',
+    title: 'Tall towers need holding up, and rooms wear out',
+    items: [
+      'Outrigger Truss (★2, Build → Utilities): giant steel trusses that hold the frame steady. Floors more than 25 above the street, or above the last truss, now sway, and the people there grumble. Build one every 25 floors or so.',
+      'A truss\'s floor is a plant floor: Substations, Water Tanks & Pumps and Comms Rooms on it supply a quarter more and reach 5 floors further.',
+      'Wind Damper (★4): a huge steel ball hung near the top. A tower over 60 floors needs one within 15 floors of its top, or the floors above 60 sway in the wind. Storms are worst, and the lifts up there slow down too.',
+      'Rooms wear out with age and use: busy places faster, empty ones slower. Once a room looks tired its people are less happy, and worn plant rooms supply less. Tap a room and press Refurbish to make it like new; its people are pleased for a week.',
+      'New Condition view (Views): rooms coloured from like new to worn out, swaying floors in purple, and a summary of your trusses, damper and refurbishing bill.',
+      'Saved towers get 10 days before swaying starts to count, and every room starts like new.',
+    ],
+  },
+  {
     id: 37,
     date: '8 Dec 2026',
     title: 'Every kind of room has its own upgrades',

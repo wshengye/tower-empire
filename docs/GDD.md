@@ -340,4 +340,19 @@ Population counts residents plus office workers (plus hotel guests from Mileston
     - a fountain.
     They're hidden at far zoom.
   - UI: the Upgrades section lists "Only for a [kind]" first, then "General". Effects are worded for the room (nightly rate, event fees, cleaners based here, bays, supply, crossing quicker …). The note under the list says when big jobs can go in.
-- **Next:** release 3, structure & ageing.
+- **Release 3: structure & ageing (8 Dec 2026).** Numbers in data/structure.ts (STRUCTURE, AGEING); logic in sim/structure.ts; UI in ui/StructureView.tsx; tests in sim/structure.test.ts. Each tower (World) has its own frame.
+  - Outrigger Truss (`outrigger`, ★2 at level 6, 4 tiles, $15k, $5/day, floor 1 and up):
+    - The frame rises SPAN (25) floors above the street or the highest truss at or below a floor. Homes, offices, hotel rooms and function rooms past that lose 0.6 a floor (at most 12): "The floor sways".
+    - Its floor is a plant floor: Substations, Water Tanks & Pumps and Comms Rooms there supply +25% (plus the truss's `output` upgrades) and reach 5 floors further each way (utilities.supplyOf / reachOf).
+    - Upgrades: Service ducting (+15% on the plant floor), Anti-rust coating (−$2/day).
+  - Wind Damper (`windDamper`, ★4 at level 16, 6 tiles, $120k, $40/day):
+    - A tower whose top room is above floor 60 needs one within TOP_BAND (15) floors of the top; `output` upgrades stretch the band (Active damping +60%, Sway sensors +25%).
+    - Without one, those people above 60 lose SAT (10) × the day's wind (clear 0.3 … storm 1.6; 0.5 with seasons off). In a storm (weather trouble on), lifts reaching above 60 run at 60% (emergencies.update via structure.liftWind).
+  - Wear (`Room.wear`, 0–100, saved):
+    - Ages at the end of each day, before customer counts roll over: home 0.3, office 0.35, venue 0.45, hotel 0.5, function 0.4, plant 0.35 a day, plus 0.004 per customer; empty or closed units ×0.3. Steel, staff rooms, lobbies, transit, parks and links don't wear. Away time ages rooms too (by yesterday's customers).
+    - From 35 ("A bit tired") people lose up to 14 at 100 (tenants, leased venues, run businesses, hotel guests, organisers); 70+ is "Worn out" and the advisor says so when the count grows. Worn plant rooms and generators supply up to 30% less.
+    - Refurbish (Condition section, from wear 10): cost × 0.4 × wear/100 (at least $200), instant; wear back to 0, upgrades kept, and "Just refurbished" +4 for 7 days.
+  - Old saves get `structGrace` (10 days) before swaying counts; rooms start at 0 wear. Offline upkeep now includes upgrade upkeep.
+  - UI: the Condition view (Views) colours rooms by wear, marks swaying floors with a purple band and lists trusses, swaying floors, the damper and the refurbishing bill. Truss and damper panels say what they hold up. Daily advisor notes for swaying floors and a missing damper.
+  - Models: rooms_structure.py (`outrigger`: yellow X-braced truss with gusset plates, risers and a safety rail; `wind_damper`: a gold steel ball on cables with hydraulic dampers, a railing and a monitoring desk).
+- **Next:** release 4, neighbours & anchors.

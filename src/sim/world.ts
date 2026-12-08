@@ -1,5 +1,5 @@
 import { BALANCE, LAND, MAX_FLOORS_BY_STAR, OLD_MONEY_SCALE, RENT_TIERS } from '../data/balance';
-import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isTenantRoom, isTowerLink, needsSky, skyClearance, type RoomKind } from '../data/rooms';
+import { ROOMS, isFunctionRoom, isHall, isHotelRoom, isOperated, isPlant, isTenantRoom, isTowerLink, needsSky, skyClearance, type RoomKind } from '../data/rooms';
 import { CLEARANCE } from '../data/clearance';
 import { DEPTH, DOUBLE_DECK, TRANSPORT, canDoubleDeck, sharesDepth, transportWidth, type TransportKind } from '../data/transport';
 import * as depth from './depth';
@@ -38,6 +38,7 @@ import * as brands from './brands';
 import type { SeasonState } from './seasons';
 import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
+import { STRUCTURE } from '../data/structure';
 import { TWIN } from '../data/twin';
 import { inGap, joinFloor, newTiles, sameStrip, segsOf, stripOf, tilesOf, type Seg } from './floors';
 import { TUTORIAL } from '../data/tutorial';
@@ -151,6 +152,8 @@ export interface SaveData {
   tutorial?: TutorialState;
   /** When shortages start to bite (towers from before utilities get a few days' grace). Absent on old saves. */
   utilGrace?: number;
+  /** When swaying starts to count (towers from before structure get a few days' grace). Absent on old saves. */
+  structGrace?: number;
   /** Rubbish waiting for the truck (absent on saves from before rubbish existed). */
   waste?: waste.WasteSave;
   /** XP, level and the kinds of room built so far (absent on saves from before levels: see progress.migrate). */
@@ -278,6 +281,8 @@ export class World {
   util: utilities.UtilState = utilities.blank();
   /** Shortages don't bite before this time (an old tower's grace period after utilities arrived). */
   utilGrace = 0;
+  /** Swaying floors don't bother anyone before this time (an old tower's grace after structure arrived). */
+  structGrace = 0;
   /** Rubbish waiting for the morning truck, and the truck itself (see sim/waste.ts). */
   waste: waste.WasteState = waste.freshState(this);
   /** Lobby and sky-lobby dirt, per floor. */
@@ -1395,6 +1400,12 @@ export class World {
     if (u.reach) for (const t of this.towers) economy.refreshAmenities(t);
   }
 
+  /** After a refurbish (sim/structure.ts): a plant room supplies its full share again. */
+  afterRefurbish(r: Room) {
+    if (isPlant(r.kind)) utilities.refresh(this);
+    this.stateVersion++;
+  }
+
   /** The event booked in a function room on a day, if any. */
   functionOnDay(roomId: number, day: number) { return functions.onDay(this, roomId, day); }
 
@@ -1456,6 +1467,7 @@ export class World {
     t.lastHour = Math.floor(t.t / HOUR);
     t.nextTrainT = t.t;
     t.utilGrace = Math.max(t.utilGrace, this.utilGrace);
+    t.structGrace = Math.max(t.structGrace, this.structGrace);
     if (!t.rooms.size) { t.reviews = reviews.freshState(t); t.incidents = incidents.freshState(t); t.waste = waste.freshState(t); }
     this.annex.push(t);
   }
@@ -1555,6 +1567,7 @@ export class World {
       functions: { ...this.functions, bookings: this.functions.bookings.map((b) => ({ ...b })) },
       tutorial: this.tutorial ? { ...this.tutorial, done: [...this.tutorial.done] } : undefined,
       utilGrace: this.utilGrace,
+      structGrace: this.structGrace,
       waste: waste.toSave(this.waste),
       progress: { xp: this.xp, level: this.level, legacyStars: this.legacyStars, built: [...this.builtKinds] },
       season: JSON.parse(JSON.stringify(this.season)),
@@ -1612,6 +1625,8 @@ export class World {
     tutorial.migrate(w.tutorial);
     // towers from before utilities: a few days to build plant rooms before shortages bite
     w.utilGrace = d.utilGrace ?? d.t + UTILITIES.GRACE_DAYS * DAY;
+    // towers from before structure: a few days to add Outrigger Trusses and a Wind Damper
+    w.structGrace = d.structGrace ?? d.t + STRUCTURE.GRACE_DAYS * DAY;
     // towers from before rubbish: a few days to build a Bin Store
     w.waste = waste.fromSave(w, d.waste);
     w.functions = d.functions ? { ...functions.freshState(), ...d.functions, bookings: d.functions.bookings.map((b) => ({ ...b })) } : functions.freshState();

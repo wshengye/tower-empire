@@ -22,7 +22,7 @@ import * as people from './people';
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
 
 const STAFF = ['janitor', 'linenRoom', 'maintenance', 'security', 'securityHq', 'medicalBay', 'frontDesk'];
-const OUTPUT = [...Object.keys(PLANTS), 'generator', 'binStore', 'cargoHub'];
+const OUTPUT = [...Object.keys(PLANTS), 'generator', 'binStore', 'cargoHub', 'outrigger', 'windDamper'];
 
 /** Does this effect do anything for this kind of room? (Each is wired somewhere: see data/upgrades.ts.) */
 function meaningful(k: RoomKind, key: keyof UpgradeDef): boolean {

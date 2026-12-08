@@ -474,6 +474,14 @@ const BY_KIND: Partial<Record<RoomKind, Own[]>> = {
     { id: 'compactor', name: 'Compactor', blurb: 'Squashes the bags: holds half as much again.', cost: 1_500, upkeep: 1, big: true, output: 0.5, look: 'tech' },
     { id: 'recycling', name: 'Recycling sorter', blurb: 'Less goes in the bins, and the council pays for the rest.', cost: 400, upkeep: -0.5, big: false, output: 0.15 },
   ],
+  outrigger: [
+    { id: 'ducting', name: 'Service ducting', blurb: 'Risers threaded through the trusses: plant rooms on this floor supply 15% more on top.', cost: 6_000, upkeep: 1, big: true, output: 0.15, look: 'tech' },
+    { id: 'coating', name: 'Anti-rust coating', blurb: 'Fewer inspections and repaints.', cost: 2_500, upkeep: -2, big: false },
+  ],
+  windDamper: [
+    { id: 'activeDamping', name: 'Active damping', blurb: 'Motors push the ball against the sway: it steadies the top from further down (a 24-floor reach instead of 15), so the tower can keep growing above it.', cost: 40_000, upkeep: 12, big: true, output: 0.6, look: 'tech' },
+    { id: 'sensors', name: 'Sway sensors', blurb: 'Tuned by sensors on every floor: a 19-floor reach.', cost: 15_000, upkeep: 4, big: false, output: 0.25, look: 'screen' },
+  ],
   cargoHub: [
     { id: 'sorter', name: 'Automated sorter', blurb: 'Parcels sorted by robot arms: bigger savings on stock.', cost: 25_000, upkeep: 10, big: true, output: 0.3, look: 'tech' },
     { id: 'robots', name: 'Delivery robots', blurb: 'Little robots take the boxes to the shop door.', cost: 10_000, upkeep: 5, big: false, output: 0.15 },

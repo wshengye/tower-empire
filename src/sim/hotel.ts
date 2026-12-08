@@ -21,6 +21,7 @@ import * as units from './units';
 import * as cleaning from './cleaning';
 import * as utilities from './utilities';
 import * as waste from './waste';
+import * as structure from './structure';
 import * as incidents from './incidents';
 import * as functions from './functions';
 import { noiseAround, type SatResult, type SatPart } from './economy';
@@ -127,6 +128,7 @@ export function appeal(w: World, r: Room): SatResult {
   parts.push(...incidents.satParts(w, r));
   parts.push(...utilities.satParts(w, r));
   parts.push(...waste.satParts(w, r));
+  parts.push(...structure.satParts(w, r));
   if (r.noAccess) parts.push({ label: 'No route from the street!', value: -40 });
   return { total: Math.max(0, Math.min(100, parts.reduce((t, p) => t + p.value, 0))), parts };
 }

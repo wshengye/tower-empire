@@ -23,6 +23,7 @@ import * as business from '../sim/business';
 import * as cleaning from '../sim/cleaning';
 import * as units from '../sim/units';
 import { AmenitySection, UpgradeSection } from './UnitView';
+import { ConditionSection, StructureSection } from './StructureView';
 import { CleanSection, JanitorSection } from './CleaningView';
 import { CLEANING } from '../data/cleaning';
 import { CREWS } from '../data/emergencies';
@@ -141,6 +142,8 @@ function RoomView({ w, r }: { w: World; r: Room }) {
       {r.kind === 'carPark' && <CarParkSection w={w} />}
       {r.kind === 'generator' && <GeneratorSection w={w} r={r} />}
       {isTowerLink(r.kind) && <TowerLinkSection w={w} r={r} />}
+      {(r.kind === 'outrigger' || r.kind === 'windDamper') && <StructureSection w={w} r={r} />}
+      <ConditionSection w={w} r={r} />
       {r.status !== 'vacant' && <CleanSection w={w} r={r} />}
       <section class="facts">
         {now && <div><span>Right now</span><b>{now}</b></div>}

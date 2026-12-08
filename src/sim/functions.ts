@@ -23,6 +23,7 @@ import * as people from './people';
 import * as cleaning from './cleaning';
 import * as utilities from './utilities';
 import * as waste from './waste';
+import * as structure from './structure';
 import * as incidents from './incidents';
 import * as hotel from './hotel';
 import * as seasons from './seasons';
@@ -117,6 +118,7 @@ export function appeal(w: World, r: Room): SatResult {
   parts.push(...incidents.satParts(w, r));
   parts.push(...utilities.satParts(w, r));
   parts.push(...waste.satParts(w, r));
+  parts.push(...structure.satParts(w, r));
   if (r.noAccess) parts.push({ label: 'No route from the street!', value: -40 });
   return { total: clamp(parts.reduce((t, p) => t + p.value, 0), 0, 100), parts };
 }

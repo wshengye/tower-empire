@@ -26,6 +26,7 @@ import { XP } from '../data/levels';
 import * as progress from './progress';
 import * as seasons from './seasons';
 import * as upg from './upgrades';
+import * as structure from './structure';
 
 const T = BALANCE.TILE_M;
 /** Effects that last as long as the emergency does (taken off when it ends). */
@@ -388,7 +389,8 @@ export function update(w: World, dt: number) {
   for (const b of w.banks.values()) {
     // in a power cut, lifts crawl on batteries unless a Backup Generator keeps them going
     const power = cut && !w.util.backup.has(b.tr.id) ? EMERGENCY.POWER_CUT_LIFT_SPEED : 1;
-    b.power = Math.min(power, utilities.liftPower(w, b.tr.id));
+    // a tall tower with no Wind Damper: lifts reaching its swaying top slow down in a storm
+    b.power = Math.min(power, utilities.liftPower(w, b.tr.id), structure.liftWind(w, b.tr));
   }
   for (const c of [...s.crises]) step(w, c, dt);
   if (w.crewPids.size) homeward(w);

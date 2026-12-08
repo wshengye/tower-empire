@@ -23,6 +23,7 @@ import { HOUR, hourOf } from '../sim/time';
 import { cleanerPose, dogSpots, eventStaffTags, homePool, kidPose, kidSpots, kidVenuePose, KID_SCALE, personPose, petSpot, restPose, setAnchors, spillPool, staffPoses, hasLife, waitPose, type Anchor, type Pose } from './roomlife';
 import { DirtFx } from './dirtfx';
 import * as cleaning from '../sim/cleaning';
+import * as structure from '../sim/structure';
 import { RoomFx, isAsleepHour, roomMood, type RoomMood } from './roomfx';
 import { BuildFx } from './buildfx';
 import { CoachFx } from './coachfx';
@@ -46,7 +47,7 @@ import { UpgradeFx } from './upgradefx';
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
 
-export type Overlay = 'none' | 'satisfaction' | 'stress' | 'traffic' | 'noise' | 'dirt' | 'utilities';
+export type Overlay = 'none' | 'satisfaction' | 'stress' | 'traffic' | 'noise' | 'dirt' | 'condition' | 'utilities';
 
 export interface View { cx: number; cy: number; halfW: number; halfH: number; dist: number; quality: 'low' | 'medium' | 'high' }
 
@@ -1351,6 +1352,20 @@ export class TowerView {
           const r = w.roomAt(level, x);
           if (r && isHall(r.kind) && !w.transportAt(level, x)) put(x * T + 0.02, (x + 1) * T - 0.02, level * F + 0.05, level * F + 0.9, 0.03, col);
         }
+      }
+    } else if (this.overlay === 'condition') {
+      // green: like new · red: worn out · blue: the steel that holds the tower up
+      for (const r of w.rooms.values()) {
+        if (r.kind === 'outrigger' || r.kind === 'windDamper') col.setRGB(0.29, 0.55, 0.94);
+        else if (structure.wearGroup(r.kind)) heat(100 - (r.wear ?? 0) * 1.1, col);
+        else continue;
+        put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + ROOM_H - 0.05, 0.03, col);
+      }
+      // floors that sway (past an Outrigger Truss's span) or rock in the wind: a purple band under the ceiling
+      col.setRGB(0.66, 0.33, 0.97);
+      for (const [level, s] of w.strips) {
+        if (level < 1 || (structure.swayAt(w, level) <= 0 && !structure.windy(w, level))) continue;
+        put(s.x0 * T, s.x1 * T, level * F + ROOM_H - 0.75, level * F + ROOM_H - 0.05, 0.06, col);
       }
     } else if (this.overlay === 'utilities') {
       // green: your plant rooms cover it · amber: the city tops it up · red: short · blue: a plant room

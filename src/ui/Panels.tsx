@@ -11,6 +11,7 @@ import type { Overlay } from '../render/tower';
 import { Stars } from './TopBar';
 import { money, useGame } from './hooks';
 import { UtilitySummary } from './UtilitiesView';
+import { StructureSummary } from './StructureView';
 
 // ───────────────────────── Finance ─────────────────────────
 /** Daily net income as diverging bars around zero (profit blue, loss red). */
@@ -256,6 +257,7 @@ const OVERLAYS: { id: Overlay; label: string; desc: string }[] = [
   { id: 'traffic', label: 'Traffic', desc: 'Lift queues and how full venues are.' },
   { id: 'noise', label: 'Noise', desc: 'How much noise reaches offices and homes.' },
   { id: 'dirt', label: 'Cleanliness', desc: 'Green = clean, red = filthy. Homes are kept clean by their residents.' },
+  { id: 'condition', label: 'Condition', desc: 'Green = like new, red = worn out (refurbish from the room\'s panel). Purple floors sway. Blue = structural steel.' },
   { id: 'utilities', label: 'Utilities', desc: 'Who supplies power, water and data to each floor: your plant rooms, the city, or nobody.' },
 ];
 
@@ -281,7 +283,18 @@ export function OverlayPanel({ onPicked }: { onPicked: () => void }) {
           <UtilitySummary w={g.world} />
         </>
       )}
-      {g.overlay !== 'none' && g.overlay !== 'utilities' && (
+      {g.overlay === 'condition' && (
+        <>
+          <div class="legend" aria-label="Overlay colours">
+            <span class="sw" style={{ background: '#4bcc40' }} /> Like new
+            <span class="sw" style={{ background: '#e6c62e' }} /> Tired
+            <span class="sw" style={{ background: '#e6332e' }} /> Worn out
+            <span class="sw" style={{ background: '#a855f7' }} /> Sways
+          </div>
+          <StructureSummary w={g.world} />
+        </>
+      )}
+      {g.overlay !== 'none' && g.overlay !== 'utilities' && g.overlay !== 'condition' && (
         <div class="legend" aria-label="Overlay colours">
           <span class="sw" style={{ background: '#e6332e' }} /> {g.overlay === 'traffic' ? 'Crowded' : 'Bad'}
           <span class="sw" style={{ background: '#e6c62e' }} /> OK

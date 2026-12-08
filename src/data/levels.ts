@@ -76,7 +76,7 @@ export const LEVELS: LevelDef[] = [
   { level: 4, xp: 900, star: 1, unlocks: ['office', 'bakery', 'marketStalls', 'taqueria'] },
   { level: 5, xp: 1350, star: 1, unlocks: ['apartment', 'fastFood', 'laundromat', 'playground'] },
   // ★2 Rising Tower
-  { level: 6, xp: 1350, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark', 'petRelief', 'dogRun'] },
+  { level: 6, xp: 1350, star: 2, starUp: true, unlocks: ['binStore', 'maintenance', 'security', 'carPark', 'petRelief', 'dogRun', 'outrigger'] },
   { level: 7, xp: 2400, star: 2, unlocks: ['restaurant', 'florist', 'shop', 'terraceCafe', 'petShop', 'dessertParlour'] },
   { level: 8, xp: 4000, star: 2, unlocks: ['apt3Bed', 'officeExec', 'liftService', 'toyStore', 'beautyStore'] },
   { level: 9, xp: 6000, star: 2, unlocks: ['curryHouse', 'noodleBar', 'pharmacy', 'salon', 'terraceGarden', 'vet', 'kidsClub'] },
@@ -88,7 +88,7 @@ export const LEVELS: LevelDef[] = [
   { level: 14, xp: 21000, star: 3, unlocks: ['metro', 'bookshop', 'clinic', 'daycare', 'sportsStore'] },
   { level: 15, xp: 27000, star: 3, unlocks: ['securityHq', 'arcade', 'karaoke', 'foodCourt', 'openAirCinema'] },
   // ★4 Supertall
-  { level: 16, xp: 27000, star: 4, starUp: true, unlocks: ['hotelSuite', 'conferenceRoom', 'electronics'] },
+  { level: 16, xp: 27000, star: 4, starUp: true, unlocks: ['hotelSuite', 'conferenceRoom', 'electronics', 'windDamper'] },
   { level: 17, xp: 33000, star: 4, unlocks: ['penthouse', 'officeHq', 'supermarket', 'observationDeck'] },
   { level: 18, xp: 40000, star: 4, unlocks: ['fineDining', 'steakhouse', 'koreanBbq', 'expoHall', 'jewellery'] },
   { level: 19, xp: 48000, star: 4, unlocks: ['spa', 'cinema', 'skyGarden', 'departmentStore'] },

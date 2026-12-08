@@ -81,6 +81,9 @@ export type RoomKind =
   | 'skyArena'
   | 'dronePort'
   | 'cargoHub'
+  // Structure (data/structure.ts)
+  | 'outrigger'
+  | 'windDamper'
   | 'skyBridge'
   | 'skyPavilion'
   // Milestone 8: outdoors (open to the sky; see OUTDOOR in data/seasons.ts)
@@ -648,6 +651,19 @@ export const ROOMS: Record<RoomKind, RoomDef> = {
     category: 'utility', asset: 'cargo_hub', tiles: 8, unlockStar: 5, floorRule: 'basement',
     cost: 80_000, upkeep: 120, rent: 0, capacity: 0, noise: 6, noiseSensitivity: 0, draw: 0, color: '#c7a76b',
   },
+  // Structure (data/structure.ts): what keeps a tall tower steady.
+  outrigger: {
+    kind: 'outrigger', name: 'Outrigger Truss', group: 'Structure',
+    blurb: 'Giant steel trusses that tie the core to the outer columns. Your tower\'s frame can rise 25 floors above the street, or above an Outrigger Truss, before the floors start to sway and people there grumble. Build one every 25 floors or so. Its floor becomes a plant floor: Substations, Water Tanks & Pumps and Comms Rooms on it supply a quarter more and reach 5 floors further.',
+    category: 'utility', asset: 'outrigger', tiles: 4, unlockStar: 2, floorRule: 'upper',
+    cost: 15_000, upkeep: 5, rent: 0, capacity: 0, noise: 1, noiseSensitivity: 0, draw: 0, color: '#e0b43a',
+  },
+  windDamper: {
+    kind: 'windDamper', name: 'Wind Damper', group: 'Structure',
+    blurb: 'A huge steel ball hung on cables near the top, swinging against the wind to hold the tower still. A tower over 60 floors needs one within 15 floors of its top, or the floors above 60 sway in the wind (badly in storms, when the lifts up there also slow down).',
+    category: 'utility', asset: 'wind_damper', tiles: 6, unlockStar: 4, floorRule: 'upper',
+    cost: 120_000, upkeep: 40, rent: 0, capacity: 0, noise: 2, noiseSensitivity: 0, draw: 0, color: '#9aa6b2',
+  },
   // Milestone 6: the twin tower (data/twin.ts)
   skyLink: {
     kind: 'skyLink', name: 'Sky Link',
@@ -795,6 +811,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'observationDeck', 'skyGarden', 'expoHall', 'skyArena', 'skyPavilion',
   'skyLobby', 'skyBridge', 'skyLink', 'concourse', 'carPark', 'metro', 'dronePort',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore', 'cargoHub',
+  'outrigger', 'windDamper',
 ];
 
 /** Shops, cafés, restaurants, gyms, cinemas …: anything with opening hours that customers visit. */

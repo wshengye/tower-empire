@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-08T02:13:21+00:00",
+  "generated": "2026-12-08T03:12:07+00:00",
   "assets": {
     "office": {
       "file": "models/office.glb",
@@ -3428,6 +3428,66 @@
         {"type": "staff", "x": 2.4, "y": 0.01, "z": -5.95, "yaw": -50.0, "tag": "loader"},
         {"type": "staff", "x": 3.4, "y": 0.01, "z": -3.95, "yaw": 0.0, "tag": "operator"},
         {"type": "staff", "x": 14.6, "y": 0.01, "z": -3.6, "yaw": 0.0, "tag": "sorter"}
+      ]
+    },
+    "outrigger": {
+      "file": "models/outrigger.glb",
+      "tris": 3355,
+      "size": [
+        8.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_sway",
+        "concrete",
+        "concrete_floor",
+        "gusset_dark",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "pipe_blue",
+        "pipe_red",
+        "prod_red",
+        "prod_yellow",
+        "switch_grey",
+        "tactile_yellow",
+        "truss_yellow"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 6.0, "y": 0.01, "z": -2.8, "yaw": 180.0, "tag": "check"}
+      ]
+    },
+    "wind_damper": {
+      "file": "models/wind_damper.glb",
+      "tris": 4341,
+      "size": [
+        12.0,
+        3.7,
+        8.0
+      ],
+      "materials": [
+        "EMIT_ceiling",
+        "EMIT_led_green",
+        "EMIT_sway",
+        "concrete",
+        "concrete_floor",
+        "damper_steel",
+        "metal_black",
+        "metal_brushed",
+        "metal_dark",
+        "paint_grey",
+        "pipe_red",
+        "prod_red",
+        "prod_yellow",
+        "screen_bezel",
+        "switch_grey",
+        "tactile_yellow"
+      ],
+      "anchors": [
+        {"type": "stand", "x": 10.3, "y": 0.01, "z": -5.2, "yaw": 180.0, "tag": "check"}
       ]
     },
     "concourse": {

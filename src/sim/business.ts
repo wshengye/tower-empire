@@ -21,6 +21,7 @@ import type { World } from './world';
 import * as people from './people';
 import * as units from './units';
 import * as upg from './upgrades';
+import * as structure from './structure';
 import * as incidents from './incidents';
 import * as seasons from './seasons';
 import { CARGO } from '../data/cargo';
@@ -431,6 +432,7 @@ export function runSat(w: World, r: Room): { total: number; parts: RentPart[] } 
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower`, value: (w.stars - 1) * 2 });
   const up = upg.bonus(r, 'sat');
   if (up) parts.push({ label: 'Upgrades', value: up });
+  parts.push(...structure.satParts(w, r));
   const total = Math.max(0, Math.min(100, parts.reduce((t, p) => t + p.value, 0)));
   return { total, parts };
 }
