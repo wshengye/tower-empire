@@ -60,7 +60,7 @@ export function LevelChip({ onClick }: { onClick: () => void }) {
 export function LevelUpCard({ held = false }: { held?: boolean }) {
   const g = useGame(['ui', 'tool', 'world']);
   const r = g.levelUp;
-  const blocked = held || !!(g.starUp || g.awayReport || g.whatsNew || g.gameOver || g.article || g.site.incidents.pending);
+  const blocked = held || !!(g.starUp || g.awayReport || g.whatsNew || g.gameOver || g.article || g.site.cardTower);
   const showing = r !== null && !blocked;
   useEffect(() => {
     if (!showing) return;

@@ -209,7 +209,8 @@ function powerCutText(w: World, text: string): string {
 /** Each game hour: start an emergency if one's due and nothing else is going on. */
 export function hourly(w: World) {
   const s = w.incidents;
-  if (s.pending || s.crises.length || w.t < s.crisisT) return;
+  // one card at a time across the site: not while another tower's card is up
+  if (s.pending || w.cardTower || s.crises.length || w.t < s.crisisT) return;
   if (!progress.has(w, 'emergencies')) return; // from ★2
   start(w);
 }
@@ -217,7 +218,7 @@ export function hourly(w: World) {
 /** Start an emergency now (or a particular one, for testing; that ignores the hours). False if nothing fits the tower. */
 export function start(w: World, only?: CrisisKind): boolean {
   const s = w.incidents;
-  if (s.pending || s.crises.length) return false;
+  if (s.pending || w.cardTower || s.crises.length) return false;
   const h = hourOf(w.t);
   const options: { v: { def: EmergencyDef; spot: Spot }; wt: number }[] = [];
   for (const def of EMERGENCY_DEFS) {
@@ -462,7 +463,7 @@ export function helpChoices(w: World, c: Crisis): PendingEvent['choices'] {
 /** Bring the emergency's card back up with the help you can send, and "Keep waiting". False if there's nothing to send or another card is up. */
 export function reopen(w: World, c: Crisis): boolean {
   const s = w.incidents, help = helpChoices(w, c);
-  if (s.pending || !help.length) return false;
+  if (s.pending || w.cardTower || !help.length) return false;
   const def = defOf(c.kind), wait = def.responses[c.choice!];
   const pending: PendingEvent = {
     id: def.id, t: w.t, subject: c.roomId, scale: c.scale, crisis: c.id, focus: focusOf(c, w).focus, again: true,

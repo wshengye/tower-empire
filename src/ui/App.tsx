@@ -261,7 +261,7 @@ export function App() {
       <Toasts sheetOpen={mobile && (panel !== null || g.selection !== null)} />
       <Modals />
       {game.following !== null && <button class="follow-chip" onClick={() => g.follow(null)}><Icon.follow /> Following · tap to stop</button>}
-      {g.world.incidents.pending && g.peekEvent && <button class="peek-chip primary" onClick={() => g.peek(false)}>Paused · back to the decision</button>}
+      {g.site.cardTower && g.peekEvent && <button class="peek-chip primary" onClick={() => g.peek(false)}>Paused · back to the decision</button>}
       <CrisisChips />
       <Coach panel={panel} />
       <CoachTip />

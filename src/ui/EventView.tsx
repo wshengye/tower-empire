@@ -16,16 +16,17 @@ import * as liftService from '../sim/liftService';
 import { LIFT_SERVICE, clockHour } from '../data/liftService';
 import { SendHelp } from './ServiceView';
 
-export function EventCard({ p }: { p: PendingEvent }) {
+export function EventCard({ p, w }: { p: PendingEvent; w: World }) {
   const g = useGame(['ui', 'tick']);
   const head = incidents.cardHead(p);
   if (!head) return null;
+  const other = w !== g.site; // another tower on the site: say which
   return (
     <div class={`event-card${p.crisis !== undefined ? ' crisis' : ''}`}>
       <div class="event-head">
         <span class="event-emoji" aria-hidden="true">{head.emoji}</span>
         <div>
-          <div class="event-tag">{head.tag}</div>
+          <div class="event-tag">{head.tag}{other ? ` · ${w.name}` : ''}</div>
           <h2>{head.title}</h2>
         </div>
       </div>
@@ -34,7 +35,7 @@ export function EventCard({ p }: { p: PendingEvent }) {
         <>
           <div class="event-choices">
             {p.choices.map((c, i) => {
-              const ok = incidents.canChoose(g.site, i);
+              const ok = incidents.canChoose(w, i);
               return (
                 <button class="event-choice" disabled={!ok} onClick={() => g.chooseEvent(i)}>
                   <span class="ec-top"><b>{c.label}</b>{c.cost > 0 ? <span class="ec-cost">{money(c.cost, false)}</span> : p.crisis !== undefined && <span class="ec-free">Free</span>}</span>
@@ -65,7 +66,7 @@ export function CrisisChips() {
   const g = useGame(['tick', 'ui']);
   const w = g.world;
   const live = w.incidents.crises.filter((c) => c.choice !== undefined);
-  if (!live.length || (g.site.incidents.pending && g.peekEvent)) return null;
+  if (!live.length || (g.site.cardTower && g.peekEvent)) return null;
   return (
     <div class={`crisis-chips${g.selection ? ' behind-sheet' : ''}`}>
       {live.map((c) => {

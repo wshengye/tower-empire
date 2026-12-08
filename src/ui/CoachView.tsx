@@ -32,7 +32,7 @@ type Aim =
 function blocked(g: Game): boolean {
   const w = g.world;
   return g.welcoming() || !!g.awayReport || !!g.whatsNew || !!g.article || g.starUp !== null || g.seasonCard !== null
-    || !!g.gameOver || !!g.conflict || !!w.incidents.pending || tutorial.openingDue(w);
+    || !!g.gameOver || !!g.conflict || !!w.site.cardTower || tutorial.openingDue(w);
 }
 
 /** Is this element on screen (not inside a closed panel)? */

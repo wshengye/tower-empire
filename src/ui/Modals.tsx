@@ -107,11 +107,11 @@ export function Modals() {
       </Modal>
     );
   }
-  const ev = g.site.incidents.pending;
-  if (ev && !g.peekEvent) {
+  const evTower = g.site.cardTower, ev = evTower?.incidents.pending;
+  if (evTower && ev && !g.peekEvent) {
     return (
       <Modal onClose={ev.result ? () => g.dismissEvent() : undefined}>
-        <EventCard p={ev} />
+        <EventCard p={ev} w={evTower} />
       </Modal>
     );
   }

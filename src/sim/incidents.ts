@@ -220,7 +220,7 @@ export function hourly(w: World) {
   if (s.mods.some((m) => m.until <= w.t)) { s.mods = s.mods.filter((m) => m.until > w.t); w.stateVersion++; }
   for (const f of s.followUps.filter((f) => f.t <= w.t)) followUp(w, f);
   s.followUps = s.followUps.filter((f) => f.t > w.t);
-  if (s.pending || w.t < s.nextT || s.crises.length) return;
+  if (s.pending || w.cardTower || w.t < s.nextT || s.crises.length) return;
   if (!progress.has(w, 'events')) return; // from ★2
   const h = hourOf(w.t);
   if (h < EVENTS.HOURS[0] || h >= EVENTS.HOURS[1]) return;

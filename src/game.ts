@@ -1152,7 +1152,7 @@ export class Game {
     const dt = this.lastFrame ? Math.min(0.1, (now - this.lastFrame) / 1000) : 0;
     this.lastFrame = now;
     const w = this.world, site = this.site;
-    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !site.incidents.pending && !this.welcoming(site) && !tutorial.holdsClock(site)) site.advance(dt * this.speed);
+    if (!this.gameOver && this.speed > 0 && !this.awayReport && !this.whatsNew && !this.article && !site.cardTower && !this.welcoming(site) && !tutorial.holdsClock(site)) site.advance(dt * this.speed);
     // keyboard panning
     const k = this.panKeys, r = this.renderer;
     if (this.inSite) {
@@ -1176,7 +1176,7 @@ export class Game {
     this.coachMarks(w);
     r.render(site, w, this.placing ? { place: this.placing.place, ok: !this.placing.reason } : null);
     this.placeCriticTag();
-    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.whatsNew || !!this.gameOver || !!this.article || !!site.incidents.pending, this.speed);
+    this.sound.frame(w, dt, this.speed === 0 || !!this.awayReport || !!this.whatsNew || !!this.gameOver || !!this.article || !!site.cardTower, this.speed);
     // UI refresh ~6 Hz
     this.uiTimer += dt;
     if (this.uiTimer > 0.16) { this.uiTimer = 0; this.emit('tick'); }
@@ -1215,14 +1215,15 @@ export class Game {
   closeArticle() { this.article = null; this.emit('ui'); }
 
   // ───────────────────────── event cards ─────────────────────────
-  chooseEvent(i: number) { incidents.choose(this.site, i); this.emit('ui'); }
-  dismissEvent() { incidents.dismiss(this.site); this.peekEvent = false; this.emit('ui'); }
+  // the card can be any tower's (an emergency in your second tower is that tower's card)
+  chooseEvent(i: number) { const t = this.site.cardTower; if (t) incidents.choose(t, i); this.emit('ui'); }
+  dismissEvent() { const t = this.site.cardTower; if (t) incidents.dismiss(t); this.peekEvent = false; this.emit('ui'); }
   /** Tuck the card away to look at the place it's about (still paused), or bring it back. */
   peek(on: boolean) {
-    const p = this.site.incidents.pending;
+    const t = this.site.cardTower, p = t?.incidents.pending;
     this.peekEvent = on && !!p;
-    // the card is about your first tower: go there to look
-    if (this.peekEvent && (this.world !== this.site || this.inSite)) this.enterTower(this.site.towerId, false);
+    // go to the tower the card is about to look
+    if (this.peekEvent && t && (this.world !== t || this.inSite)) this.enterTower(t.towerId, false);
     if (this.peekEvent && p?.focus) this.focusOn(p.focus.level, p.focus.x, p.subject);
     this.emit('ui');
   }

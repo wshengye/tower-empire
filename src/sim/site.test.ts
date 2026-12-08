@@ -7,6 +7,8 @@ import { reqStatus } from './economy';
 import * as loans from './loans';
 import * as people from './people';
 import * as visitors from './visitors';
+import * as emergencies from './emergencies';
+import * as incidents from './incidents';
 import { crossingSeconds, footprint, fromSite, groundSeconds, landBlocked, overlaps, toSite } from './site';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
@@ -84,6 +86,31 @@ describe('the site plan (data/site.ts)', () => {
     expect(t.visitorCarry).toBe(0); // nothing open there yet
     expect(w.visitorCarry).toBeGreaterThan(0);
     expect(visitors.inTowerNow(t)).toBe(0);
+  });
+
+  it('an emergency in the second tower brings up its card (and only one card is up at a time)', () => {
+    const w = first();
+    const t = w.addTower(FACING) as World;
+    ok(t.paintRooms('lobby', 0, 10, 29));
+    for (let l = 1; l <= 4; l++) { ok(t.buildFloor(l, 10, 29)); ok(t.placeRoom('office', l, 16)); }
+    ok(t.placeTransport('liftStd', 12, 0, 4, 2));
+    t.afterConstruction();
+    w.t = at(2, 13); t.t = w.t;
+    expect(w.cardTower).toBeUndefined();
+    expect(emergencies.start(t, 'lift')).toBe(true);
+    // the card is the second tower's, and the whole site knows it's up
+    expect(t.incidents.pending?.crisis).toBeDefined();
+    expect(w.cardTower).toBe(t);
+    expect(t.cardTower).toBe(t);
+    // nothing else starts anywhere while it's up
+    expect(emergencies.start(w, 'pipe')).toBe(false);
+    // answering it there sends help
+    const i = t.incidents.pending!.choices.findIndex((c) => /engineer/.test(c.label));
+    expect(incidents.canChoose(t, i)).toBe(true);
+    incidents.choose(t, i);
+    incidents.dismiss(t);
+    expect(w.cardTower).toBeUndefined();
+    expect(t.incidents.crises[0].crew).toBe('liftEngineer');
   });
 
   it('runs on one clock, and the day ends once for the site: one loan repayment, one go at the stars', () => {

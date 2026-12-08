@@ -249,6 +249,8 @@ export class World {
   get site(): World { return this.host ?? this; }
   /** Every tower on this tower's site, the first first. */
   get towers(): World[] { const h = this.host ?? this; return [h, ...h.annex]; }
+  /** The tower whose event or emergency card is up, waiting for you (one at a time across the site), if any. */
+  get cardTower(): World | undefined { return this.towers.find((t) => !!t.incidents.pending); }
   /** A tower on this site by its number. */
   tower(id: number): World | undefined { return this.towers.find((t) => t.towerId === id); }
 

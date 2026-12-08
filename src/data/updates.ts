@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 43,
+    date: '9 Dec 2026',
+    title: 'Fixed: emergencies in your other towers',
+    items: [
+      'Fixed a bug where an emergency in your second (or third, or fourth) tower, like a stuck lift, said "Waiting for your decision" but never showed you the card, so there was nothing you could do.',
+      'Its card now comes up like any other, marked with the tower\'s name, and the game pauses until you decide.',
+      'If you have one stuck like that in a saved game, its card shows as soon as you play.',
+    ],
+  },
+  {
     id: 42,
     date: '9 Dec 2026',
     title: 'Send someone yourself: lift services, cleaners and help',
