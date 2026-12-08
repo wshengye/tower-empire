@@ -33,6 +33,7 @@ import * as parking from './parking';
 import * as brands from './brands';
 import * as structure from './structure';
 import * as neighbours from './neighbours';
+import * as city from './city';
 
 const T = BALANCE.TILE_M;
 
@@ -113,6 +114,9 @@ export function fairRent(w: World, r: Room, customers?: number): RentResult {
   // events: a discount you agreed to, a celebrity paying double…
   const sub = parts.reduce((t, p) => t + p.value, 0);
   for (const m of incidents.rentParts(w, r)) parts.push({ label: m.label, value: sub * m.value });
+  // a boom or slump in the city (data/city.ts)
+  const cm = city.rentMul(w, r);
+  if (cm !== 1) parts.push({ label: cm > 1 ? 'City boom' : 'City slump', value: sub * (cm - 1) });
   const total = Math.max(base * 0.4, parts.reduce((t, p) => t + p.value, 0));
   return { total, parts };
 }
@@ -191,7 +195,7 @@ export function computeSat(w: World, r: Room, assumeTrip?: number): SatResult {
 export function hourly(w: World) {
   refreshAmenities(w);
   let movedIn = 0, branded = 0;
-  const repF = 0.5 + w.reputation / 100;
+  const repF = (0.5 + w.reputation / 100) * city.effects(w).lease; // a boom or slump in the city
   for (const r of w.rooms.values()) {
     if (r.status !== 'vacant' || operated(r.kind) || r.noAccess || r.closed) continue;
     const tier = RENT_TIERS[r.tier];
@@ -278,6 +282,9 @@ export function endOfDay(w: World, day: number) {
   // parking, metro, hotel and event income were recorded during the day but not yet paid out
   const intraday = (L.income['Parking'] ?? 0) + (L.income['Metro tickets'] ?? 0) + (L.income['Hotel rooms'] ?? 0) + (L.income['Functions'] ?? 0);
   w.funds += settle + intraday;
+
+  // the Metro Ledger's business column: a boom or slump starting, ending or on its way
+  city.daily(w);
 
   // a day's wear (busy places age faster), before today's customer counts roll over; worn plant rooms supply less
   structure.age(w);

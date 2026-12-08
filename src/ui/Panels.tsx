@@ -12,6 +12,7 @@ import { Stars } from './TopBar';
 import { money, useGame } from './hooks';
 import { UtilitySummary } from './UtilitiesView';
 import { StructureSummary } from './StructureView';
+import { PlanningSection } from './CityView';
 
 // ───────────────────────── Finance ─────────────────────────
 /** Daily net income as diverging bars around zero (profit blue, loss red). */
@@ -227,6 +228,7 @@ export function RanksPanel() {
         <div class="rank-title">{cur.title}</div>
         <div class="muted small">Up to {MAX_FLOORS_BY_STAR[w.stars]} floors · basements to B{BALANCE.MAX_BASEMENT}</div>
       </div>
+      <PlanningSection w={w} />
       {next ? (
         <>
           <h4>Next: ★{next.stars} {next.title}</h4>

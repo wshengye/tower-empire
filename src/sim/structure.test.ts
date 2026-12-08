@@ -13,10 +13,10 @@ import * as seasons from './seasons';
 
 function ok(c: { ok: boolean; reason?: string }) { expect(c.ok, c.reason).toBe(true); }
 
-/** ★5 with plenty of money (sandbox off, so the rules count), a lobby and seasons off. */
+/** ★5 with plenty of money and every planning permit (sandbox off, so the rules count), a lobby and seasons off. */
 function tower(): World {
   const w = World.create('S');
-  w.sandbox = false; w.stars = 5; w.level = 25; w.funds = 500_000_000; w.reputation = 70;
+  w.sandbox = false; w.stars = 5; w.level = 25; w.funds = 500_000_000; w.reputation = 70; w.permits = 3;
   ok(w.paintRooms('lobby', 0, 0, 79));
   return w;
 }

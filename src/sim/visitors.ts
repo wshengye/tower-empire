@@ -9,6 +9,7 @@ import { hash } from './rng';
 import type { World } from './world';
 import * as seasons from './seasons';
 import * as incidents from './incidents';
+import * as city from './city';
 
 export interface VisitorDay {
   /** × visitors from the city's mood today. */
@@ -35,7 +36,7 @@ export function dayMood(w: World, day: number): VisitorDay {
 
 /** × visitors today from the weekend and the city's mood (the rest is in people.ts and seasons.ts). */
 export function todayMul(w: World): number {
-  return (isWeekend(w.t) ? VISITOR_DAYS.WEEKEND : 1) * dayMood(w, dayOf(w.t)).mul;
+  return (isWeekend(w.t) ? VISITOR_DAYS.WEEKEND : 1) * dayMood(w, dayOf(w.t)).mul * city.effects(w).visitors;
 }
 
 /** What's pushing today's visitor numbers up or down, for the Finance panel. */
@@ -46,6 +47,8 @@ export function todayReasons(w: World): { label: string; mul: number }[] {
   const m = dayMood(w, day);
   if (m.kind !== 'normal') out.push({ label: `${m.kind === 'busy' ? 'Busy' : 'Quiet'} day: ${m.reason}`, mul: m.mul });
   else if (Math.abs(m.mul - 1) >= 0.03) out.push({ label: m.mul > 1 ? 'A bit busier than usual' : 'A bit quieter than usual', mul: m.mul });
+  const ph = city.phase(w);
+  if (ph !== 'steady') out.push({ label: ph === 'boom' ? 'The city is booming' : 'The city is in a slump', mul: city.effects(w).visitors });
   if (seasons.on(w)) {
     const s = seasons.season(w);
     if (Math.abs(s.visitors - 1) >= 0.03) out.push({ label: s.name, mul: s.visitors });

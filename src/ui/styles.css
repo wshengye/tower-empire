@@ -237,6 +237,10 @@ table.data th { color: var(--text-2); font-weight: 600; }
 .rank-cur { text-align: center; padding: 8px 0 4px; }
 .rank-title { font-size: 18px; font-weight: 700; margin: 4px 0 2px; }
 .reqs { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+/* the Metro Ledger's business column in the Press panel */
+.city-column { border-top: 3px double rgba(255,255,255,0.22); border-bottom: 1px solid rgba(255,255,255,0.12); padding: 8px 0 10px; margin: 0 0 14px; }
+.city-column h4 { margin-top: 0; }
+.city-column p { margin: 4px 0; }
 .req-row { display: flex; justify-content: space-between; font-size: 13px; }
 .reqs li.met { color: #a7f3c0; }
 .reqs li.future { color: var(--text-2); }

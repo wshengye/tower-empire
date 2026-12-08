@@ -361,4 +361,14 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - Empty units: lease chance × (1 + 1.5 × the pull they'd get) (economy.hourly).
   - Happiness: offices +4 "Coffee on this floor" (Café, Bakery, Bubble Tea, Terrace Café trading on it); homes +3 "Corner shop on this floor" (Convenience Store); homes −3 "Cooking smells next door" when a food venue other than the coffee kinds touches them.
   - UI: a Neighbours section on venue panels (food hall size and pull, the anchor nearby, how much sooner an empty unit leases; an anchor explains what it does).
-- **Next:** release 5, city economy & permits.
+- **Release 5: city economy & planning permission (8 Dec 2026).** Numbers in data/city.ts; logic in sim/city.ts; UI in ui/CityView.tsx; tests in sim/city.test.ts. New star features `economy` and `planning` (★3).
+  - Booms and slumps: worked out day by day from the site's seed (nothing saved; every tower on a site shares one city). 30-day chapters, each 30% boom, 30% slump, else steady; a spell starts 8–16 days in and lasts 8–12; none before day 20.
+    - Boom: office rent ×1.15, home rent ×1.07 (a "City boom" line in fair rent), lease chance ×1.6 (homes, offices, shops; offline too), visitors ×1.12 (visitors.todayMul, with a reason line in Finance). Slump: ×0.85, ×0.94, ×0.5, ×0.88.
+    - The Metro Ledger's business column (top of the Press panel) shows today's spell and the next one within 5 days. Notes: the warning 5 days ahead (with a tip), the start (headline and effects), the end.
+  - Planning permission: above 40 floors (FREE_FLOORS) World.levelAllowed says "Above 40 floors needs planning permission (Rank → Planning)". Permits raise the limit to 70, 110, then any height (the star limit still applies); fees $25k, $75k, $200k; the first needs any one public benefit, the second any two, the third all three:
+    - a public plaza: 12 tiles of Pocket Park, Playground or Dog Run at street level;
+    - affordable homes: max(4, 15% of homes) at Low rent;
+    - a transit upgrade: a Metro Station with any upgrade, or a Drone Port.
+    Granted on the spot when met; kept for good. Not in sandbox. Old saves get permitsFor(their floors). ★6's 100 floors needs permit 2.
+  - UI: the Rank panel's Planning permission section (current limit, the three benefits with progress bars, Apply).
+- **Round finished.** Next: ask the user what's next.

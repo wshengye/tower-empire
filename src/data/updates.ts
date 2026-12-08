@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 40,
+    date: '8 Dec 2026',
+    title: 'Booms, slumps and planning permission',
+    items: [
+      'From ★3 the city\'s economy rises and falls. In a boom office rents rise 15%, home rents 7%, tenants sign faster and more visitors come. A slump does the opposite. Each lasts about 8–12 days.',
+      'The Metro Ledger\'s business column (Press panel) warns you about 5 days before a boom or slump starts, so you can fill empty units before a slump or get units ready for a boom.',
+      'Planning permission: from ★3, building above 40 floors needs a permit (Rank panel). The first needs a public plaza, affordable homes or a transit upgrade. The second, up to 110 floors, needs any two. The third, any height, needs all three.',
+      'A public plaza is 12 tiles of park, playground or dog run on the street. Affordable homes are at least 4 homes, and 15% of all of them, let at Low rent. A transit upgrade is a Metro Station with an upgrade, or a Drone Port.',
+      'Saved towers keep every floor they have: they get the permits their height needs.',
+    ],
+  },
+  {
     id: 39,
     date: '8 Dec 2026',
     title: 'Neighbours matter: food halls and anchor stores',

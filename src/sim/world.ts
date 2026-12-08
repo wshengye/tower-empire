@@ -39,6 +39,7 @@ import type { SeasonState } from './seasons';
 import type { ServiceJob } from './liftService';
 import { UTILITIES } from '../data/utilities';
 import { STRUCTURE } from '../data/structure';
+import * as city from './city';
 import { TWIN } from '../data/twin';
 import { inGap, joinFloor, newTiles, sameStrip, segsOf, stripOf, tilesOf, type Seg } from './floors';
 import { TUTORIAL } from '../data/tutorial';
@@ -154,6 +155,8 @@ export interface SaveData {
   utilGrace?: number;
   /** When swaying starts to count (towers from before structure get a few days' grace). Absent on old saves. */
   structGrace?: number;
+  /** Planning permits granted (data/city.ts). Absent on old saves: they get what their height needs. */
+  permits?: number;
   /** Rubbish waiting for the truck (absent on saves from before rubbish existed). */
   waste?: waste.WasteSave;
   /** XP, level and the kinds of room built so far (absent on saves from before levels: see progress.migrate). */
@@ -283,6 +286,8 @@ export class World {
   utilGrace = 0;
   /** Swaying floors don't bother anyone before this time (an old tower's grace after structure arrived). */
   structGrace = 0;
+  /** Planning permits granted: each raises how tall the tower may go (sim/city.ts). */
+  permits = 0;
   /** Rubbish waiting for the morning truck, and the truck itself (see sim/waste.ts). */
   waste: waste.WasteState = waste.freshState(this);
   /** Lobby and sky-lobby dirt, per floor. */
@@ -496,6 +501,8 @@ export class World {
   private levelAllowed(level: number, roofDeck = false): string | null {
     if (level > this.maxLevel + (roofDeck ? 1 : 0)) return `Max ${this.maxLevel + 1} floors at ★${this.stars}${roofDeck ? ' (plus rooftop rooms on the roof)' : ' (rooftop rooms can still go on the roof)'}`;
     if (level < -BALANCE.MAX_BASEMENT) return `Deepest basement is B${BALANCE.MAX_BASEMENT}`;
+    const pf = city.permitFloors(this);
+    if (level > pf - 1 + (roofDeck ? 1 : 0)) return `Above ${pf} floors needs planning permission (Rank → Planning)`;
     return null;
   }
 
@@ -1568,6 +1575,7 @@ export class World {
       tutorial: this.tutorial ? { ...this.tutorial, done: [...this.tutorial.done] } : undefined,
       utilGrace: this.utilGrace,
       structGrace: this.structGrace,
+      permits: this.permits,
       waste: waste.toSave(this.waste),
       progress: { xp: this.xp, level: this.level, legacyStars: this.legacyStars, built: [...this.builtKinds] },
       season: JSON.parse(JSON.stringify(this.season)),
@@ -1627,6 +1635,8 @@ export class World {
     w.utilGrace = d.utilGrace ?? d.t + UTILITIES.GRACE_DAYS * DAY;
     // towers from before structure: a few days to add Outrigger Trusses and a Wind Damper
     w.structGrace = d.structGrace ?? d.t + STRUCTURE.GRACE_DAYS * DAY;
+    // towers from before planning permission keep every floor they have
+    w.permits = d.permits ?? city.permitsFor(Math.max(0, ...w.strips.keys()) + 1);
     // towers from before rubbish: a few days to build a Bin Store
     w.waste = waste.fromSave(w, d.waste);
     w.functions = d.functions ? { ...functions.freshState(), ...d.functions, bookings: d.functions.bookings.map((b) => ({ ...b })) } : functions.freshState();

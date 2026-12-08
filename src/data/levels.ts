@@ -103,7 +103,7 @@ export const LEVELS: LevelDef[] = [
 ];
 
 /** Systems that switch on at a star. */
-export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'weather' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave' | 'doubleDeck';
+export type Feature = 'events' | 'emergencies' | 'rubbish' | 'liftWear' | 'weather' | 'shortages' | 'powerCuts' | 'collapse' | 'theft' | 'crimeWave' | 'doubleDeck' | 'economy' | 'planning';
 
 export const FEATURE_STAR: Record<Feature, number> = {
   /** Event cards: tenant drama, city news, offers and gambles. */
@@ -128,6 +128,10 @@ export const FEATURE_STAR: Record<Feature, number> = {
   crimeWave: 4,
   /** Lifts and Express Lifts can switch to double-deck cars (data/transport.ts DOUBLE_DECK). */
   doubleDeck: 4,
+  /** The city's booms and slumps (data/city.ts). */
+  economy: 3,
+  /** Planning permission above 40 floors (data/city.ts). */
+  planning: 3,
 };
 
 /** From ★4, bar trouble and thefts come this many times as often (a Security HQ still cuts them). */
@@ -151,6 +155,8 @@ export const STAR_CHANGES: Record<number, string[]> = {
     'Someone may collapse in a busy place. A Medical Bay keeps medics on call.',
     'Thefts begin: shoplifters, and laptops stolen from offices.',
     'Festivals: once a season the city invites your tower to join its festival, for crowds of visitors.',
+    'Booms and slumps: the city\'s economy rises and falls, moving rents, tenants and visitors. The Metro Ledger warns you a few days ahead (Press panel).',
+    'Planning permission: above 40 floors the city wants a public plaza, affordable homes or a transit upgrade first (Rank panel).',
   ],
   4: [
     'Crime grows: trouble at the bar and thefts come twice as often. A Security HQ cuts them back.',

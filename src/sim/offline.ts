@@ -27,6 +27,7 @@ import * as hotel from './hotel';
 import * as functions from './functions';
 import * as seasons from './seasons';
 import * as structure from './structure';
+import * as city from './city';
 
 export interface AwayReport {
   realSeconds: number;
@@ -94,7 +95,7 @@ export function catchUp(w: World, realSeconds: number, maxDays: number = BALANCE
       brands.onVacate(r);
       movedOut++;
     } else if (r.status === 'vacant') {
-      const p = 1 - Math.pow(1 - BALANCE.LEASE_CHANCE_PER_HOUR * RENT_TIERS[r.tier].lease * (0.5 + w.reputation / 100), hours);
+      const p = 1 - Math.pow(1 - BALANCE.LEASE_CHANCE_PER_HOUR * RENT_TIERS[r.tier].lease * (0.5 + w.reputation / 100) * city.effects(w).lease, hours);
       if (w.rng.chance(p * 0.8)) {
         r.status = 'occupied'; r.tripScore = 80; r.waitAvg = undefined; r.travelOver = undefined; r.custMood = undefined; r.sat = 65; r.lowDays = 0;
         r.tenant = units.pickTenant(w, r)?.id;
