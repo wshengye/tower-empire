@@ -26,13 +26,13 @@ import { AmenitySection, UpgradeSection } from './UnitView';
 import { ConditionSection, StructureSection } from './StructureView';
 import { NeighbourSection } from './NeighbourView';
 import { CleanSection, JanitorSection } from './CleaningView';
-import { CLEANING } from '../data/cleaning';
 import { CREWS } from '../data/emergencies';
 import * as emergencies from '../sim/emergencies';
 import * as liftService from '../sim/liftService';
 import { maglevMaxCars } from '../sim/lifts';
 import { LIFT_SERVICE, clockHour } from '../data/liftService';
 import { CrewRoomSection, CrisisCallout } from './EventView';
+import { CarRows } from './ServiceView';
 import { tenantsFor } from '../data/tenants';
 import { FrontDeskSection, HotelRoomSection, hotelPill } from './HotelView';
 import { FunctionRoomSection, attendeeLabel, functionPill } from './FunctionsView';
@@ -219,11 +219,11 @@ function StripView({ w, level }: { w: World; level: number }) {
       </div>
       <p class="small muted">Drag the ◀ ▶ handles at either end to stretch it. Pull them in to trim empty tiles for a {Math.round(BALANCE.DEMOLISH_REFUND * 100)}% refund.</p>
       <section class="facts">
-        {hallRoom && <div><span>Cleanliness</span><b class={cleaning.dirtOf(w, hallRoom) >= CLEANING.NOTICE_FROM ? 'neg' : ''}>{Math.round(100 - cleaning.dirtOf(w, hallRoom))} / 100</b></div>}
         <div><span>Empty tiles</span><b>{empty}</b></div>
         {halls > 0 && <div><span>Lobby tiles</span><b>{halls}</b></div>}
         <div><span>New floor</span><b>{money(tileCost)}/tile{level === 0 ? ` + ${money(ROOMS.lobby.cost)} lobby` : ''}</b></div>
       </section>
+      {hallRoom && <CleanSection w={w} r={hallRoom} />}
       {level === 0 && halls > 0 && <LobbySection w={w} />}
       {level > 0 && <PetFloorSection w={w} level={level} />}
       {level > 0 && halls > 0 && halls === tiles && (
@@ -279,15 +279,10 @@ function TransportView({ w, tr }: { w: World; tr: Transport }) {
             </section>
           ) : <section>
             <h4>Condition</h4>
-            <div class="facts">
-              {bank.cars.map((c) => {
-                const wear = liftService.wearOf(tr, c.idx);
-                return <div key={c.idx}><span>Car {c.idx + 1}</span><b class={!c.service && (c.broken || wear >= 0.75) ? 'neg' : ''}>{c.broken ? 'Stuck' : c.service ? 'Being serviced' : liftService.condition(wear)} · {Math.round(wear * 100)}% worn</b></div>;
-              })}
-            </div>
+            <CarRows w={w} tr={tr} bank={bank} />
             <p class="small muted">{liftService.rooms(w).length
-              ? `Cars wear as they work, and worn cars jam more. Your Maintenance Room's crew services cars over ${Math.round(LIFT_SERVICE.SERVICE_FROM * 100)}% worn from ${clockHour(LIFT_SERVICE.HOURS[0])} to ${clockHour(LIFT_SERVICE.HOURS[1])}.`
-              : 'Cars wear as they work, and worn cars jam more. A Maintenance Room (Build → Services) has a crew who would service them at night.'}</p>
+              ? `Cars wear as they work, and worn cars jam more. Your Maintenance Room's crew services cars over ${Math.round(LIFT_SERVICE.SERVICE_FROM * 100)}% worn from ${clockHour(LIFT_SERVICE.HOURS[0])} to ${clockHour(LIFT_SERVICE.HOURS[1])}. Tap Service by a car to have it done now.`
+              : 'Cars wear as they work, and worn cars jam more. Tap Service by a car to call the lift engineer, or build a Maintenance Room (Build → Services) for a crew who services them at night, or whenever you ask.'}</p>
           </section>}
           <section>
             <h4>{def.sharedShafts ? 'Number of cabins' : 'Cars'}</h4>

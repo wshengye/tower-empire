@@ -154,6 +154,16 @@ svg { width: 20px; height: 20px; flex: none; }
 .facts > div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
 .facts span { color: var(--text-2); }
 .facts b { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* a lift's cars, each with a Service button (ui/ServiceView.tsx) */
+.car-rows { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.car-row { display: flex; align-items: center; gap: 10px; min-height: 32px; font-size: 13px; }
+.car-row > span { color: var(--text-2); flex: none; }
+.car-row > b { flex: 1; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+button.help-btn { flex: none; min-height: 32px; padding: 4px 12px; font-size: 12px; }
+.car-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 6px; }
+.car-pick button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 10px; text-align: left; font-size: 13px; }
+.car-pick small { font-size: 11px; color: var(--text-2); }
+.car-why { grid-column: 1 / -1; margin: 0; font-size: 11px; color: var(--text-2); }
 .seg { display: flex; background: rgba(0,0,0,0.25); border-radius: 10px; padding: 2px; gap: 2px; }
 .seg button { flex: 1; border: none; padding: 6px 4px; font-size: 12px; background: none; }
 .seg button.on { background: rgba(108, 200, 255, 0.22); }

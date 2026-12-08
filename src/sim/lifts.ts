@@ -43,6 +43,8 @@ export interface Car {
   broken?: boolean;
   /** Held at its landing while the maintenance crew services it: out of use, like a jammed car. */
   service?: boolean;
+  /** You've asked for it to be serviced: it takes no new calls and drops off its riders first (sim/liftService.ts). */
+  due?: boolean;
 }
 
 /** Out of use: jammed, or being serviced. */
@@ -238,7 +240,7 @@ export class LiftBank {
   }
 
   private eta(c: Car, level: number, dir: number): number {
-    if (outOfUse(c)) return Infinity;
+    if (outOfUse(c) || c.due) return Infinity;
     const sp = this.def.speed * this.power;
     let t: number;
     if (c.state === 'idle' || c.dir === 0) {

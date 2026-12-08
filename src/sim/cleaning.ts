@@ -215,6 +215,7 @@ function where(w: World, p: Person): { level: number; x: number }[] {
 }
 
 function onShift(w: World, p: Person): boolean {
+  if (p.callout !== undefined) return true; // here for one job, whatever the hour
   const h = hourOf(w.t);
   if (p.contract) return inShift(shiftDef(contractOf(w, !!p.house).shift), h);
   const c = p.job !== undefined ? w.cleaners.get(p.job) : undefined;
@@ -224,6 +225,7 @@ function onShift(w: World, p: Person): boolean {
 /** Send a cleaner to their next job, or back to base if there's nothing to do. */
 function nextJob(w: World, p: Person) {
   release(w, p);
+  if (p.callout !== undefined) { calloutNext(w, p); return; }
   const key = pickJob(w, p, where(w, p));
   if (key !== null) {
     const r = jobRoom(w, key)!;
@@ -258,8 +260,8 @@ export function update(w: World, dt: number) {
     }
     if (!onShift(w, p) || p.pending) { if (p.task !== undefined) release(w, p); continue; }
     if (p.where === 'outside') {
-      // contract cleaners (or anyone who got bounced outside) come back in to work
-      if (p.contract && (p.stayUntil ?? 0) <= w.t) nextJob(w, p);
+      // contract and call-out cleaners (or anyone who got bounced outside) come back in to work
+      if ((p.contract || p.callout !== undefined) && (p.stayUntil ?? 0) <= w.t) nextJob(w, p);
       continue;
     }
     if (p.task !== undefined) {
@@ -390,6 +392,107 @@ function sendContractHome(w: World, house = false) {
     if (p.where === 'outside' && !p.ag) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); }
     else people.goExit(w, p, 'leave');
   }
+}
+
+// ───────────────────────── sending someone yourself ─────────────────────────
+/** The cleaning job for a room: the room itself, or its floor's lobby. */
+export const jobKey = (r: Room) => (isHall(r.kind) ? lobbyKey(r.level) : r.id);
+
+/** Who's on this job (on the way, or cleaning it). */
+export function cleanerOn(w: World, r: Room): Person | undefined {
+  const pid = w.cleanClaims.get(jobKey(r));
+  return pid !== undefined ? w.persons.get(pid) : undefined;
+}
+
+/** The nearest cleaner on shift who could drop what they're doing (not housekeepers, nobody on their way home). */
+function nearestFree(w: World, r: Room): Person | undefined {
+  const tree = w.staffGraph.search(w, [{ level: r.level, x: (r.x + r.w / 2) * T, cost: 0 }]);
+  const street = people.streetSources(w)[0];
+  let best: Person | undefined, bc = Infinity;
+  for (const pid of w.cleanerPids) {
+    const p = w.persons.get(pid);
+    if (!p || p.house || p.callout !== undefined || p.pending || p.ag?.purpose === 'leave' || !onShift(w, p)) continue;
+    const at = p.where === 'room' && p.roomId !== undefined ? w.rooms.get(p.roomId) : undefined;
+    const pos = at ? { level: at.level, x: (at.x + at.w / 2) * T } : p.ag ? { level: p.ag.level, x: p.ag.x } : street;
+    if (!pos) continue;
+    const c = tree.costTo(pos.level, pos.x).cost + (p.where === 'outside' ? 60 : 0);
+    if (c < bc) { bc = c; best = p; }
+  }
+  return best;
+}
+
+/** Why "Clean now" can't happen right now (null: it can). */
+export function cannotCleanNow(w: World, r: Room): string | null {
+  if (!getsDirty(r.kind)) return 'Its residents keep it clean';
+  if (dirtOf(w, r) < CLEANING.NOW_FROM) return "It's clean";
+  if (w.cleanClaims.has(jobKey(r))) return 'Someone is already on it';
+  if (!nearestFree(w, r)) return 'Nobody is on shift';
+  return null;
+}
+
+/** Send the nearest cleaner on shift there now: they drop their current job. */
+export function cleanNow(w: World, r: Room): { ok: true; text: string } | { ok: false; reason: string } {
+  const why = cannotCleanNow(w, r);
+  if (why) return { ok: false, reason: why };
+  const p = nearestFree(w, r)!;
+  const key = jobKey(r), to = jobRoom(w, key);
+  if (!to) return { ok: false, reason: 'Nowhere to clean' };
+  release(w, p);
+  w.cleanClaims.set(key, p.id);
+  p.task = key;
+  if (!(p.where === 'room' && p.roomId === to.id)) {
+    const went = p.where === 'outside' ? people.arriveFromOutside(w, p, to, 'clean') : people.goTo(w, p, to, 'clean');
+    if (went === false) { release(w, p); return { ok: false, reason: "Your cleaners can't get there" }; }
+  }
+  w.stateVersion++;
+  return { ok: true, text: `${p.contract ? 'A contract cleaner' : p.name} is on the way to clean it.` };
+}
+
+/** Why "Call a cleaner" can't happen right now (null: it can). */
+export function cannotCallOut(w: World, r: Room): string | null {
+  if (!getsDirty(r.kind)) return 'Its residents keep it clean';
+  if (dirtOf(w, r) < CLEANING.NOW_FROM) return "It's clean";
+  if (w.cleanClaims.has(jobKey(r))) return 'Someone is already on it';
+  if (w.funds < CLEANING.CALL_OUT_FEE) return 'Not enough funds';
+  return null;
+}
+
+/** A cleaning firm sends someone for this one job (a fee, paid now). */
+export function callOut(w: World, r: Room): { ok: true; text: string } | { ok: false; reason: string } {
+  const why = cannotCallOut(w, r);
+  if (why) return { ok: false, reason: why };
+  const key = jobKey(r);
+  const mins = w.rng.range(CLEANING.CALL_OUT_MIN[0], CLEANING.CALL_OUT_MIN[1]);
+  w.charge(CLEANING.CALL_OUT_FEE, 'Cleaning');
+  const p = people.newPerson(w, 'cleaner', { mode: 'walk', callout: key });
+  w.cleanerPids.add(p.id);
+  w.cleanClaims.set(key, p.id); // nobody else takes it while they're on their way
+  p.task = key;
+  p.stayUntil = w.t + mins * MIN;
+  w.stateVersion++;
+  return { ok: true, text: `A cleaner from a cleaning firm is on the way, about ${Math.max(5, Math.round(mins / 5) * 5)} minutes out (−$${CLEANING.CALL_OUT_FEE}).` };
+}
+
+/** A call-out cleaner: go to their one job, or leave once it's done. */
+function calloutNext(w: World, p: Person) {
+  const key = p.callout!, r = jobRoom(w, key);
+  if (r && jobDirt(w, key) >= 1 && !w.cleanClaims.has(key)) {
+    w.cleanClaims.set(key, p.id);
+    p.task = key;
+    if (p.where === 'room' && p.roomId === r.id) return;
+    if (p.where === 'outside') people.arriveFromOutside(w, p, r, 'clean');
+    else people.goTo(w, p, r, 'clean');
+    return;
+  }
+  // done, or there's nothing left to do here: off they go
+  if (p.where === 'outside') {
+    // never came in (the room's gone): the firm doesn't charge
+    if (!r) w.charge(-CLEANING.CALL_OUT_FEE, 'Cleaning');
+    w.persons.delete(p.id);
+    w.cleanerPids.delete(p.id);
+    return;
+  }
+  people.goExit(w, p, 'leave');
 }
 
 /** After loading or catching up: rebuild who's cleaning, and bring contract cleaners back if mid-shift. */

@@ -4,6 +4,12 @@
  * Dirt runs from 0 (spotless) to 100 (filthy). Homes are cleaned by their residents, so only
  * offices, shops, cafés, restaurants, lobbies, car parks and the metro collect dirt.
  * Dirty places put people off: see NOTICE_FROM and the *_PENALTY values.
+ *
+ * SENDING SOMEONE YOURSELF (a room's Cleanliness section, or a floor's lobby)
+ *   • "Clean now": the nearest cleaner on shift (in-house or contract) drops what they're doing and
+ *     goes there first. Offered once it's at least NOW_FROM dirty.
+ *   • "Call a cleaner": when nobody's on shift, a cleaning firm sends someone for that one job. They
+ *     take CALL_OUT_MIN to get here, cost CALL_OUT_FEE (paid when you call), and leave once it's clean.
  */
 import { isOffice, type RoomKind } from './rooms';
 
@@ -43,6 +49,11 @@ export const CLEANING = {
   RATE_PER_MIN: 2.5,
   /** Cleaners only bother with places dirtier than this. */
   MIN_DIRT: 12,
+  /** "Clean now" and "Call a cleaner" are offered from this much dirt. */
+  NOW_FROM: 5,
+  /** "Call a cleaner": the fee for one job, and how long they take to get here (game minutes, from, to). */
+  CALL_OUT_FEE: 120,
+  CALL_OUT_MIN: [10, 20] as [number, number],
   /** People start to notice dirt above this level. */
   NOTICE_FROM: 25,
   /** Satisfaction lost per point of dirt above NOTICE_FROM (offices, businesses), and for a grubby lobby (everyone). */

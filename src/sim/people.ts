@@ -463,7 +463,7 @@ export function finishExit(w: World, p: Person) {
   }
   if (p.parkShared !== undefined) unparkAcross(w, p, true);
   // visitors, contract cleaners, crews and checked-out guests are gone for good; everyone else comes back later
-  if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.kind === 'responder' || (p.kind === 'guest' && p.home === undefined)) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
+  if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.callout !== undefined || p.kind === 'responder' || (p.kind === 'guest' && p.home === undefined)) { w.persons.delete(p.id); w.cleanerPids.delete(p.id); w.crewPids.delete(p.id); }
   else if (p.pending && !p.pending.startsWith('metro')) p.pending = undefined;
 }
 

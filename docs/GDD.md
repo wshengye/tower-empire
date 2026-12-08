@@ -371,4 +371,51 @@ Population counts residents plus office workers (plus hotel guests from Mileston
     - a transit upgrade: a Metro Station with any upgrade, or a Drone Port.
     Granted on the spot when met; kept for good. Not in sandbox. Old saves get permitsFor(their floors). ★6's 100 floors needs permit 2.
   - UI: the Rank panel's Planning permission section (current limit, the three benefits with progress bars, Apply).
-- **Round finished.** Next: ask the user what's next.
+- **Round finished.**
+- **Hotfix: visitors with two towers (9 Dec 2026).** After adding a second tower, the first got no visitors. people.spawnVisitors cached the draw once a game minute in one module-level variable shared by every tower; the other towers step first, so the first tower reused theirs (zero for a new, empty tower). Now there's one cache per World (a WeakMap), and the same for visitors.inTowerNow. Test in sim/site.test.ts.
+- **Send help by hand (9 Dec 2026: your own staff plus paid call-outs).** The user found they couldn't send anyone to a worn lift or a dirty room: lifts were only serviced from 1am to 5am, cleaners chose their own jobs, and only an emergency's card asked who to send. Numbers in data/liftService.ts (ENGINEER_FEE $400, ENGINEER_DRIVE_MIN 20–35, MANUAL_FROM 5%) and data/cleaning.ts (NOW_FROM 5, CALL_OUT_FEE $120, CALL_OUT_MIN 10–20). UI in ui/ServiceView.tsx and ui/CleaningView.tsx.
+  - Lift panel, Condition: each car has a row with its state and a **Service** button, which opens two choices:
+    - **Send your crew**: free. The nearest Maintenance Room whose crew has nothing on comes now, at any hour.
+    - **Call a lift engineer**: $400, paid when you call. They drive over (20–35 min), so no Maintenance Room is needed. If the job can't go ahead before they start (the car jams or is removed), the fee is refunded.
+    - Either way, the car is marked `due`: it takes no new calls (LiftBank.eta treats it as unavailable), drops off its riders, then is held at its landing while they work. A note says when it's done.
+    - A car under 5% worn isn't offered a service. A crew called away to an emergency drops the job.
+    - If you're away, a paid engineer's job counts as done (resync).
+  - Cleanliness (room panels, and now the floor panel for a lobby):
+    - **Clean now**: the nearest cleaner on shift (in-house or contract, not housekeepers) drops their job and goes there.
+    - **Call a cleaner**: shown instead when nobody's on shift. $120; a cleaner from a cleaning firm walks in after 10–20 min, cleans that one place, and leaves.
+    - Call-out cleaners (`Person.callout`) aren't saved, and their job is claimed while they travel, so nobody doubles up.
+  - **Send help**: an emergency you're waiting out, by choice or because the game chose for you, can have help sent later.
+    - The stuck car's row, the room's emergency callout and the emergency chip ("tap to send help") all bring its card back up. The card offers the crews you can send at the same prices as before, plus **Keep waiting**, which changes nothing.
+    - Under the hood: emergencies.helpChoices and reopen, with `PendingEvent.again`.
+  - Tests in sim/liftService.test.ts and sim/cleaning.test.ts.
+- **Racing round (approved 9 Dec 2026: three stages after the repair fix, each pushed when tested).** Picked: a TV-style race panel; a Stable Block by the tower; racehorses; you pick a tactic, then watch; one horse, up to three later; it pays back with prize money and sales, race-day fans, sponsors, and trophies and reputation. It's something you work at with no guaranteed success, not a score you reach.
+  - The loop: buy a horse at auction → train it on a weekly plan → race it with a tactic → score league points → move up or down each season → it ages; retire or sell it → buy the next.
+  - Horses: Speed, Stamina and Nerve (0–100). Each has a hidden ceiling. The scout's report gives a range ("Speed could reach 60–85"), which narrows as the horse races, so buying is a gamble. Racing also shows its best distance (sprint, mile, long) and the ground it likes (firm, good, soft). Fitness and tiredness change day to day. A horse ages one year each game year (120 days): it's at its best at 4–5, slows from 6, and retires by 8. Names are made up.
+  - Auction: every few days a few horses come up for sale, priced by what they've shown so far and their age. The price runs from about $20k for a Division 5 type to $1M or more for the best prospects.
+  - Training: a weekly plan with one session a day: Rest, Canter (light), Gallops (speed), Long work (stamina) or Schooling (nerve and the starting stalls).
+    - Hard work gains faster but builds tiredness, and a tired horse on hard work can get hurt: out for 1–6 weeks, with a vet bill.
+    - Gains slow down as a stat nears its ceiling.
+    - Your trainer runs the plan, also while you're away. You hire one from a few, each with a speciality and a quirk.
+  - Stable Block: a ground-level outdoor room beside a tower (like the Dog Run), with stalls for up to 3 horses. Its own upgrades help training: a horse walker means less tiredness, an equine pool builds stamina without the injury risk, all-weather gallops let horses train in any weather, and a vet box speeds recovery.
+  - Races:
+    - A race runs every 3 days in the league season. The race card comes out 3 days ahead: the distance, the ground (from the weather forecast; rain makes it soft) and 8 runners with their recent form and how they like to run.
+    - Your trainer gives a read ("the favourite", "an outside chance"). You pick a tactic: lead from the front, sit just behind, or hold back for a late run.
+    - The pace matters: a field full of front-runners goes off fast, which suits a late run.
+    - Each runner's speed in each stretch is its stats × how well the distance and ground suit it × fitness, less tiredness, plus luck. The best horse wins often, but not always.
+    - Each race has an entry fee, and the first 4 win prize money.
+  - Leagues:
+    - Five divisions of 10 stables: yours and made-up rivals, each with a name and racing colours.
+    - Each game season is one league season of 10 races. Places score points; the top 2 go up and the bottom 2 go down.
+    - Higher divisions mean bigger prizes, higher entry fees and stronger rivals. Winter ends with the Skyline Cup for Division 1.
+    - A second stall opens at Division 3 and a third at Division 1.
+  - Payback:
+    - prize money and sales;
+    - race days bring fans to the tower's bars, restaurants and shops, more the higher the division, and a win brings a celebration the next day;
+    - sponsors (made-up companies) pay weekly from Division 3, more if you finish in the top half;
+    - a trophy cabinet in the lobby, reputation, and race reports in The Daily Skyline.
+  - Opens at ★3, as a new star feature, `racing`.
+  - Stages:
+    1. Stables, horses and racing: the auction, training, Division 5 races and the race view.
+    2. Leagues and careers: five divisions, moving up and down, the Cup, more horses, ageing, retiring and selling, and the stable's upgrades.
+    3. What it gives the tower: fans, sponsors, trophies, reputation and race reports.
+  - Next: stage 1.

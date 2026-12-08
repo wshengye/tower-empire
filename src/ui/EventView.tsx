@@ -14,6 +14,7 @@ import * as security from '../sim/security';
 import { SECURITY } from '../data/security';
 import * as liftService from '../sim/liftService';
 import { LIFT_SERVICE, clockHour } from '../data/liftService';
+import { SendHelp } from './ServiceView';
 
 export function EventCard({ p }: { p: PendingEvent }) {
   const g = useGame(['ui', 'tick']);
@@ -70,10 +71,13 @@ export function CrisisChips() {
       {live.map((c) => {
         const def = emergencies.defOf(c.kind);
         const f = emergencies.focusOf(c, w);
+        // waiting it out with help you could still send: tapping brings the card back up
+        const help = emergencies.helpChoices(w, c).length > 0;
+        const tap = () => { game.focusOn(f.focus.level, f.focus.x, f.roomId); if (help) emergencies.reopen(w, c); };
         return (
-          <button class="crisis-chip" data-coach="crisis" onClick={() => game.focusOn(f.focus.level, f.focus.x, f.roomId)}>
+          <button class="crisis-chip" data-coach="crisis" onClick={tap}>
             <span class="cc-emoji" aria-hidden="true">{def.emoji}</span>
-            <span class="cc-text"><b>{def.title.replace(/!$/, '')} · {emergencies.whereText(w, c)}</b><small>{emergencies.statusText(w, c)}</small></span>
+            <span class="cc-text"><b>{def.title.replace(/!$/, '')} · {emergencies.whereText(w, c)}</b><small>{emergencies.statusText(w, c)}{help ? ' · tap to send help' : ''}</small></span>
           </button>
         );
       })}
@@ -86,7 +90,7 @@ export function CrisisCallout({ w, r }: { w: World; r: Room }) {
   const c = w.incidents.crises.find((x) => x.roomId === r.id);
   if (!c) return null;
   const def = emergencies.defOf(c.kind);
-  return <div class="callout bad"><span>{def.emoji} <b>{def.title.replace(/!$/, '')}.</b> {emergencies.statusText(w, c)}.</span></div>;
+  return <div class="callout bad"><span>{def.emoji} <b>{def.title.replace(/!$/, '')}.</b> {emergencies.statusText(w, c)}.</span><SendHelp w={w} c={c} /></div>;
 }
 
 /** Inspector: a Maintenance Room or Security Office and its on-call crew. */

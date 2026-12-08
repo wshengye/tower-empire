@@ -293,6 +293,14 @@ export function choose(w: World, p: PendingEvent, i: number) {
   if (!c || !ch || ch.ref === undefined || p.result) return;
   const r = defOf(c.kind).responses[ch.ref];
   if (!r) return;
+  if (p.again && ch.ref === c.choice) {
+    // brought back up with "Send help", and you'd still rather wait: nothing changes
+    p.result = { text: 'You keep waiting. You can still send help from its panel.', lines: [], later: true };
+    w.stateVersion++;
+    w.emit('changed');
+    return;
+  }
+  if (r.crew) c.selfT = undefined;
   if (ch.cost > 0) { w.charge(ch.cost, 'Emergencies'); c.fees += ch.cost; }
   c.choice = ch.ref;
   c.outcome = incidents.weighted(w, r.outcomes.map((o, k) => ({ v: k, wt: o.chance }))) ?? 0;
@@ -435,6 +443,36 @@ function step(w: World, c: Crisis, dt: number) {
     if (o?.escalate && !c.escalated) escalate(w, c, o.escalate);
     else end(w, c);
   }
+}
+
+// ───────────────────────── sending help later ─────────────────────────
+/** An emergency you're waiting out (a free option, or left to luck): the help you could still send. */
+export function helpChoices(w: World, c: Crisis): PendingEvent['choices'] {
+  if (c.choice === undefined || c.crew) return [];
+  const out: PendingEvent['choices'] = [];
+  defOf(c.kind).responses.forEach((r, i) => {
+    if (!r.crew) return;
+    const room = CREWS[r.crew].room;
+    if (room && !hasRoom(w, room)) return;
+    out.push({ label: r.label, hint: r.hint, cost: r.cost ? incidents.tidy(r.cost * c.scale) : 0, ref: i });
+  });
+  return out;
+}
+
+/** Bring the emergency's card back up with the help you can send, and "Keep waiting". False if there's nothing to send or another card is up. */
+export function reopen(w: World, c: Crisis): boolean {
+  const s = w.incidents, help = helpChoices(w, c);
+  if (s.pending || !help.length) return false;
+  const def = defOf(c.kind), wait = def.responses[c.choice!];
+  const pending: PendingEvent = {
+    id: def.id, t: w.t, subject: c.roomId, scale: c.scale, crisis: c.id, focus: focusOf(c, w).focus, again: true,
+    text: `${plainTitle(def)} (${whereText(w, c)}): you've been waiting it out. Send someone now?`,
+    choices: [...help, { label: 'Keep waiting', hint: wait?.hint ?? 'Leave it be for now.', cost: 0, ref: c.choice }],
+  };
+  s.pending = pending;
+  w.stateVersion++;
+  w.emit('event', pending);
+  return true;
 }
 
 /** Fallback if a card went missing: the last free option. */

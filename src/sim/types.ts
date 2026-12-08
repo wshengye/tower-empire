@@ -274,6 +274,8 @@ export interface Person {
   job?: number;
   /** Contract cleaners (not saved; they come and go with their shift). */
   contract?: boolean;
+  /** A cleaner called out for one job ("Call a cleaner"): the job (a room id, or a lobby key). Not saved; they leave when it's done. */
+  callout?: number;
   /** Housekeepers (cleaners who make up hotel rooms): set for in-house and contract ones alike. */
   house?: boolean;
   /** Hotel guests: the day (dayOf) they check out. Their room is `home`. */
@@ -377,6 +379,8 @@ export interface PendingEvent {
   crisis?: number;
   /** A line under the options (e.g. a room that would help next time). */
   tip?: string;
+  /** An emergency card brought back up ("Send help") while you wait it out: one option is to keep waiting. */
+  again?: boolean;
   /** Filled in once a choice is made: what happened (or "we'll see"). */
   result?: { text: string; lines: string[]; later?: boolean };
 }

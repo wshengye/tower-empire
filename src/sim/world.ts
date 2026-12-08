@@ -1556,7 +1556,7 @@ export class World {
     });
     const persons: Person[] = [];
     for (const p of this.persons.values()) {
-      if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.kind === 'responder') continue;
+      if (p.kind === 'visitor' || p.kind === 'attendee' || p.contract || p.callout !== undefined || p.kind === 'responder') continue;
       const { ag, stayUntil, pending, plan, fails, task, walking, ...rest } = p;
       void ag; void stayUntil; void pending; void plan; void fails; void task; void walking;
       persons.push(rest as Person);

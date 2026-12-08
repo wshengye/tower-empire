@@ -149,3 +149,86 @@ describe('lift wear', () => {
     expect([0, 0.3, 0.6, 0.9, 1].map(liftService.condition)).toEqual(['Good', 'Fair', 'Worn', 'Needs a service', 'Needs a service']);
   });
 });
+
+describe('servicing a car now (you ask)', () => {
+  const car = (w: World, i: number) => bank(w).cars[i];
+
+  it('your crew comes at any hour: the car finishes its trips, then it\'s serviced and back in use', () => {
+    const w = tower(true);
+    until(w, 12);
+    setWear(w, 0.6);
+    const r = liftService.request(w, lift(w).id, 0, 'maintenance');
+    expect(r.ok, r.ok ? '' : r.reason).toBe(true);
+    expect(car(w, 0).due).toBe(true);
+    expect(liftService.statusOf(w, lift(w).id, 0)).toBeDefined();
+    // the other car can't go to the same crew at the same time
+    expect(liftService.cannotRequest(w, lift(w).id, 1, 'maintenance')).toMatch(/busy/);
+    expect(liftService.cannotRequest(w, lift(w).id, 0, 'maintenance')).toMatch(/Already/);
+    let held = false;
+    for (let t = 0; t < 3 * HOUR && w.liftJobs.length; t += 2) { w.advance(2); if (car(w, 0).service) held = true; }
+    expect(held).toBe(true);
+    expect(w.liftJobs.length).toBe(0);
+    expect(lift(w).wear![0]).toBeLessThan(0.05);
+    expect(lift(w).wear![1]).toBeGreaterThan(0.5);
+    expect(car(w, 0).service || car(w, 0).due).toBeFalsy();
+    expect(w.notices.some((n) => /car 1 is serviced/.test(n.text))).toBe(true);
+    // just serviced: not offered again
+    expect(liftService.cannotRequest(w, lift(w).id, 0, 'maintenance')).toMatch(/just been serviced/);
+  });
+
+  it('the lift engineer comes without a Maintenance Room, for a fee, and leaves afterwards', () => {
+    const w = tower(false);
+    until(w, 12);
+    setWear(w, 0.7);
+    expect(liftService.cannotRequest(w, lift(w).id, 0, 'maintenance')).toMatch(/Maintenance Room/);
+    const funds = w.funds;
+    const r = liftService.request(w, lift(w).id, 1, 'liftEngineer');
+    expect(r.ok).toBe(true);
+    expect(w.funds).toBe(funds - LIFT_SERVICE.ENGINEER_FEE);
+    expect(liftService.statusOf(w, lift(w).id, 1)).toMatch(/driving over/);
+    for (let t = 0; t < 4 * HOUR && w.liftJobs.length; t += 2) w.advance(2);
+    expect(w.liftJobs.length).toBe(0);
+    expect(lift(w).wear![1]).toBeLessThan(0.05);
+    ticks(w, 1);
+    expect([...w.persons.values()].some((p) => p.crew === 'liftEngineer')).toBe(false);
+  });
+
+  it('if the car jams before the engineer starts, the fee comes back', () => {
+    const w = tower(false);
+    until(w, 12);
+    setWear(w, 0.7);
+    const funds = w.funds;
+    expect(liftService.request(w, lift(w).id, 0, 'liftEngineer').ok).toBe(true);
+    car(w, 0).broken = true;
+    w.advance(2);
+    expect(w.liftJobs.length).toBe(0);
+    expect(w.funds).toBe(funds);
+    expect(w.notices[0].text).toMatch(/refunded/);
+  });
+});
+
+describe('sending help to an emergency you\'re waiting out', () => {
+  it('brings the card back: keep waiting changes nothing, or send the engineer after all', () => {
+    const w = tower(false, 7);
+    until(w, 13);
+    expect(emergencies.start(w, 'lift')).toBe(true);
+    const c = w.incidents.crises[0];
+    pick(w, /Wait/);
+    expect(c.crew).toBeUndefined();
+    const self = c.selfT;
+    expect(emergencies.helpChoices(w, c).some((h) => /engineer/.test(h.label))).toBe(true);
+    expect(emergencies.reopen(w, c)).toBe(true);
+    expect(w.incidents.pending?.again).toBe(true);
+    pick(w, /Keep waiting/);
+    expect(c.crew).toBeUndefined();
+    expect(c.selfT).toBe(self);
+    const funds = w.funds;
+    expect(emergencies.reopen(w, c)).toBe(true);
+    pick(w, /engineer/);
+    expect(c.crew).toBe('liftEngineer');
+    expect(w.funds).toBeLessThan(funds);
+    expect(emergencies.helpChoices(w, c)).toHaveLength(0); // help's on the way
+    for (let t = 0; t < 4 * HOUR && w.incidents.crises.length; t += 2) w.advance(2);
+    expect(w.incidents.crises.length).toBe(0);
+  });
+});

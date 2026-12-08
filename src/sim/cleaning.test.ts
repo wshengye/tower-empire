@@ -98,3 +98,62 @@ describe('dirt and cleaning', () => {
     expect(w2.persons.get(c.personId!)?.kind).toBe('cleaner');
   });
 });
+
+describe('sending a cleaner yourself', () => {
+  it('"Clean now": the nearest cleaner on shift drops what they\'re doing and cleans it', () => {
+    const w = tower();
+    const jan = w.roomAt(4, 10)!;
+    expect(typeof cleaning.hireCleaner(w, jan.id, 'early')).not.toBe('string');
+    const day = Math.floor(w.t / DAY) + 1;
+    run(w, at(day, 9) - w.t); // mid-shift
+    const office = w.roomAt(2, 16)!;
+    office.dirt = 20;
+    for (const r of w.rooms.values()) if (r !== office && r.dirt) r.dirt = Math.max(r.dirt, 60); // dirtier jobs elsewhere
+    const res = cleaning.cleanNow(w, office);
+    expect(res.ok, res.ok ? '' : res.reason).toBe(true);
+    expect(cleaning.cleanerOn(w, office)).toBeDefined();
+    expect(cleaning.cannotCleanNow(w, office)).toMatch(/already/);
+    // it's cleaned first, before the dirtier places (its workers soon make it a little dirty again)
+    let low = 100, others = 0;
+    for (let t = 0; t < HOUR && low >= 1; t += 2) {
+      w.advance(2);
+      low = Math.min(low, office.dirt ?? 0);
+      others = Math.max(...[...w.rooms.values()].filter((r) => r !== office && r.kind === 'office').map((r) => r.dirt ?? 0));
+    }
+    expect(low).toBeLessThan(1);
+    expect(others).toBeGreaterThan(50);
+  });
+
+  it('"Call a cleaner" when nobody\'s on shift: a fee, one job, then they leave', () => {
+    const w = tower();
+    const cafe = w.roomAt(4, 26)!;
+    cafe.dirt = 50;
+    expect(cleaning.cannotCleanNow(w, cafe)).toMatch(/Nobody is on shift/);
+    const funds = w.funds;
+    const res = cleaning.callOut(w, cafe);
+    expect(res.ok).toBe(true);
+    expect(w.funds).toBe(funds - CLEANING.CALL_OUT_FEE);
+    expect(cleaning.cannotCallOut(w, cafe)).toMatch(/already/);
+    const p = cleaning.cleanerOn(w, cafe)!;
+    expect(p.callout).toBe(cafe.id);
+    // they're not saved (they come for one job)
+    expect(w.toSave().persons.some((x) => x.id === p.id)).toBe(false);
+    run(w, 2 * HOUR);
+    expect(cafe.dirt ?? 0).toBeLessThan(5);
+    expect(w.persons.has(p.id)).toBe(false);
+    expect(w.cleanerPids.has(p.id)).toBe(false);
+  });
+
+  it('works for a lobby too, and not for a clean room', () => {
+    const w = tower();
+    const lob = w.roomAt(0, 30)!;
+    w.hallDirt.set(0, 40);
+    expect(cleaning.jobKey(lob)).toBe(cleaning.lobbyKey(0));
+    expect(cleaning.callOut(w, lob).ok).toBe(true);
+    run(w, 2 * HOUR);
+    expect(w.hallDirt.get(0) ?? 0).toBeLessThan(10);
+    const office = w.roomAt(1, 10)!;
+    office.dirt = 0;
+    expect(cleaning.cannotCallOut(w, office)).toMatch(/clean/);
+  });
+});

@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 42,
+    date: '9 Dec 2026',
+    title: 'Send someone yourself: lift services, cleaners and help',
+    items: [
+      'Each car in a lift\'s panel now has a Service button. Send your maintenance crew for free at any hour, or call a lift engineer ($400) if you don\'t have a Maintenance Room. The car finishes its trips, then it\'s out of use while they work.',
+      'A dirty room or lobby has a Clean now button: the nearest cleaner on shift drops what they\'re doing and goes there first. If nobody\'s on shift, Call a cleaner ($120) brings someone from a cleaning firm for that one job.',
+      'Chose to wait out an emergency, like a stuck lift? You can change your mind. Tap Send help on the stuck car, on the room, or on the emergency\'s chip at the bottom of the screen to bring its card back and send someone.',
+    ],
+  },
+  {
     id: 41,
     date: '9 Dec 2026',
     title: 'Fixed: no visitors after adding a second tower',

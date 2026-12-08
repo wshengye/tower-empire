@@ -15,6 +15,16 @@
  *     takes off `CREW_FIX_SHARE` of its wear.
  *   • While you're away, cars wear `AWAY_WEAR_PER_DAY` a day, and each Maintenance Room services
  *     `AWAY_CARS_PER_NIGHT` cars a night.
+ *
+ * SENDING SOMEONE YOURSELF (the lift's panel, Condition: tap "Service" by a car)
+ *   • "Send your crew": a Maintenance Room's crew services that car now, at any hour, for free. Their
+ *     room has to have nothing else on (another car, an emergency).
+ *   • "Call a lift engineer": the lift company's engineer drives over (`ENGINEER_DRIVE_MIN`) and
+ *     services it for `ENGINEER_FEE`. No Maintenance Room needed. You pay when you call them, and get
+ *     it back if the job can't go ahead (the car or lift is gone, or it jams first).
+ *   • Either way the car stops taking new calls, drops off whoever's aboard, then waits at its landing
+ *     while they work on it (`WORK_MIN`). A car below `MANUAL_FROM` worn has just been serviced, so
+ *     the option isn't offered.
  */
 export const LIFT_SERVICE = {
   /** Wear per stop at a floor (1 = worn out). 0.001 = worn out after about 1,000 stops: a week or two for a quiet car, a few days for a busy one. */
@@ -33,6 +43,11 @@ export const LIFT_SERVICE = {
   /** Away from the game: wear a car picks up each day, and cars each Maintenance Room services each night. */
   AWAY_WEAR_PER_DAY: 0.15,
   AWAY_CARS_PER_NIGHT: 5,
+  /** "Call a lift engineer": what it costs, and how long they take to drive over (game minutes, from, to). */
+  ENGINEER_FEE: 400,
+  ENGINEER_DRIVE_MIN: [20, 35] as [number, number],
+  /** Cars less worn than this aren't offered a service (they've just had one). */
+  MANUAL_FROM: 0.05,
   /** How a car's condition reads in the lift's panel, by wear (below 0.25 is the first, and so on). */
   CONDITION: ['Good', 'Fair', 'Worn', 'Needs a service'],
 };

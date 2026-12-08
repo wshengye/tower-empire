@@ -21,18 +21,33 @@ function cleanWord(d: number): string {
 
 /** Cleanliness of one room (or the lobby on this floor). */
 export function CleanSection({ w, r }: { w: World; r: Room }) {
+  useGame(['tick']);
   if (!getsDirty(r.kind)) return null;
   const d = cleaning.dirtOf(w, r);
-  const who = [...w.cleanerPids].map((pid) => w.persons.get(pid)).find((p) => p?.task !== undefined && (p.task === r.id || (isHall(r.kind) && p.task === cleaning.lobbyKey(r.level))));
+  const who = cleaning.cleanerOn(w, r);
+  const whoName = who ? (who.callout !== undefined ? 'A cleaner from a cleaning firm' : who.contract ? 'A contract cleaner' : who.name) : '';
+  const comingIn = who && who.where === 'outside';
+  // "Clean now" if someone's on shift, else "Call a cleaner"
+  const nowWhy = cleaning.cannotCleanNow(w, r), callWhy = cleaning.cannotCallOut(w, r);
+  const offer = !who && d >= CLEANING.NOW_FROM;
+  const send = (call: boolean) => {
+    const res = call ? cleaning.callOut(w, r) : cleaning.cleanNow(w, r);
+    game.showToast(res.ok ? res.text : res.reason);
+    if (res.ok) audio.play('click');
+  };
   return (
     <section>
       <h4>Cleanliness · {cleanWord(d)}</h4>
       <Bar value={100 - d} label="cleanliness" />
       <p class="small muted">
-        {who ? `${who.contract ? 'A contract cleaner' : who.name} is ${who.where === 'room' ? 'cleaning it now' : 'on the way'}.`
+        {who ? `${whoName} is ${who.where === 'room' && who.roomId !== undefined && w.rooms.get(who.roomId)?.level === r.level ? 'cleaning it now' : comingIn ? 'on the way in' : 'on the way'}.`
           : d >= CLEANING.NOTICE_FROM ? 'People are starting to notice. Hire cleaners from a Janitor\'s Room, or book contract cleaners in the Cleaning panel.'
           : isHall(r.kind) ? 'Lobbies get dirty with foot traffic.' : 'Gets dirty with use. Cleaners come by when it needs it.'}
       </p>
+      {offer && (nowWhy === 'Nobody is on shift'
+        ? <button class="wide" onClick={() => send(true)} disabled={!!callWhy} title={callWhy ?? undefined}>Call a cleaner ({money(CLEANING.CALL_OUT_FEE)})</button>
+        : <button class="wide" onClick={() => send(false)} disabled={!!nowWhy} title={nowWhy ?? undefined}>Clean now</button>)}
+      {offer && nowWhy === 'Nobody is on shift' && <p class="small muted">Nobody's on shift, so a cleaning firm sends someone for this one job.</p>}
     </section>
   );
 }
