@@ -7,10 +7,10 @@
  * tower stands at (0, 0) unturned, so the site's frame is its frame.
  */
 import { BALANCE } from '../data/balance';
-import { ROOMS } from '../data/rooms';
 import { SITE } from '../data/site';
 import type { Room } from './types';
 import type { World } from './world';
+import * as upg from './upgrades';
 
 export interface Placement { x: number; z: number; rot: number }
 
@@ -116,7 +116,7 @@ export function sharedVia(w: World, kind: 'metro' | 'carPark'): Shared | null {
   const usable = (t: World) => {
     for (const r of t.rooms.values()) {
       if (r.kind !== kind || r.noAccess) continue;
-      if (kind === 'carPark' && (r.parked ?? 0) >= ROOMS.carPark.capacity) continue;
+      if (kind === 'carPark' && (r.parked ?? 0) >= upg.capacity(r)) continue;
       return r;
     }
     return undefined;

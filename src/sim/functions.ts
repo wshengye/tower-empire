@@ -26,6 +26,7 @@ import * as waste from './waste';
 import * as incidents from './incidents';
 import * as hotel from './hotel';
 import * as seasons from './seasons';
+import * as upg from './upgrades';
 
 export const freshState = (): FunctionsState => ({ bookings: [], rating: FUNCTIONS.START_RATING, held: 0, nextId: 1 });
 
@@ -111,6 +112,8 @@ export function appeal(w: World, r: Room): SatResult {
   const lobby = cleaning.lobbyPenalty(w);
   if (lobby) parts.push({ label: 'Grubby lobby', value: -lobby });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: (w.stars - 1) * 2 });
+  const up = upg.bonus(r, 'sat');
+  if (up) parts.push({ label: 'Upgrades', value: up });
   parts.push(...incidents.satParts(w, r));
   parts.push(...utilities.satParts(w, r));
   parts.push(...waste.satParts(w, r));
@@ -201,7 +204,7 @@ function nameFor(w: World, t: FunctionType): string {
 
 /** Fee for an event of this type and size at the room's price level. */
 export function feeFor(r: Room, t: FunctionType, guests: number, mul = 1): number {
-  return Math.round((guests * t.fee * FUNCTIONS.RATES[r.tier].price * mul) / 10) * 10;
+  return Math.round((guests * t.fee * FUNCTIONS.RATES[r.tier].price * mul * upg.mul(r, 'price')) / 10) * 10;
 }
 
 /** Book an event in the room on `day` (a random kind that suits the day, unless given). */
@@ -209,8 +212,9 @@ export function book(w: World, r: Room, day: number, opts: { type?: FunctionType
   if (onDay(w, r.id, day)) return null;
   const t = opts.type ?? pickType(w, r, day);
   if (!t) return null;
-  const cap = ROOMS[r.kind].capacity;
-  const guests = Math.min(cap, Math.round(w.rng.int(t.guests[0], t.guests[1]) * (opts.crowd ?? 1)));
+  // a `cap` upgrade (an extra seating tier) holds more, and more come
+  const cap = upg.capacity(r);
+  const guests = Math.min(cap, Math.round(w.rng.int(t.guests[0], t.guests[1]) * (opts.crowd ?? 1) * upg.mul(r, 'cap')));
   const b: Booking = {
     id: w.functions.nextId++, roomId: r.id, type: t.id, name: nameFor(w, t), day, start: t.start, end: t.end, guests,
     fee: feeFor(r, t, guests, opts.feeMul), status: 'booked', deal: opts.deal || undefined,

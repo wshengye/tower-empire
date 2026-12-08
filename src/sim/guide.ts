@@ -61,8 +61,9 @@ export function qualityParts(w: World, r: Room): { total: number; parts: Quality
     parts.push({ label: `${brands.levelName(r)} kitchen`, value: lv.quality });
     if (r.brand?.flair) parts.push({ label: r.brand.flair > 0 ? 'A chef with flair' : 'An off-day kitchen', value: r.brand.flair });
   } else parts.push({ label: 'Base', value: 55 });
-  const ups = units.installed(r).filter((u) => u.price || u.sat).length;
-  if (ups) parts.push({ label: `Upgrades (${ups})`, value: ups * GUIDE.UPGRADE });
+  // a kitchen upgrade adds its own `quality`; any other that improves prices or happiness adds GUIDE.UPGRADE
+  const ups = units.installed(r).filter((u) => u.quality || u.price || u.sat);
+  if (ups.length) parts.push({ label: `Upgrades (${ups.length})`, value: ups.reduce((t, u) => t + (u.quality ?? GUIDE.UPGRADE), 0) });
   const dirt = cleaning.roomPenalty(r.dirt ?? 0);
   if (dirt) parts.push({ label: 'Not very clean', value: -Math.round(dirt * GUIDE.DIRT * (run ? 1 : brands.fussy(r))) });
   if (r.custMood !== undefined && r.custMood < 85 && !run) parts.push({ label: 'Customers arrive fed up', value: -Math.round((85 - r.custMood) * GUIDE.MOOD) });

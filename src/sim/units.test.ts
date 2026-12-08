@@ -123,7 +123,7 @@ describe('upgrades', () => {
     expect(w.ledger.expenses['Renovation']).toBeCloseTo(upgradeById('smartHome')!.cost, 6);
     expect(units.install(w, apt, 'smartHome')).toBe('Installed');
     expect(units.install(w, apt, 'kitchen')).toBe('Needs the unit empty');
-    expect(units.install(w, apt, 'fibre')).toBe('Not for this kind of unit');
+    expect(units.install(w, apt, 'fibre')).toBe('Not for this kind of room');
     people.evictRoom(w, apt); apt.status = 'vacant'; apt.occupants = []; apt.tenant = undefined;
     expect(units.install(w, apt, 'kitchen')).toBeNull();
     expect(apt.upgradeCost).toBe(upgradeById('smartHome')!.cost + upgradeById('kitchen')!.cost);
@@ -156,7 +156,7 @@ describe('upgrades', () => {
     expect(cafe!.closed).toBe(true);
     expect(units.install(w, cafe!, 'kitchenPro')).toBeNull();
     expect(units.bonus(cafe!, 'speed')).toBeCloseTo(0.28, 6);
-    expect(units.install(w, cafe!, 'windows')).toBe('Not for this kind of unit');
+    expect(units.install(w, cafe!, 'windows')).toBe('Not for this kind of room');
   });
 
   it('demolishing refunds part of the upgrades too', () => {

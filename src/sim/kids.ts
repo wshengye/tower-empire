@@ -4,12 +4,13 @@
  * the school run itself (setting off, coming home, play trips) is in people.ts.
  */
 import { KIDS } from '../data/kids';
-import { ROOMS, isHome } from '../data/rooms';
+import { isHome } from '../data/rooms';
 import type { Amenity } from '../data/tenants';
 import { at, dayOf, HOUR, isWeekend } from './time';
 import type { Person, Room } from './types';
 import type { World } from './world';
 import * as seasons from './seasons';
+import * as upg from './upgrades';
 
 /** A family home with kids in it (everyone after the two parents is a kid). */
 export const hasKids = (r: Room | undefined): r is Room => !!r && isHome(r.kind) && r.tenant === KIDS.TENANT && r.occupants.length > KIDS.PARENTS;
@@ -59,7 +60,7 @@ export function seatCount(w: World): { seats: number; kids: number; share: numbe
   if (seats.w === w && seats.hour === hour) return seats;
   let n = 0, k = 0;
   for (const r of w.rooms.values()) {
-    if (r.kind === 'school' && r.status !== 'vacant' && !r.noAccess) n += ROOMS.school.capacity;
+    if (r.kind === 'school' && r.status !== 'vacant' && !r.noAccess) n += upg.capacity(r);
     else if (hasKids(r) && r.status === 'occupied' && schoolInReach(w, r)) k += kidsIn(r);
   }
   seats = { w, hour, seats: n, kids: k, share: k ? Math.min(1, n / k) : 1 };

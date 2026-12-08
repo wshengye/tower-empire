@@ -190,6 +190,7 @@ svg { width: 20px; height: 20px; flex: none; }
 .upg .tag.big { border-color: var(--accent); color: var(--accent); }
 .upg.done { opacity: 0.75; }
 .upg .small + .small { margin-top: 2px; }
+.upg-group { margin: 10px 0 4px; color: var(--text-2); font-weight: 600; }
 .staff-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .staff-row > button { padding: 5px 9px; font-size: 12px; }
 .stepper.mini { gap: 6px; font-variant-numeric: tabular-nums; }

@@ -16,6 +16,7 @@ import { ROOMS, isFunctionRoom, isHome, isHotelRoom, isOffice, isPlant, isVenue 
 import { DAY, dayOf, hourOf } from './time';
 import type { Room } from './types';
 import type { World } from './world';
+import * as upg from './upgrades';
 
 export type TruckPhase = 'none' | 'in' | 'load' | 'out';
 
@@ -77,8 +78,8 @@ export function production(w: World): number {
 }
 
 export const binStores = (w: World) => [...w.rooms.values()].filter((r) => r.kind === 'binStore');
-/** Bags your Bin Stores hold (twice as many with a Cargo Hub compacting the rubbish: data/cargo.ts). */
-export const storeBags = (w: World) => binStores(w).length * WASTE.BIN_STORE_BAGS * (w.cargoHub ? CARGO.BIN_MUL : 1);
+/** Bags your Bin Stores hold (more with a compactor upgrade; twice as many with a Cargo Hub compacting the rubbish: data/cargo.ts). */
+export const storeBags = (w: World) => Math.round(binStores(w).reduce((t, r) => t + WASTE.BIN_STORE_BAGS * upg.mul(r, 'output'), 0) * (w.cargoHub ? CARGO.BIN_MUL : 1));
 /** Bags the tower can hold before rubbish spills onto the pavement: your Bin Stores plus the kerbside bins. */
 export const capacity = (w: World) => storeBags(w) + WASTE.KERB_BAGS;
 

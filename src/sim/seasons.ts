@@ -106,19 +106,21 @@ function lookup(m: Partial<Record<VenueKey, number>>, k: RoomKind): number {
   return m[k] ?? (isAttraction(k) ? m.attraction : undefined) ?? m[ROOMS[k].category] ?? 1;
 }
 /** × how often people pick this kind of place: the season, and a festival you're hosting. */
-export function venueMul(w: World, k: RoomKind): number {
+export function venueMul(w: World, k: RoomKind, cover = 0): number {
   if (!on(w)) return 1;
   const s = season(w);
-  return lookup(s.venues, k) * (festivalOn(w) ? lookup(s.festival.venues, k) : 1) * outdoorMul(w, k);
+  return lookup(s.venues, k) * (festivalOn(w) ? lookup(s.festival.venues, k) : 1) * outdoorMul(w, k, dayOf(w.t), cover);
 }
 
 // ───────────────────────── outdoors ─────────────────────────
 /** An outdoor place's number for some weather (its own, or the weather's). */
 const outdoorWeather = (k: RoomKind, wx: Weather) => OUTDOOR.rooms[k]?.weather?.[wx] ?? WEATHER[wx].outdoor;
 /** × customers and visitors drawn for an outdoor place: the season, and from ★2 the weather. 1 for indoor rooms. */
-export function outdoorMul(w: World, k: RoomKind, day = dayOf(w.t)): number {
+/** `cover`: a room's `weather` upgrades (a canopy, heaters …) win back that share of a poor day's loss. */
+export function outdoorMul(w: World, k: RoomKind, day = dayOf(w.t), cover = 0): number {
   if (!on(w) || !isOutdoor(k)) return 1;
-  return SEASONS[seasonOfDay(day)].outdoor * (trouble(w) ? outdoorWeather(k, weatherOn(w, day)) : 1);
+  const m = SEASONS[seasonOfDay(day)].outdoor * (trouble(w) ? outdoorWeather(k, weatherOn(w, day)) : 1);
+  return m < 1 && cover > 0 ? m + (1 - m) * Math.min(1, cover) : m;
 }
 /** Shut for the whole season (the Rooftop Pool in winter)? */
 export function closedForSeason(w: World, k: RoomKind, day = dayOf(w.t)): boolean {

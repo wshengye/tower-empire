@@ -40,6 +40,8 @@ import type { LiftBank } from '../sim/lifts';
 import { segsOf } from '../sim/floors';
 import * as lobby from '../sim/lobby';
 import * as kids from '../sim/kids';
+import * as upg from '../sim/upgrades';
+import { UpgradeFx } from './upgradefx';
 
 const T = BALANCE.TILE_M, F = BALANCE.FLOOR_M, D = BALANCE.ROOM_DEPTH_M, WK = BALANCE.WALKWAY_M, SLAB = BALANCE.SLAB_M;
 const ROOM_H = F - SLAB;
@@ -166,6 +168,8 @@ export class TowerView {
   buildMode = false;
   followPerson: number | null = null;
   private fx: RoomFx;
+  /** What installed upgrades look like in each room (render/upgradefx.ts). */
+  private upgradeFx: UpgradeFx;
   private build: BuildFx;
   /** The tutorial coach's outline, and the grand opening's ribbon and confetti. */
   readonly coach: CoachFx;
@@ -191,6 +195,7 @@ export class TowerView {
     parent.add(this.group);
     this.group.add(this.structure);
     this.fx = new RoomFx(this.group);
+    this.upgradeFx = new UpgradeFx(this.group);
     this.dirt = new DirtFx(this.group);
     this.build = new BuildFx(this.group);
     this.coach = new CoachFx(this.group);
@@ -632,6 +637,7 @@ export class TowerView {
     for (const im of this.rooms.values()) im.end();
     this.placeLobbyProps(w, outside);
     this.fx.rebuild(moods);
+    this.upgradeFx.rebuild(w.rooms.values());
     this.crown?.end(); this.shaft?.end(); this.maglevShaft?.end(); this.stairs?.end(); this.escalator?.end();
   }
 
@@ -663,6 +669,7 @@ export class TowerView {
     this.dirt.update(w, dt, view.dist < 260 && this.overlay === 'none');
     this.updateSelection(w);
     this.fx.update(dt, this.personAnim.getElapsed(), view.dist < 200);
+    this.upgradeFx.setVisible(view.dist < 600);
     this.crisis.update(w, this.personAnim.getElapsed(), view.dist);
     this.build.updateGuide(w, this.buildMode);
     this.lotFx.update(w);
@@ -1374,7 +1381,7 @@ export class TowerView {
       }
       for (const r of w.rooms.values()) {
         if (!isVenue(r.kind) || r.status === 'vacant') continue;
-        const fill = (r.inside ?? 0) / ROOMS[r.kind as RoomKind].capacity;
+        const fill = (r.inside ?? 0) / Math.max(1, upg.capacity(r));
         heat(100 - fill * 100, col);
         put(r.x * T + 0.1, (r.x + r.w) * T - 0.1, r.level * F + 0.05, r.level * F + 0.6, 0.03, col);
       }

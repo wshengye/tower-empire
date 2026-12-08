@@ -43,6 +43,7 @@ import { inGap, joinFloor, newTiles, sameStrip, segsOf, stripOf, tilesOf, type S
 import { TUTORIAL } from '../data/tutorial';
 import * as siteplan from './site';
 import type { Placement } from './site';
+import type { UpgradeDef } from '../data/upgrades';
 
 export interface Check {
   ok: boolean;
@@ -1388,6 +1389,15 @@ export class World {
   }
 
   /** Rebuild everything derived from the layout. */
+  /** After an upgrade goes in: refresh what it changes straight away (plant output, reach, crossings). */
+  afterUpgrade(u: UpgradeDef) {
+    if (u.output) { utilities.refresh(this); this.cargoHub = [...this.rooms.values()].some((r) => r.kind === 'cargoHub'); }
+    if (u.reach) for (const t of this.towers) economy.refreshAmenities(t);
+  }
+
+  /** The event booked in a function room on a day, if any. */
+  functionOnDay(roomId: number, day: number) { return functions.onDay(this, roomId, day); }
+
   afterConstruction() {
     this.version++;
     this.stateVersion++;

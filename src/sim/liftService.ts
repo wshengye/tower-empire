@@ -15,6 +15,7 @@ import type { Car, LiftBank } from './lifts';
 import { levelName, type World } from './world';
 import * as people from './people';
 import * as emergencies from './emergencies';
+import * as upg from './upgrades';
 
 export interface ServiceJob {
   /** The Maintenance Room whose crew is on it. */
@@ -100,7 +101,7 @@ function begin(w: World, r: Room, pick: NonNullable<ReturnType<typeof nextCar>>)
   const { b, c, spot, level } = pick;
   const job: ServiceJob = {
     room: r.id, bank: b.tr.id, car: c.idx, spot: spot.id, work: { level, x: b.carX(c.idx) }, pids: [],
-    workM: w.rng.range(LIFT_SERVICE.WORK_MIN[0], LIFT_SERVICE.WORK_MIN[1]), dueT: w.t + DUE_MIN * MIN,
+    workM: w.rng.range(LIFT_SERVICE.WORK_MIN[0], LIFT_SERVICE.WORK_MIN[1]) / upg.mul(r, 'speed'), dueT: w.t + DUE_MIN * MIN,
   };
   for (let k = 0; k < CREWS.maintenance.size; k++) {
     const p = people.newPerson(w, 'responder', { mode: 'walk', crew: 'maintenance', work: r.id });

@@ -25,6 +25,7 @@ import type { Cleaner, CleaningContract, Person, Room, ShiftId } from './types';
 import type { World } from './world';
 import * as people from './people';
 import * as lobby from './lobby';
+import * as upg from './upgrades';
 
 const T = BALANCE.TILE_M;
 /** Cleaning task key for a floor's lobby. Rooms use their id. */
@@ -265,7 +266,9 @@ export function update(w: World, dt: number) {
       const r = jobRoom(w, p.task);
       if (!r) { release(w, p); continue; }
       if (p.roomId !== r.id) continue;
-      const rate = p.house ? HOTEL.MAKE_UP_PER_MIN : CLEANING.RATE_PER_MIN;
+      // cleaners based in an upgraded Janitor's Room or Linen Room (a ride-on scrubber …) work faster
+      const base = p.work !== undefined ? w.rooms.get(p.work) : undefined;
+      const rate = (p.house ? HOTEL.MAKE_UP_PER_MIN : CLEANING.RATE_PER_MIN) * (base ? upg.mul(base, 'speed') : 1);
       const left = jobDirt(w, p.task) - rate * (dt / MIN) / jobSize(w, p.task);
       setJobDirt(w, p.task, left);
       if (left <= 1) { setJobDirt(w, p.task, 0); nextJob(w, p); }

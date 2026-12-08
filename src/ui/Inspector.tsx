@@ -2,6 +2,7 @@ import { BALANCE } from '../data/balance';
 import { ROOMS, isFunctionRoom, isGreenSpace, isHall, isHome, isHotelRoom, isOffice, isOperated, isOutdoor, isPlant, isTenantRoom, isTowerLink, isVenue } from '../data/rooms';
 import { OutdoorSection } from './SeasonView';
 import { TowerLinkSection } from './SiteView';
+import * as upg from '../sim/upgrades';
 import * as seasons from '../sim/seasons';
 import { GeneratorSection, PlantSection, WasteSection } from './UtilitiesView';
 import { DEPTH, DOUBLE_DECK, TRANSPORT, canDoubleDeck, sharesDepth, transportUpkeep } from '../data/transport';
@@ -148,12 +149,12 @@ function RoomView({ w, r }: { w: World; r: Room }) {
         {isOffice(r.kind) && <div><span>Workers</span><b>{r.occupants.length} · {r.inside ?? 0} in now</b></div>}
         {isHome(r.kind) && <div><span>Residents</span><b>{r.occupants.length} · {r.inside ?? 0} home</b></div>}
         {venue && <div><span>Customers</span><b>{r.customersToday} today · {r.customersYesterday} yesterday</b></div>}
-        {venue && <div><span>{r.kind === 'daycare' ? 'Parents in now' : 'Customers in now'}</span><b>{r.inside ?? 0} / {def.capacity}</b></div>}
+        {venue && <div><span>{r.kind === 'daycare' ? 'Parents in now' : 'Customers in now'}</span><b>{r.inside ?? 0} / {upg.capacity(r)}</b></div>}
         {venue && def.hours && <div><span>Hours</span><b>{def.weekdaysOnly ? 'Mon–Fri ' : ''}{fmtH(def.hours[0])}–{def.hours[1] >= 24 ? 'midnight' : fmtH(def.hours[1])}</b></div>}
-        {r.kind === 'carPark' && <div><span>Cars parked</span><b>{r.parked ?? 0} / {def.capacity}</b></div>}
+        {r.kind === 'carPark' && <div><span>Cars parked</span><b>{r.parked ?? 0} / {upg.capacity(r)}</b></div>}
         {r.kind === 'metro' && train && <div><span>Waiting to arrive</span><b>{train.queue.length} people</b></div>}
-        {hotelRoom && <div><span>Sleeps</span><b>{def.capacity}</b></div>}
-        {fnRoom && <div><span>Holds</span><b>{def.capacity} guests</b></div>}
+        {hotelRoom && <div><span>Sleeps</span><b>{upg.capacity(r)}</b></div>}
+        {fnRoom && <div><span>Holds</span><b>{upg.capacity(r)} guests</b></div>}
         {def.rent > 0 && !run && !hotelRoom && <div><span>Rent income</span><b>{r.status === 'vacant' ? '—' : `${money(w.roomIncomePerDay(r))}/day`}</b></div>}
         {run && <div><span>Profit yesterday</span><b class={business.profitOf(r.bizY) < 0 ? 'neg' : ''}>{r.bizY ? money(business.profitOf(r.bizY)) : '—'}</b></div>}
         <div><span>Upkeep</span><b>{dollars(def.upkeep + units.bonus(r, 'upkeep'))}/day</b></div>

@@ -3,9 +3,11 @@
  * upgrades for any unit. Tunables are in data/tenants.ts and data/upgrades.ts.
  */
 import { AMENITY, AMENITY_NAMES, AMENITY_OF, likelyTenant, tenantById, tenantsFor, type Amenity, type TenantType } from '../data/tenants';
-import { UPGRADES, upgradeById, upgradeGroup, type UpgradeDef } from '../data/upgrades';
+import { upgradeById, upgradesForKind, type UpgradeDef } from '../data/upgrades';
+import * as upg from './upgrades';
 import { BALANCE } from '../data/balance';
-import { ROOMS, isFunctionRoom, isHotelRoom, isTenantRoom, isTowerLink, isVenue } from '../data/rooms';
+import { isFunctionRoom, isHotelRoom, isOperated, isTenantRoom, isTowerLink, isVenue } from '../data/rooms';
+import { dayOf } from './time';
 import type { Room } from './types';
 import { concourseSeconds, crossingSeconds, groundSeconds } from './site';
 import type { World } from './world';
@@ -74,7 +76,7 @@ function amenitiesFrom(w: World, level: number): Partial<Record<Amenity, number>
   const tree = w.graph.search(w, [{ level: lv, x: ((s.x0 + s.x1) / 2) * T, cost: 0 }]);
   for (const [c, rooms] of by) {
     let best = Infinity;
-    for (const r of rooms) best = Math.min(best, tree.costTo(r.level, (r.x + r.w / 2) * T).cost);
+    for (const r of rooms) best = Math.min(best, tree.costTo(r.level, (r.x + r.w / 2) * T).cost / upg.mul(r, 'reach'));
     out[c] = best;
   }
   return out;
@@ -103,7 +105,8 @@ export function refreshAmenities(w: World) {
     if (!isTowerLink(r.kind) || r.link === undefined || r.noAccess) continue;
     const to = w.tower(r.link);
     if (!to || to === w) continue;
-    const cross = r.kind === 'concourse' ? concourseSeconds(w, to) : crossingSeconds(w, to);
+    // a moving walkway (a `reach` upgrade) makes the crossing quicker
+    const cross = (r.kind === 'concourse' ? concourseSeconds(w, to) : crossingSeconds(w, to)) / upg.mul(r, 'reach');
     links.push({ level: r.level, x: r.x + r.w / 2, cross, there: amenitiesFrom(to, r.level) });
   }
   for (const [key, [level, x]] of keys) {
@@ -115,7 +118,8 @@ export function refreshAmenities(w: World) {
       const tree = w.graph.search(w, [{ level, x: ((seg[0] + seg[1]) / 2) * T, cost: 0 }]);
       for (const [c, rooms] of by) {
         let best = Infinity;
-        for (const r of rooms) best = Math.min(best, tree.costTo(r.level, (r.x + r.w / 2) * T).cost);
+        // a `reach` upgrade (a fountain, an agility course …) makes the place count as nearer
+        for (const r of rooms) best = Math.min(best, tree.costTo(r.level, (r.x + r.w / 2) * T).cost / upg.mul(r, 'reach'));
         out[c] = best;
       }
       for (const l of links) {
@@ -170,40 +174,42 @@ export function amenitySat(w: World, r: Room): number {
   return Math.max(AMENITY.SAT_MIN, Math.min(AMENITY.SAT_MAX, v));
 }
 
-// ───────────────────────── upgrades ─────────────────────────
+// ───────────────────────── upgrades (data/upgrades.ts; sums in sim/upgrades.ts) ─────────────────────────
+export const installed = upg.installed;
+export const bonus = upg.bonus;
+export const noiseFactor = upg.noiseFactor;
+
+/** The upgrades on offer for this room (its kind's own first, then the shared ones), plus any it already has. */
 export function upgradesFor(r: Room): UpgradeDef[] {
-  const g = upgradeGroup(r.kind, ROOMS[r.kind].category);
-  return g ? UPGRADES.filter((u) => u.for.includes(g)) : [];
-}
-
-export function installed(r: Room): UpgradeDef[] {
-  return (r.upgrades ?? []).map(upgradeById).filter((u): u is UpgradeDef => !!u);
-}
-
-/** Sum of one effect over the installed upgrades. */
-export function bonus(r: Room, key: 'rent' | 'sat' | 'speed' | 'price' | 'footfall' | 'upkeep'): number {
-  let v = 0;
-  for (const u of installed(r)) v += u[key] ?? 0;
-  return v;
-}
-
-/** Combined noise multiplier from upgrades (soundproofing). */
-export function noiseFactor(r: Room): number {
-  let m = 1;
-  for (const u of installed(r)) if (u.noise !== undefined) m *= u.noise;
-  return m;
+  const list = upgradesForKind(r.kind);
+  for (const u of installed(r)) if (!list.includes(u)) list.push(u);
+  return list;
 }
 
 /** Why an upgrade can't be installed right now, or null. */
 export function cannotInstall(w: World, r: Room, u: UpgradeDef): string | null {
   if (r.upgrades?.includes(u.id)) return 'Installed';
-  if (!upgradesFor(r).includes(u)) return 'Not for this kind of unit';
+  if (!upgradesForKind(r.kind).includes(u)) return 'Not for this kind of room';
+  if (u.star && w.stars < u.star) return `Opens at ★${u.star}`;
   if (u.big) {
     if (business.isRun(r)) { if (!r.closed) return 'Close the business first'; }
-    else if (r.status !== 'vacant') return isVenue(r.kind) ? 'Needs the unit empty (no tenant)' : 'Needs the unit empty';
+    else if (isHotelRoom(r.kind)) { if (r.occupants.length) return 'Wait until the guests check out'; }
+    else if (isFunctionRoom(r.kind)) { if (w.functionOnDay(r.id, dayOf(w.t))) return "Wait until after today's event"; }
+    else if (isTenantRoom(r.kind) || (isVenue(r.kind) && !isOperated(r.kind))) {
+      if (r.status !== 'vacant') return isVenue(r.kind) ? 'Needs the unit empty (no tenant)' : 'Needs the unit empty';
+    }
   }
   if (u.cost > w.funds) return 'Not enough funds';
   return null;
+}
+
+/** When big jobs can go in, for the upgrades panel. */
+export function bigJobHint(r: Room): string {
+  if (business.isRun(r)) return 'Big jobs need the business closed.';
+  if (isHotelRoom(r.kind)) return 'Big jobs need the room free of guests.';
+  if (isFunctionRoom(r.kind)) return 'Big jobs wait for a day with no event.';
+  if (isTenantRoom(r.kind) || (isVenue(r.kind) && !isOperated(r.kind))) return 'Big jobs need the unit empty.';
+  return 'Big jobs go in any time here: the crew works around it.';
 }
 
 export function install(w: World, r: Room, id: string): string | null {
@@ -214,6 +220,7 @@ export function install(w: World, r: Room, id: string): string | null {
   w.charge(u.cost, 'Renovation');
   (r.upgrades ??= []).push(u.id);
   r.upgradeCost = (r.upgradeCost ?? 0) + u.cost;
+  w.afterUpgrade(u);
   w.stateVersion++;
   w.emit('changed');
   return null;

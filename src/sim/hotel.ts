@@ -25,6 +25,7 @@ import * as incidents from './incidents';
 import * as functions from './functions';
 import { noiseAround, type SatResult, type SatPart } from './economy';
 import * as seasons from './seasons';
+import * as upg from './upgrades';
 
 const T = BALANCE.TILE_M;
 
@@ -54,7 +55,7 @@ export function roomOf(w: World, p: Person): Room | undefined {
 
 /** Tonight's price at the room's rate level. */
 export function nightlyRate(r: Room): number {
-  return Math.round(ROOMS[r.kind].rent * HOTEL.RATES[r.tier].price);
+  return Math.round(ROOMS[r.kind].rent * HOTEL.RATES[r.tier].price * upg.mul(r, 'price'));
 }
 
 /** Left a mess by the last guests and not made up yet. */
@@ -121,6 +122,8 @@ export function appeal(w: World, r: Room): SatResult {
   const lobby = cleaning.lobbyPenalty(w);
   if (lobby) parts.push({ label: 'Grubby lobby', value: -lobby });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower prestige`, value: (w.stars - 1) * 2 });
+  const up = upg.bonus(r, 'sat');
+  if (up) parts.push({ label: 'Upgrades', value: up });
   parts.push(...incidents.satParts(w, r));
   parts.push(...utilities.satParts(w, r));
   parts.push(...waste.satParts(w, r));
@@ -161,8 +164,10 @@ function pickNights(w: World): number {
 
 /** Book the room for tonight: its guests are on their way. */
 export function book(w: World, r: Room, nights = pickNights(w)): Person[] {
-  const cap = ROOMS[r.kind].capacity;
-  const [lo, hi] = HOTEL.PARTY[r.kind] ?? [1, cap];
+  // a sofa bed (a `cap` upgrade) makes room for bigger parties
+  const cap = upg.capacity(r);
+  const [lo, hi0] = HOTEL.PARTY[r.kind] ?? [1, ROOMS[r.kind].capacity];
+  const hi = Math.max(lo, Math.round(hi0 * upg.mul(r, 'cap')));
   const n = Math.max(1, Math.min(cap, w.rng.int(lo, hi)));
   const today = dayOf(w.t);
   const arrive = Math.min(HOTEL.ARRIVE_BY, Math.max(HOTEL.CHECK_IN_FROM, hourOf(w.t) + w.rng.range(HOTEL.ARRIVE_AFTER[0], HOTEL.ARRIVE_AFTER[1])));
@@ -268,7 +273,7 @@ export function update(w: World) {
       const r = roomOf(w, p);
       if (!r) { people.goExit(w, p, 'leave'); continue; }
       if (r.checkedIn) { people.goTo(w, p, r, 'home'); continue; }
-      d.serving.push({ pid: q.pid, since: q.since, until: w.t + HOTEL.CHECK_IN_MIN * MIN * w.rng.range(0.7, 1.3) });
+      d.serving.push({ pid: q.pid, since: q.since, until: w.t + (HOTEL.CHECK_IN_MIN * MIN * w.rng.range(0.7, 1.3)) / upg.mul(desk, 'speed') });
     }
     if (!d.queue.length && !d.serving.length) w.deskLines.delete(id);
   }

@@ -20,6 +20,7 @@ import type { BizDay, Room, Staff } from './types';
 import type { World } from './world';
 import * as people from './people';
 import * as units from './units';
+import * as upg from './upgrades';
 import * as incidents from './incidents';
 import * as seasons from './seasons';
 import { CARGO } from '../data/cargo';
@@ -228,7 +229,7 @@ export function serveCustomer(w: World, r: Room, spend = 1): boolean {
   r.serveTokens! -= 1;
   d.served++;
   let spent = 0;
-  const stockMul = w.cargoHub ? 1 - CARGO.STOCK_DISCOUNT : 1; // deliveries come up the cargo tubes
+  const stockMul = w.cargoHub ? 1 - cargoDiscount(w) : 1; // deliveries come up the cargo tubes
   for (const it of def.menu) {
     const price = priceOf(w, r, it);
     if (w.rng.chance(it.pop * demandAt(price / fairPrice(w, r, it)) * spend)) {
@@ -428,8 +429,17 @@ export function runSat(w: World, r: Room): { total: number; parts: RentPart[] } 
   const sk = avgSkill(w, r);
   if (Math.abs(sk - 3) > 0.05) parts.push({ label: `Staff skill ${sk.toFixed(1)}`, value: Math.round((sk - 3) * 6) });
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower`, value: (w.stars - 1) * 2 });
+  const up = upg.bonus(r, 'sat');
+  if (up) parts.push({ label: 'Upgrades', value: up });
   const total = Math.max(0, Math.min(100, parts.reduce((t, p) => t + p.value, 0)));
   return { total, parts };
+}
+
+/** How much cheaper stock is with a Cargo Hub: its `output` upgrades make the saving bigger (at most half). */
+export function cargoDiscount(w: World): number {
+  let best = 1;
+  for (const r of w.rooms.values()) if (r.kind === 'cargoHub') best = Math.max(best, upg.mul(r, 'output'));
+  return Math.min(0.5, CARGO.STOCK_DISCOUNT * best);
 }
 
 const money = (v: number) => `$${v % 1 ? v.toFixed(2) : v.toFixed(0)}`;
@@ -449,7 +459,8 @@ export function venueFairRent(w: World, r: Room, customers?: number): { total: n
   }
   const sub = parts.reduce((t, p) => t + p.value, 0);
   if (w.stars > 1) parts.push({ label: `★${w.stars} tower`, value: sub * PRICING.RENT_PRESTIGE_PER_STAR * (w.stars - 1) });
-  for (const u of units.installed(r)) if (u.rent) parts.push({ label: u.name, value: sub * u.rent });
+  // a leased place's tenant pays for an upgrade that lets it charge more (`price`) as rent
+  for (const u of units.installed(r)) { const share = u.rent ?? u.price; if (share) parts.push({ label: u.name, value: sub * share }); }
   // the tenant's vendor level (a luxury flagship pays far more) and any Brass Spoons
   if (r.status !== 'vacant') parts.push(...brands.rentParts(r, sub));
   return { total: parts.reduce((t, p) => t + p.value, 0), parts };

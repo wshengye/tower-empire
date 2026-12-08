@@ -19,6 +19,18 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 37,
+    date: '8 Dec 2026',
+    title: 'Every kind of room has its own upgrades',
+    items: [
+      'Every kind of room now has 2–3 upgrades of its own, over 200 in all. A Café gets an espresso machine, a Car Park gets car stackers, a Substation a bigger transformer, the Rooftop Pool gets heating, a Sky Link a moving walkway. Tap a room and open Upgrades: its own come first, then the general ones.',
+      'Hotel rooms, function rooms, plant rooms, staff rooms, transit, parks and the links between towers can be upgraded for the first time. Rooms the tower runs itself take big jobs any time.',
+      'Upgrades do new things. They improve food quality (the Brass Spoon inspector notices) and hold more people. They pull in more visitors, supply more power, water or data, and keep more lift cars going in a power cut. They make a park count as nearer, win back custom on bad-weather days outdoors, help cleaners and crews work faster, and cut trouble.',
+      'You can see many of them in the room: potted plants, warm pendant lights, wall screens, framed art, neon, equipment racks, canopies and fountains.',
+      'A few top-end upgrades open at ★3 or ★4.',
+    ],
+  },
+  {
     id: 36,
     date: '8 Dec 2026',
     title: 'Towers joined at ground level, the Underground Concourse, double-deck lifts',

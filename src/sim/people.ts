@@ -37,6 +37,7 @@ import * as brands from './brands';
 import * as guide from './guide';
 import * as kids from './kids';
 import { KIDS } from '../data/kids';
+import * as upg from './upgrades';
 
 const T = BALANCE.TILE_M;
 /** Business kinds by amenity (who sells coffee, food, groceries …), and the ones visitors come for. */
@@ -87,7 +88,7 @@ function hereSources(w: World, p: Person): Source[] {
 
 function freeCarPark(w: World): Room | undefined {
   for (const r of w.rooms.values()) {
-    if (r.kind === 'carPark' && !r.noAccess && (r.parked ?? 0) < ROOMS.carPark.capacity) return r;
+    if (r.kind === 'carPark' && !r.noAccess && (r.parked ?? 0) < upg.capacity(r)) return r;
   }
   return undefined;
 }
@@ -420,7 +421,7 @@ function arrive(w: World, p: Person) {
   if (a.purpose === 'checkOut') { hotel.atDeskOut(w, p, r); return; }
   if (a.purpose === 'toVenue') {
     const def = ROOMS[r.kind];
-    if (venueOpen(w, r, hourOf(w.t)) && (r.inside ?? 0) < def.capacity && business.serveCustomer(w, r, triptime.spendShare(score))) {
+    if (venueOpen(w, r, hourOf(w.t)) && (r.inside ?? 0) < upg.capacity(r) && business.serveCustomer(w, r, triptime.spendShare(score))) {
       enterRoom(w, p, r);
       r.customersToday++;
       triptime.rememberCustomer(r, score);
@@ -432,7 +433,7 @@ function arrive(w: World, p: Person) {
       w.events.push(p.stayUntil, { pid: p.id, act: 'venueDone' });
     } else {
       // turned away (full or closed): move on from the doorway
-      if (p.critic) reviews.onTurnedAway(w, r, !venueOpen(w, r, hourOf(w.t)) ? 'closed' : (r.inside ?? 0) >= def.capacity ? 'full' : 'busy');
+      if (p.critic) reviews.onTurnedAway(w, r, !venueOpen(w, r, hourOf(w.t)) ? 'closed' : (r.inside ?? 0) >= upg.capacity(r) ? 'full' : 'busy');
       p.stress = Math.min(100, p.stress + 12);
       p.where = 'outside';
       p.roomId = undefined;
@@ -616,12 +617,11 @@ function chooseVenue(w: World, tree: RouteTree, kinds: RoomKind[], maxCost: numb
   const cands: { room: Room; weight: number; cost: number }[] = [];
   for (const r of w.rooms.values()) {
     if (!kinds.includes(r.kind) || r.id === exclude || !venueOpen(w, r, h)) continue;
-    const def = ROOMS[r.kind];
-    const free = def.capacity - (r.inside ?? 0);
+    const free = upg.capacity(r) - (r.inside ?? 0);
     if (free <= 0) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c > maxCost) continue;
-    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r) * seasons.venueMul(w, r.kind) * guide.pull(w, r);
+    const weight = (1 / (1 + c / 25)) * (free + 1) * (0.4 + r.sat / 100) * business.footfallFactor(w, r) * cleaning.footfallFactor(r) * (1 + units.bonus(r, 'footfall')) * incidents.customerFactor(w, r) * seasons.venueMul(w, r.kind, upg.bonus(r, 'weather')) * guide.pull(w, r);
     cands.push({ room: r, weight, cost: c });
     total += weight;
   }
@@ -787,7 +787,7 @@ function goSchool(w: World, p: Person): boolean {
   const tree = graphOf(w, p).search(w, hereSources(w, p));
   let best: Room | undefined, bc = Infinity;
   for (const r of open) {
-    if ((r.inside ?? 0) + (bound.get(r.id) ?? 0) >= ROOMS[r.kind].capacity) continue;
+    if ((r.inside ?? 0) + (bound.get(r.id) ?? 0) >= upg.capacity(r)) continue;
     const c = tree.costTo(r.level, roomPoint(r, 0)).cost;
     if (c <= KIDS.SCHOOL_MAX_COST && c < bc) { bc = c; best = r; }
   }
@@ -973,17 +973,19 @@ function visitorTimeFactor(h: number): number {
 
 let drawCache = { minute: -1, draw: 0, access: 1 };
 
-/** How strongly a venue pulls visitors in (a Sky Bar pulls harder the higher it is; a posh tenant or Brass Spoons pull harder still). */
+/** How strongly a venue pulls visitors in (a Sky Bar pulls harder the higher it is; a posh tenant, Brass Spoons or `draw` upgrades pull harder still). */
 export function drawOf(r: Room): number {
   const d = ROOMS[r.kind];
-  return d.draw * (d.drawPerFloor ? Math.min(3, 1 + d.drawPerFloor * Math.max(0, r.level)) : 1) * brands.drawMul(r);
+  return d.draw * (d.drawPerFloor ? Math.min(3, 1 + d.drawPerFloor * Math.max(0, r.level)) : 1) * brands.drawMul(r) * upg.mul(r, 'draw');
 }
 
 export function spawnVisitors(w: World, dt: number) {
   const minute = Math.floor(w.t / MIN);
   if (minute !== drawCache.minute) {
     const h = hourOf(w.t);
-    let draw = 0, metro = false, car = false, pads = 0;
+    // the best Metro Station and Car Park count (their `draw` upgrades too), and up to DRONES.ACCESS_PORTS air-taxi pads
+    let draw = 0, metro = 0, car = 0;
+    const pads: number[] = [];
     const seen = new Map<RoomKind, number>();
     for (const r of w.rooms.values()) {
       if (r.noAccess) continue;
@@ -991,18 +993,18 @@ export function spawnVisitors(w: World, dt: number) {
         // the third Burger Joint brings fewer new visitors than the first (data/brands.ts VARIETY)
         const nth = (seen.get(r.kind) ?? 0) + 1;
         seen.set(r.kind, nth);
-        draw += drawOf(r) * seasons.outdoorMul(w, r.kind) * brands.duplicateMul(nth);
+        draw += drawOf(r) * seasons.outdoorMul(w, r.kind, undefined, upg.bonus(r, 'weather')) * brands.duplicateMul(nth);
       }
-      if (r.kind === 'metro') metro = true;
-      if (r.kind === 'carPark') car = true;
-      if (r.kind === 'dronePort') pads++;
+      if (r.kind === 'metro') metro = Math.max(metro, upg.mul(r, 'draw'));
+      if (r.kind === 'carPark') car = Math.max(car, upg.mul(r, 'draw'));
+      if (r.kind === 'dronePort') pads.push(upg.mul(r, 'draw'));
     }
     // a Metro Station or Car Park across an Underground Concourse brings some of its crowd too (data/site.ts)
     const metroAcross = !metro && siteplan.sharedVia(w, 'metro');
     const carAcross = !car ? siteplan.sharedVia(w, 'carPark') : null;
-    const access = 1 + (metro ? 0.7 : metroAcross ? 0.7 * SITE.SHARED_ACCESS : 0)
-      + (car ? parking.accessBonus(w) : carAcross ? parking.accessBonus(carAcross.tower) * SITE.SHARED_ACCESS : 0)
-      + Math.min(pads, DRONES.ACCESS_PORTS) * DRONES.ACCESS;
+    const access = 1 + (metro ? 0.7 * metro : metroAcross ? 0.7 * SITE.SHARED_ACCESS : 0)
+      + (car ? parking.accessBonus(w) * car : carAcross ? parking.accessBonus(carAcross.tower) * SITE.SHARED_ACCESS : 0)
+      + pads.sort((a, b) => b - a).slice(0, DRONES.ACCESS_PORTS).reduce((t, v) => t + v, 0) * DRONES.ACCESS;
     drawCache = { minute, draw, access };
   }
   if (drawCache.draw <= 0) return;
@@ -1151,7 +1153,7 @@ function trainArrived(w: World, stationId: number) {
     const t = isCrew(p) ? (crewTree ??= w.staffGraph.search(w, src)) : tree;
     const pending = p.pending ?? '';
     p.pending = undefined;
-    w.income('Metro tickets', ROOMS.metro.spend ?? 0);
+    w.income('Metro tickets', (ROOMS.metro.spend ?? 0) * upg.mul(room, 'price'));
     const spawnX = (room.x + 0.1 * room.w + 0.8 * room.w * hash(pid)) * T;
     if (pending === 'metroVisit') {
       const v = chooseVenue(w, tree, VISITOR_VENUES(), 160 * lobby.visitorReach(w));
@@ -1170,7 +1172,8 @@ function trainDeparts(w: World, stationId: number) {
     const p = w.persons.get(pid);
     const a = p?.ag;
     if (p && a && a.phase === 'platform' && a.dest.kind === 'exit' && a.dest.roomId === stationId) {
-      w.income('Metro tickets', ROOMS.metro.spend ?? 0);
+      const st = w.rooms.get(stationId);
+      w.income('Metro tickets', (ROOMS.metro.spend ?? 0) * (st ? upg.mul(st, 'price') : 1));
       finishExit(w, p);
     }
   }
@@ -1240,14 +1243,14 @@ const groundedCheck = new WeakMap<World, number>();
 
 function taxiLanded(w: World, r: Room) {
   const s = w.pads.get(r.id)!;
-  const batch = s.queue.splice(0, DRONES.SEATS);
+  const batch = s.queue.splice(0, Math.round(DRONES.SEATS * upg.mul(r, 'cap')));
   if (!batch.length) return;
   const tree = w.graph.search(w, [{ level: r.level, x: roomPoint(r, 1), cost: 0 }]);
   for (const pid of batch) {
     const p = w.persons.get(pid);
     if (!p) continue;
     p.pending = undefined;
-    w.income('Air taxis', DRONES.FARE);
+    w.income('Air taxis', DRONES.FARE * upg.mul(r, 'price'));
     const spawnX = (r.x + 0.15 * r.w + 0.7 * r.w * hash(pid)) * T;
     const v = chooseVenue(w, tree, VISITOR_VENUES(), 160 * lobby.visitorReach(w));
     if (!v || !startTrip(w, p, tree, v.room.level, roomPoint(v.room, p.id), { kind: 'room', roomId: v.room.id }, 'toVenue', spawnX)) w.persons.delete(pid);
@@ -1255,13 +1258,13 @@ function taxiLanded(w: World, r: Room) {
 }
 
 function taxiLeaves(w: World, r: Room) {
-  let seats = DRONES.SEATS;
+  let seats = Math.round(DRONES.SEATS * upg.mul(r, 'cap'));
   for (const pid of [...w.active]) {
     if (seats <= 0) break;
     const p = w.persons.get(pid);
     const a = p?.ag;
     if (p && a && a.phase === 'platform' && a.dest.kind === 'exit' && a.dest.via === 'drone' && a.dest.roomId === r.id) {
-      w.income('Air taxis', DRONES.FARE);
+      w.income('Air taxis', DRONES.FARE * upg.mul(r, 'price'));
       finishExit(w, p);
       seats--;
     }

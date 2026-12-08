@@ -12,12 +12,17 @@ import type { Person, Room } from './types';
 import { levelName, type World } from './world';
 import * as people from './people';
 import * as progress from './progress';
+import * as upg from './upgrades';
 
 /** Security HQs that people can get to. */
 export const hqs = (w: World) => [...w.rooms.values()].filter((r) => r.kind === 'securityHq' && !r.noAccess);
 export const hasHq = (w: World) => hqs(w).length > 0;
-/** Bar trouble and thefts come this much as often: an HQ cuts them, and from ★4 there's more crime about. */
-export const crimeMul = (w: World) => (hasHq(w) ? SECURITY.CRIME_MUL : 1) * progress.crimeWave(w);
+/** Bar trouble and thefts come this much as often: an HQ cuts them (its `safety` upgrades cut them more, at most 60% more), and from ★4 there's more crime about. */
+export const crimeMul = (w: World) => {
+  const list = hqs(w);
+  const safety = Math.min(0.6, Math.max(0, ...list.map((r) => upg.bonus(r, 'safety'))));
+  return (list.length ? SECURITY.CRIME_MUL * (1 - safety) : 1) * progress.crimeWave(w);
+};
 
 const isPublic = (r: Room) => !r.noAccess && (isHall(r.kind) || isVenue(r.kind) || r.kind === 'carPark' || r.kind === 'metro' || r.kind === 'frontDesk');
 

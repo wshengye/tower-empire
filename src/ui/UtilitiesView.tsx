@@ -51,7 +51,7 @@ export function GeneratorSection({ w, r }: { w: World; r: Room }) {
     <section>
       <h4>Backup power</h4>
       <ul class="breakdown">
-        <li><span>Keeps going in a power cut</span><b>{g.lifts} lift{g.lifts === 1 ? '' : 's'} ({g.cars} of {UTILITIES.GENERATOR.CARS} cars)</b></li>
+        <li><span>Keeps going in a power cut</span><b>{g.lifts} lift{g.lifts === 1 ? '' : 's'} ({g.cars} of {utilities.generatorCars(r)} cars)</b></li>
         <li><span>Reaches</span><b>{levelName(lo)} – {levelName(g.hi)}</b></li>
         <li><span>Power-cut risk</span><b>{utilities.cutRisk(w).why}</b></li>
       </ul>

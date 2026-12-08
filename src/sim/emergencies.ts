@@ -25,6 +25,7 @@ import { SECURITY } from '../data/security';
 import { XP } from '../data/levels';
 import * as progress from './progress';
 import * as seasons from './seasons';
+import * as upg from './upgrades';
 
 const T = BALANCE.TILE_M;
 /** Effects that last as long as the emergency does (taken off when it ends). */
@@ -324,6 +325,9 @@ function dispatch(w: World, c: Crisis, crew: Crew, work: [number, number]): stri
     c.base = base.id; c.spawnT = w.t; c.dueT = w.t + OWN_TEAM_DUE_MIN * MIN;
     // a Security HQ's team is bigger, out on patrol already, and quicker about it
     if (base.kind === 'securityHq') { c.workM = Math.max(1, Math.round(c.workM * SECURITY.HQ_WORK_MUL)); c.dueT = w.t + SECURITY.HQ_DUE_MIN * MIN; }
+    // a better-equipped base (CCTV, defibrillators, a parts store …) gets the job done sooner
+    const quick = upg.mul(base, 'speed');
+    if (quick > 1) c.workM = Math.max(1, Math.round(c.workM / quick));
     spawnCrew(w, c);
     return `${cap(cd.name)} ${is(crew)} on the way from the ${ROOMS[base.kind].name} on ${levelName(base.level)}.`;
   }

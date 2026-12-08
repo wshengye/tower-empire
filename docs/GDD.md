@@ -309,4 +309,35 @@ Population counts residents plus office workers (plus hotel guests from Mileston
     - Calls, car calls and assignments are by halt. Riders board from either floor and get off at their own; capacity doubles.
     - Drawn as two cabins per car, with riders on their deck. The inspector has a Decks switch.
     - The Depth section explains that a shaft fits 3 cars one behind another, so more cars widen the bank, and suggests double-deck instead.
-- **Next:** release 2, unique upgrades for every room kind.
+- **Release 2: every kind of room has its own upgrades (8 Dec 2026).** Data in data/upgrades.ts (SHARED, plus BY_KIND with ids `kind.name`); sums in sim/upgrades.ts (installed, bonus, capacity, mul); install rules in sim/units.ts; what they look like in render/upgradefx.ts; tests in sim/upgrades.test.ts.
+  - The numbers: 92 kinds have 2–3 upgrades of their own (lobbies, sky lobbies and Sky Bridges have none): 196 own, 207 counting the 11 shared ones, which stay. Free parks the tower runs no longer get tills and décor. A few open at a star rank (`star`).
+  - Big jobs:
+    - homes, offices and leased shops need to be empty;
+    - a business you run must be closed;
+    - a hotel room must have no guests;
+    - a function room must have no event that day;
+    - any other room the tower runs (plant, staff, transit, links, parks) takes them any time.
+  - Effects (shares unless noted). Each one is wired where the number is worked out:
+    - rent: as before (a leased shop's tenant also pays a `price` upgrade as rent);
+    - sat: tenants, as before; now also customers of a business you run (runSat), hotel guests (hotel.appeal) and event organisers (functions.appeal);
+    - speed: as before for run businesses; now also cleaners and housekeepers based in that Janitor's Room or Linen Room (cleaning rate), maintenance crews (lift service time), crews sent from a staff room to an emergency (work time), and Front Desk check-in;
+    - price: run-business prices, a hotel room's nightly rate, a function room's fee, Metro tickets, air-taxi fares;
+    - quality: points of food quality (an upgrade with no `quality` that improves prices or happiness still adds GUIDE.UPGRADE);
+    - draw: drawOf(room); a Metro Station, Car Park or Drone Port's visitor access;
+    - cap: capacity(room), used everywhere a room's capacity was read (venue doors, choosing a venue, school seats, car park bays, hotel parties, function guests, critics); hotel parties and function crowds also grow by the share; air-taxi seats;
+    - output: plant supply, Backup Generator cars, Bin Store bags, Cargo Hub stock saving (at most 50%);
+    - reach: amenity route time ÷ (1 + reach) for that room; link crossing time ÷ (1 + reach);
+    - weather: an outdoor room wins back that share of a poor day's or season's loss (seasons.outdoorMul `cover`);
+    - safety: a Security HQ cuts trouble and thefts that much more (at most 60%);
+    - upkeep below 0 saves money.
+  - Looks, drawn as instanced props over the room model:
+    - plants by the front corners;
+    - warm pendant lights;
+    - a screen or framed art on the back wall;
+    - a neon strip;
+    - an equipment rack;
+    - a fabric canopy on poles;
+    - a fountain.
+    They're hidden at far zoom.
+  - UI: the Upgrades section lists "Only for a [kind]" first, then "General". Effects are worded for the room (nightly rate, event fees, cleaners based here, bays, supply, crossing quicker …). The note under the list says when big jobs can go in.
+- **Next:** release 3, structure & ageing.

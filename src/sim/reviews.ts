@@ -28,6 +28,7 @@ import { PETS } from '../data/pets';
 import { GUIDE } from '../data/guide';
 import * as brands from './brands';
 import * as guide from './guide';
+import * as upg from './upgrades';
 
 const clamp = (v: number, a = 0, b = 100) => Math.max(a, Math.min(b, v));
 const rand = (w: World, [a, b]: [number, number]) => w.rng.range(a, b);
@@ -271,7 +272,7 @@ export function onVenueIn(w: World, r: Room) {
   c.visited.push(r.id);
   c.top = Math.max(c.top ?? 0, r.level);
   const v = { place: at(r), height: `${r.level * BALANCE.FLOOR_M} m` };
-  const cap = ROOMS[r.kind].capacity || 1;
+  const cap = upg.capacity(r) || 1;
   const full = (r.inside ?? 0) / cap;
   if (r.level >= REVIEWS.VIEW_LEVEL) note(w, 'vibe', 96, '🌆 What a view', say(w, 'view', v), spot(r));
   if (units.installed(r).some((u) => u.id === 'decor')) note(w, 'vibe', 90, '🪴 Lovely décor', say(w, 'decor', v), spot(r));

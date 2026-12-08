@@ -22,6 +22,7 @@ import { TRANSPORT } from '../data/transport';
 import { DAY } from './time';
 import type { Room } from './types';
 import { levelName, type World } from './world';
+import * as upg from './upgrades';
 
 /** One network's picture, per floor. */
 export interface NetState {
@@ -85,7 +86,7 @@ export function refresh(w: World) {
     const net = nets[n];
     const mine = plants.filter((x) => x.p.network === n).map((x) => {
       const [lo, hi] = reach(x.p, x.r.level);
-      return { id: x.r.id, lo, hi, left: x.p.supply };
+      return { id: x.r.id, lo, hi, left: x.p.supply * upg.mul(x.r, 'output') };
     });
     net.totals.capacity = mine.reduce((t, m) => t + m.left, 0);
     // floors the city can't reach come first (they've no other supply), then the rest, each from the bottom up
@@ -117,7 +118,7 @@ export function refresh(w: World) {
   }
   // generators: each lift whose whole shaft one reaches, while it has cars to spare (oldest lift first)
   const G = UTILITIES.GENERATOR;
-  const gens = [...w.rooms.values()].filter((r) => r.kind === 'generator').map((r) => ({ id: r.id, lo: r.level - G.DOWN, hi: r.level + G.UP, left: G.CARS }));
+  const gens = [...w.rooms.values()].filter((r) => r.kind === 'generator').map((r) => ({ id: r.id, lo: r.level - G.DOWN, hi: r.level + G.UP, left: generatorCars(r) }));
   const backup = new Map<number, number>();
   const lifts = [...w.transports.values()].filter((t) => TRANSPORT[t.kind].isLift).sort((a, b) => a.id - b.id);
   for (const tr of lifts) {
@@ -199,7 +200,7 @@ export function cutRisk(w: World): { mul: number; why: string } {
     mul = R.SELF;
     why = 'Lower: every floor is on your own supply';
   }
-  const flat = [...w.rooms.values()].some((r) => r.kind === 'substation' && (w.util.nets.power.load.get(r.id) ?? 0) >= PLANTS.substation!.supply * R.FLAT_OUT_LOAD);
+  const flat = [...w.rooms.values()].some((r) => r.kind === 'substation' && (w.util.nets.power.load.get(r.id) ?? 0) >= PLANTS.substation!.supply * upg.mul(r, 'output') * R.FLAT_OUT_LOAD);
   if (flat) {
     mul *= R.FLAT_OUT;
     why = mul > 1 ? (p.short > 0.01 ? `${why}, and a Substation running flat out` : 'Higher: a Substation is running flat out') : `${why}, though a Substation is running flat out`;
@@ -207,6 +208,9 @@ export function cutRisk(w: World): { mul: number; why: string } {
   if (inGrace(w) && mul > 1) return { mul: 1, why: 'Normal (for now: your tower is still in its grace period)' };
   return { mul, why };
 }
+
+/** Lift cars a Backup Generator keeps going in a power cut (more with a bigger tank or a second engine). */
+export const generatorCars = (r: Room) => Math.round(UTILITIES.GENERATOR.CARS * upg.mul(r, 'output'));
 
 /** Lifts in the tower, and how many a Backup Generator keeps going in a power cut. */
 export function liftsBacked(w: World): { backed: number; lifts: number } {
@@ -244,5 +248,5 @@ export function plantInfo(w: World, r: Room): { network: Network; supply: number
   const p = plantOf(r.kind);
   if (!p) return null;
   const [lo, hi] = reach(p, r.level);
-  return { network: p.network, supply: p.supply, used: w.util.nets[p.network].load.get(r.id) ?? 0, lo, hi };
+  return { network: p.network, supply: p.supply * upg.mul(r, 'output'), used: w.util.nets[p.network].load.get(r.id) ?? 0, lo, hi };
 }
