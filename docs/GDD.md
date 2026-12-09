@@ -462,4 +462,10 @@ Population counts residents plus office workers (plus hotel guests from Mileston
   - The trophy cabinet: in the first tower's ground lobby, near the right-hand end and clear of the media wall, against the back wall. A cup stands on its shelves for each trophy, up to 9.
   - Reputation for every tower on the site: a win +1, a title +3, the Cup +4, promotion +2, relegation −2.
   - The Daily Skyline's racing column (Press panel, under the Metro Ledger's): the latest 3 reports (wins with the margin and tactic, the Cup, titles, promotion, the drop). The last 8 are kept.
-- **Racing round finished.** Next: ask the user what's next.
+- **Racing round finished.**
+- **Fix: people spread themselves across the lifts (9 Dec 2026).** The user found that a crowd stuck to the lift it first picked, even with another one free, because people planned their whole trip once, when they set off. Numbers in data/balance.ts (RETHINK_FIRST_S 0.6, RETHINK_S 2, SWITCH_MIN_S 1.5, SWITCH_SHARE 0.25, SWITCH_MAX 2, RETHINK_PER_STEP 40); logic in sim/people.ts (rethink), sim/lifts.ts (LiftBank.waitFor) and sim/routing.ts (search's `stay`); tests in sim/liftChoice.test.ts.
+  - Someone queuing for a lift looks again shortly after joining the queue, then every couple of sim seconds, spread out so a crowd doesn't move at once, and with at most 40 looks in one sim step.
+  - Their own wait: the car on its way if they'll fit in it, otherwise half a gap between cars plus a round trip for every carful ahead of them.
+  - They re-plan the trip from where they stand, using that wait for this lift and the usual estimates for the others and the stairs. If another way beats staying by at least 1.5 s and 25% of their wait, they walk over.
+  - At most 2 switches a trip, and none once their car is under 1.5 s away. Time already waited still counts in the trip's wait.
+  - Measured on a crowded 14-floor office morning with three lifts: the average wait per trip fell from 17.5 to 15.9 s, and the lifts' waits evened out (31/28/26 s against 31/32/35). The gain is far bigger when one lift is packed and another is free.

@@ -19,6 +19,16 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 47,
+    date: '9 Dec 2026',
+    title: 'Fixed: crowds now spread across your lifts',
+    items: [
+      'People waiting for a lift now keep an eye on the others. If another lift (or the stairs) would get them there clearly sooner, they walk over instead of waiting in the one long queue.',
+      'They go by their own place in the queue, so nobody leaves a lift that\'s about to arrive, and nobody switches back and forth.',
+      'Busy towers with more than one lift should see shorter, more even waits.',
+    ],
+  },
+  {
     id: 46,
     date: '9 Dec 2026',
     title: 'Racing pays off for your towers',

@@ -381,6 +381,7 @@ function advance(w: World, p: Person) {
       a.phase = 'wait';
       a.bank = leg.tr;
       a.waitSince = w.t;
+      a.rethinkT = w.t + BALANCE.RETHINK_FIRST_S * (0.75 + 0.5 * ((p.id * 0.618) % 1)); // spread out, so a crowd doesn't all move at once
       b.enqueue(p.id, leg.from, leg.to > leg.from ? 1 : -1);
       break;
     }
@@ -492,6 +493,48 @@ export function evacuate(w: World, r: Room) {
     if (p.critic) reviews.onTurnedAway(w, r, 'closed');
     afterVenue(w, p, [{ level: r.level, x: roomPoint(r, p.id), cost: 0 }], r.id);
   }
+}
+
+/**
+ * Someone queuing for a lift looks for a quicker way: another lift, or the stairs. They weigh their own
+ * place in this queue (and the car on its way) against the usual estimate for the others, and only walk
+ * over for a clear gain (BALANCE.SWITCH_*). True if they switched.
+ */
+function rethink(w: World, p: Person): boolean {
+  const a = p.ag!, leg = a.legs[a.li];
+  const b = a.bank !== undefined ? w.banks.get(a.bank) : undefined;
+  if (!b || !leg || leg.t !== 'lift' || (a.switches ?? 0) >= BALANCE.SWITCH_MAX) return false;
+  const dir: 1 | -1 = leg.to > leg.from ? 1 : -1;
+  const mine = b.waitFor(p.id, leg.from, dir);
+  if (mine < BALANCE.SWITCH_MIN_S) return false; // the car's nearly here
+  const target = destTarget(w, p);
+  if (!target) return false;
+  const margin = Math.max(BALANCE.SWITCH_MIN_S, mine * BALANCE.SWITCH_SHARE);
+  const tree = graphOf(w, p).search(w, [{ level: a.level, x: a.x, cost: 0 }], { tr: b.tr.id, level: leg.from, wait: Math.max(0, mine - margin) });
+  const res = tree.pathTo(target.level, target.x);
+  if (!res) return false;
+  const first = res.legs.find((l) => l.t !== 'walk');
+  if (first && first.t === 'lift' && first.tr === b.tr.id && first.from === leg.from) return false; // staying is still best
+  // walk over: what they've waited so far still counts towards the trip
+  const so = w.t - a.waitSince;
+  a.waited += so;
+  w.ledger.waitSum += so;
+  b.removeWaiting(p.id);
+  a.bank = undefined;
+  a.phase = 'walk';
+  a.switches = (a.switches ?? 0) + 1;
+  a.legs = res.legs;
+  a.li = -1;
+  advance(w, p);
+  return true;
+}
+
+/** The point a person's trip is heading for (their room, or the exit room they picked), or null. */
+function destTarget(w: World, p: Person): { level: number; x: number } | null {
+  const a = p.ag!;
+  const id = a.dest.kind === 'room' ? a.dest.roomId : a.dest.roomId;
+  const r = id !== undefined ? w.rooms.get(id) : undefined;
+  return r ? { level: r.level, x: roomPoint(r, p.id) } : null;
 }
 
 /** Recompute a moving person's route from where they are now. */
@@ -1281,6 +1324,7 @@ function taxiLeaves(w: World, r: Room) {
 export function updateAgents(w: World, dt: number) {
   const step = BALANCE.WALK_SPEED * dt;
   const walkways = lobby.has(w, 'walkways');
+  let looks = BALANCE.RETHINK_PER_STEP;
   for (const pid of w.active) {
     const p = w.persons.get(pid);
     const a = p?.ag;
@@ -1297,6 +1341,12 @@ export function updateAgents(w: World, dt: number) {
       }
       case 'wait':
         if (w.t - a.waitSince > BALANCE.PATIENCE_S) p.stress = Math.min(100, p.stress + BALANCE.STRESS_PER_WAIT_S * dt);
+        // every so often, look for a quicker way: another lift that's free, or the stairs
+        if (w.t >= (a.rethinkT ?? 0) && looks > 0) {
+          looks--;
+          a.rethinkT = w.t + BALANCE.RETHINK_S * (0.8 + 0.4 * ((p.id * 0.618 + w.t) % 1));
+          rethink(w, p);
+        }
         break;
       case 'stairs':
         a.sT = (a.sT ?? 0) + dt;

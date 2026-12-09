@@ -239,6 +239,9 @@ export interface Agent {
   waited: number;
   bank?: number;
   car?: number;
+  /** Waiting for a lift: when they next look for a quicker way (BALANCE.RETHINK_S), and how often they've switched this trip. */
+  rethinkT?: number;
+  switches?: number;
   /** Stair/escalator animation. */
   sFromX?: number;
   sToX?: number;

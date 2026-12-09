@@ -206,6 +206,27 @@ export class LiftBank {
     return 0.5 * base + 0.5 * Math.min(this.waitEMA, 120) + (q / (this.cap * cars)) * roundTrip;
   }
 
+  /**
+   * How long someone already in the queue here can expect to wait: the car on its way if they'll fit in
+   * it, otherwise half a gap between cars plus a round trip for every carful ahead of them.
+   */
+  waitFor(pid: number, level: number, dir: 1 | -1): number {
+    if (this.cars.length && this.cars.every(outOfUse)) return EMERGENCY.BROKEN_BANK_WAIT_S;
+    const q = (dir > 0 ? this.qUp : this.qDown).get(level) ?? [];
+    const ahead = Math.max(0, q.indexOf(pid));
+    const halt = this.haltOf(level);
+    const ci = this.assign.get(key(halt, dir));
+    const car = ci !== undefined && ci >= 0 ? this.cars[ci] : undefined;
+    const eta = car ? this.eta(car, halt, dir) : Infinity;
+    const room = car ? Math.max(0, this.cap - car.riders.length) : 0;
+    if (car && eta < Infinity && ahead < Math.max(1, room)) return eta;
+    const span = Math.max(1, this.tr.top - this.tr.bottom);
+    const cars = Math.max(1, this.cars.filter((c) => !outOfUse(c)).length);
+    const roundTrip = (2 * span) / (this.def.speed * this.power) + this.halts.length * 0.6 + 4;
+    const later = ((ahead - room) / (this.cap * cars)) * roundTrip;
+    return eta < Infinity ? eta + Math.max(0, later) : 0.5 * Math.max(2, roundTrip / (2 * cars)) + (ahead / (this.cap * cars)) * roundTrip;
+  }
+
   enqueue(pid: number, level: number, dir: 1 | -1) {
     const q = dir > 0 ? this.qUp : this.qDown;
     let a = q.get(level);
@@ -602,6 +623,9 @@ export class MaglevLoop extends LiftBank {
     c.pos = p.pos;
     c.dir = p.shaft === 0 ? 1 : p.shaft === 1 ? -1 : c.dir;
   }
+
+  /** Someone waiting for a passing cabin: the usual estimate (cabins take whoever's waiting as they pass). */
+  waitFor(_pid: number, level: number): number { return this.estWait(level); }
 
   /** Expected wait: about half the time between cabins, plus a cabin for every load of people already waiting. */
   estWait(level: number): number {

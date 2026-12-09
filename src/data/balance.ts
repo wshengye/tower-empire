@@ -52,6 +52,20 @@ export const BALANCE = {
   /** People start getting stressed after waiting this long for a lift. */
   PATIENCE_S: 20,
   /**
+   * People waiting for a lift look again: the first time RETHINK_FIRST_S sim seconds after they join the
+   * queue, then every RETHINK_S. They go by their own place in the queue (and the car on its way, if
+   * they'll fit in it). If another lift, or the stairs, would get them there at least SWITCH_MIN_S sooner,
+   * and at least SWITCH_SHARE of their wait sooner, they walk over. At most SWITCH_MAX times a trip, and
+   * not once their car is about to arrive (under SWITCH_MIN_S away). At most RETHINK_PER_STEP people look
+   * again in one sim step, so a big crowd doesn't slow the game down.
+   */
+  RETHINK_FIRST_S: 0.6,
+  RETHINK_S: 2,
+  SWITCH_MIN_S: 1.5,
+  SWITCH_SHARE: 0.25,
+  SWITCH_MAX: 2,
+  RETHINK_PER_STEP: 40,
+  /**
    * Once the tower has a Service Lift, staff treat each ride in a guest lift as this many sim seconds
    * slower, so they take the service lift unless it's a long way round.
    */

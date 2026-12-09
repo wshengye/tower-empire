@@ -96,7 +96,11 @@ export class RouteGraph {
     }
   }
 
-  search(w: World, sources: Source[]): RouteTree {
+  /**
+   * The cheapest trip from the sources to everywhere. `stay`: someone already queuing for a lift on a
+   * floor uses their own expected wait for it (sim/people.ts rethink), not the usual estimate.
+   */
+  search(w: World, sources: Source[], stay?: { tr: number; level: number; wait: number }): RouteTree {
     const n = this.nTr.length;
     const dist = new Float64Array(n).fill(Infinity);
     const prev = new Int32Array(n).fill(-1);
@@ -120,8 +124,9 @@ export class RouteGraph {
       for (const e of this.adj[u]) {
         let c = e.cost;
         if (e.kind === BOARD) {
-          const b = w.banks.get(this.nTr[e.to]);
-          c = (b ? b.estWait(this.nLevel[u]) : 1e6) + e.cost;
+          const tr = this.nTr[e.to], level = this.nLevel[u];
+          if (stay && stay.tr === tr && stay.level === level) c = stay.wait + e.cost;
+          else { const b = w.banks.get(tr); c = (b ? b.estWait(level) : 1e6) + e.cost; }
         }
         const nd = dist[u] + c;
         if (nd < dist[e.to]) {
