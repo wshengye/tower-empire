@@ -19,6 +19,15 @@ export interface Update {
 
 export const UPDATES: Update[] = [
   {
+    id: 48,
+    date: '18 Dec 2026',
+    title: 'Fixed: you can build the Stable Block',
+    items: [
+      'The Stable Block was missing from the Build menu, so racing couldn\'t start. It\'s now under Build → Leisure → Racing, from ★3.',
+      'Put it on the street beside your tower (it\'s 20 m wide and needs open sky), then open the Racing panel to buy your first horse.',
+    ],
+  },
+  {
     id: 47,
     date: '9 Dec 2026',
     title: 'Fixed: crowds now spread across your lifts',

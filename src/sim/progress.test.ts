@@ -23,6 +23,11 @@ function fresh(guided = false) {
 }
 
 describe('the level ladder', () => {
+  it('every kind of room is in the Build menu\'s list (ROOM_ORDER), once', () => {
+    for (const k of Object.keys(ROOMS) as (keyof typeof ROOMS)[]) expect(ROOM_ORDER.filter((x) => x === k).length, k).toBe(1);
+    expect(ROOM_ORDER.length).toBe(Object.keys(ROOMS).length);
+  });
+
   it('opens every room and transport exactly once, in tiers of five with rising XP', () => {
     const all = [...ROOM_ORDER, ...TRANSPORT_ORDER];
     const seen = LEVELS.flatMap((L) => L.unlocks);

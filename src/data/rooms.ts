@@ -816,7 +816,7 @@ export const ROOM_ORDER: RoomKind[] = [
   'laundromat', 'janitor', 'maintenance', 'security', 'securityHq', 'medicalBay', 'salon', 'gym', 'clinic', 'daycare', 'kidsClub', 'school', 'spa',
   'petRelief', 'vet', 'groomer',
   'arcade', 'karaoke', 'rooftopBar', 'cinema',
-  'pocketPark', 'terraceGarden', 'rooftopPool', 'openAirCinema', 'dogRun', 'playground',
+  'pocketPark', 'terraceGarden', 'rooftopPool', 'openAirCinema', 'dogRun', 'playground', 'stableBlock',
   'observationDeck', 'skyGarden', 'expoHall', 'skyArena', 'skyPavilion',
   'skyLobby', 'skyBridge', 'skyLink', 'concourse', 'carPark', 'metro', 'dronePort',
   'substation', 'waterPumps', 'commsRoom', 'generator', 'binStore', 'cargoHub',
